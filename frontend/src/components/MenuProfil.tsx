@@ -1,4 +1,4 @@
-import { CircleUserRound, LogOut } from 'lucide-react'
+import { CircleHelp, CircleUserRound, LogOut } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useChangerPreferenceMail, usePreferencesMail } from '../api/notifications'
@@ -6,6 +6,7 @@ import { useAuth } from '../auth/AuthContext'
 import { MOIS } from '../lib/format'
 import { brouillonsDuCompte, effacerBrouillon } from '../pages/admin/saisie/brouillon'
 import Cloche from './Cloche'
+import LienPage from './LienPage'
 import { Bouton, Confirmer } from './Kit'
 
 /** Nom de l'utilisateur et icône profil de la barre : l'icône ouvre un menu avec l'adresse, le rôle et la déconnexion. */
@@ -55,6 +56,9 @@ export default function MenuProfil() {
 
   return (
     <div className="user profil" ref={zone}>
+      <LienPage to="/aide" className="aide-bouton" aria-label="Guide utilisateur" title="Guide utilisateur">
+        <CircleHelp aria-hidden="true" size={20} strokeWidth={1.75} />
+      </LienPage>
       <Cloche />
       <span className="profil-barre-nom" title={me?.nom || me?.email}>{me?.nom || me?.email}</span>
       <button

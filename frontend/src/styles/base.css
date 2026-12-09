@@ -1257,6 +1257,9 @@ table.points td.cellule-ok.cellule-cible::after { border-color: #147a41; }
 .cloche-bouton { position: relative; display: inline-grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 1px solid transparent; border-radius: 0; background: none; color: var(--navy); cursor: pointer; transition: background var(--dur) var(--ease); }
 .cloche-bouton:hover, .cloche-bouton[aria-expanded='true'] { background: rgba(0, 0, 0, 0.05); }
 .cloche-bouton:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+.aide-bouton { display: inline-grid; place-items: center; width: 38px; height: 38px; color: var(--navy); transition: background var(--dur) var(--ease); }
+.aide-bouton:hover, .aide-bouton.active { background: rgba(0, 0, 0, 0.05); }
+.aide-bouton:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
 .cloche-compte { position: absolute; top: 2px; right: 0; min-width: 16px; padding: 0 4px; background: var(--red); color: #fff; font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; }
 .cloche-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: var(--z-menu); width: 360px; max-width: calc(100vw - 32px); max-height: 70vh; overflow-y: auto; background: var(--paper); border: 1px solid var(--rule); box-shadow: var(--shadow-3); font-size: var(--fs-sm); color: var(--ink); }
 .cloche-entete { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--rule); }
@@ -1969,3 +1972,47 @@ td.cel-poids .etiq { margin-left: 10px; }
 .charges-corps .panneau table.arbre > tbody:not(.pied) > tr.collee > :first-child { box-shadow: 0 -2px 0 0 var(--info-soft); overflow: clip; overflow-clip-margin: 3px; }
 .charges-corps .panneau table.arbre > tbody:not(.pied) > tr.collee > :first-child::before { content: ""; position: absolute; left: 0; top: -3px; bottom: -1px; width: 3px; background: var(--navy); pointer-events: none; }
 .charges-corps .panneau table.arbre > tbody:not(.pied) > tr.collee:has(+ tr.collee) > * { border-bottom-color: var(--info-soft); }
+
+/* Guide utilisateur (/aide) : sommaire collant à gauche, texte à droite ; à l'impression, page de garde puis texte seul */
+.aide-garde { display: none; }
+.aide-entete { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; margin-bottom: var(--sp-4); }
+.aide .bandeau-titre { flex: 1 1 auto; background: var(--rapport-titre); color: var(--paper); font-family: var(--font-body); font-size: var(--fs-lg); font-weight: 700; letter-spacing: 0; padding: 9px 20px; margin: 0; }
+.aide-corps { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: var(--sp-5); align-items: start; }
+.aide-sommaire { position: sticky; top: var(--sp-3); background: var(--paper); border: 1px solid var(--rule); padding: var(--sp-3); max-height: calc(100vh - 120px); overflow: auto; }
+.aide-sommaire-titre { font-weight: 700; color: var(--navy); margin-bottom: var(--sp-2); }
+.aide-sommaire ol { padding-left: 1.4em; display: grid; gap: 6px; font-size: var(--fs-sm); }
+.aide-sommaire a { color: var(--ink); text-decoration: none; }
+.aide-sommaire a:hover, .aide-sommaire a:focus-visible { color: var(--red); text-decoration: underline; }
+.aide-texte { background: var(--paper); border: 1px solid var(--rule); padding: var(--sp-4) clamp(16px, 4vw, 40px); line-height: 1.6; color: var(--ink); max-width: 960px; }
+.aide-texte h1 { font-size: var(--fs-xl); color: var(--navy); margin-bottom: var(--sp-3); }
+.aide-texte h2 { font-size: var(--fs-lg); color: var(--navy); margin: var(--sp-5) 0 var(--sp-3); padding-top: var(--sp-3); border-top: 2px solid var(--red); scroll-margin-top: var(--sp-3); }
+.aide-texte h3 { font-size: var(--fs-md); color: var(--navy-2); margin: var(--sp-4) 0 var(--sp-2); scroll-margin-top: var(--sp-3); }
+.aide-texte p, .aide-texte ul, .aide-texte ol, .aide-texte table, .aide-texte blockquote, .aide-texte figure { margin-bottom: var(--sp-3); }
+.aide-texte ul, .aide-texte ol { padding-left: 1.5em; }
+.aide-texte li + li { margin-top: 4px; }
+.aide-texte a { color: var(--red-deep); }
+.aide-texte code { font-family: var(--font-mono); font-size: .9em; background: var(--paper-3); padding: 1px 4px; }
+.aide-texte table { border-collapse: collapse; width: 100%; font-size: var(--fs-sm); }
+.aide-texte th, .aide-texte td { border: 1px solid var(--rule-strong); padding: 6px 10px; text-align: left; vertical-align: top; }
+.aide-texte th { background: var(--paper-3); color: var(--navy); }
+.aide-texte td:first-child { white-space: nowrap; }
+.aide-texte blockquote { border-left: 4px solid var(--navy); background: var(--paper-2); padding: var(--sp-2) var(--sp-3); }
+.aide-texte figure img { display: block; max-width: 100%; height: auto; border: 1px solid var(--rule-strong); box-shadow: 0 2px 8px rgb(14 17 38 / 8%); }
+@media (max-width: 900px) {
+  .aide-corps { grid-template-columns: 1fr; }
+  .aide-sommaire { position: static; max-height: none; }
+}
+@media print {
+  .fond, .aide-entete, .aide-sommaire { display: none !important; }
+  .aide-garde { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-3); min-height: 90vh; break-after: page; text-align: center; }
+  .aide-garde img { width: 180px; height: auto; }
+  .aide-garde-titre { font: 700 32px/1.1 var(--font-display); color: var(--navy); }
+  .aide-garde-sous-titre { font-size: 20px; color: var(--red); font-weight: 600; }
+  .aide-garde-pied { margin-top: var(--sp-5); color: var(--muted); }
+  .aide-corps { display: block; }
+  .aide-texte { border: 0; padding: 0; max-width: none; }
+  .aide-texte h2 { break-before: page; border-top: 0; }
+  .aide-texte :is(figure, table, blockquote, h3) { break-inside: avoid; }
+  .aide-texte h3 { break-after: avoid; }
+  .aide * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
