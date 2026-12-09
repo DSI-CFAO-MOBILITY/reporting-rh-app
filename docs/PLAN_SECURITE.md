@@ -153,6 +153,9 @@ Règles valables pour tous les lots :
       vérifier qu'aucun utilisateur légitime ne serait gêné. On passe ensuite à `appliquer`.
   - `nginx.conf` : ajouter `/auth/lien` (même zone) et `/auth/refresh` (zone à part, 30 requêtes par minute).
 - **Tests** : 5 échecs donnent 429 ; un e-mail inconnu donne la même réponse ; un succès remet à zéro.
+- **Fait** : `security/tentatives.py`, migration `0031`, `tests/test_tentatives.py` (14). Mode par défaut `observer`, plus
+  `inactif` pour couper. Compteur oublié après 24 h sans échec ; un mot de passe posé par l'administrateur le remet aussi
+  à zéro. Bouton « Débloquer la connexion » sur la fiche (pas pour son propre compte).
 
 ### 30-e Politique de mot de passe (NIST 800-63B-4, CNIL)
 - **Faire**

@@ -154,6 +154,10 @@ export const useSupprimerCompte = () =>
 export const useFermerSessions = () =>
   useMutation({ mutationFn: (id: number) => api<{ fermees: number }>(`/users/${id}/sessions/fermer`, { method: 'POST' }) })
 
+/** Lève le délai imposé après plusieurs échecs de connexion. */
+export const useDebloquer = () =>
+  useMutation({ mutationFn: (id: number) => api<{ debloque: boolean }>(`/users/${id}/debloquer`, { method: 'POST' }) })
+
 // ---- correspondance de la paie : colonnes du fichier de paie additionnées dans chaque rubrique ----
 export interface LigneCorrespondance {
   id: number

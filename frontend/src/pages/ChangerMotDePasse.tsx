@@ -42,7 +42,7 @@ export default function ChangerMotDePasse() {
     } catch (err) {
       setError(
         err instanceof ApiError && err.status === 429
-          ? 'Trop d’essais. Réessayez dans une minute.'
+          ? err.info?.code === 'trop_de_tentatives' ? err.message : 'Trop d’essais. Réessayez dans une minute.'
           : err instanceof ApiError && (err.status === 400 || err.status === 422)
             ? err.message
             : 'Changement impossible pour le moment. Réessayez.',

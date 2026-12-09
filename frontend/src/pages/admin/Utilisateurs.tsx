@@ -5,6 +5,7 @@ import { useAttente } from '../../hooks/useAttente'
 import {
   useComptes,
   useCreerCompte,
+  useDebloquer,
   useFermerSessions,
   useModifierCompte,
   usePerimetres,
@@ -242,6 +243,27 @@ function FermerSessions({ id, soi }: { id: number; soi: boolean }) {
             : n === 0
               ? 'Aucune session ouverte.'
               : `${n} session${n > 1 ? 's' : ''} fermée${n > 1 ? 's' : ''}.`}
+      </span>
+    </>
+  )
+}
+
+/** Lève le délai imposé après plusieurs échecs de connexion (jamais un compte fermé). */
+function Debloquer({ id }: { id: number }) {
+  const deb = useDebloquer()
+  return (
+    <>
+      <Bouton variante="secondaire" disabled={deb.isPending} onClick={() => deb.mutate(id)}>
+        Débloquer la connexion
+      </Bouton>
+      <span role="status" className="note">
+        {deb.isError
+          ? deb.error.message
+          : deb.data === undefined
+            ? ''
+            : deb.data.debloque
+              ? 'Connexion débloquée.'
+              : 'Aucun blocage en cours.'}
       </span>
     </>
   )
@@ -489,6 +511,7 @@ function FicheCompte({
         {!nouveau && !modifie && (
           <div className="fiche-barre fiche-barre-discrete">
             <FermerSessions id={compte.id} soi={soi} />
+            {!soi && <Debloquer id={compte.id} />}
             {!soi && <Bouton onClick={() => onSupprimer(compte)}>Supprimer ce compte</Bouton>}
           </div>
         )}

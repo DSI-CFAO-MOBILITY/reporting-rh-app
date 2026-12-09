@@ -29,6 +29,11 @@ class Settings(BaseSettings):
     # « se souvenir de moi » : REFRESH_TOKEN_DAYS au total, sans limite d'inactivité.
     SESSION_INACTIVITE_HEURES: int = 8
     SESSION_ABSOLUE_HEURES: int = 12
+    # Échecs de connexion par adresse : délai 1, 2, 4, 8… min (plafond) à partir du seuil.
+    # « observer » journalise sans bloquer ; « appliquer » renvoie 429 ; « inactif » ne compte rien.
+    LIMITE_TENTATIVES_MODE: Literal["observer", "appliquer", "inactif"] = "observer"
+    LIMITE_TENTATIVES_SEUIL: int = 5
+    LIMITE_TENTATIVES_MAX_MINUTES: int = 15
     COOKIE_SECURE: bool = True
 
     RESET_TOKEN_MINUTES: int = 30
