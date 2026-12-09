@@ -21,3 +21,18 @@ updates:
   - package-ecosystem: docker
     directories: [/backend, /frontend]
     schedule: { interval: weekly }
+    # Versions de Python et de Node alignées sur la CI : une montée se décide dans un lot dédié
+    # (ci.yml, Dockerfile, Dockerfile.test ensemble). Les correctifs et les empreintes restent suivis.
+    ignore:
+      - dependency-name: python
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: node
+        update-types: [version-update:semver-major]
+
+  # Image postgres du docker-compose (épinglée par empreinte).
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule: { interval: weekly }
+    ignore:
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]

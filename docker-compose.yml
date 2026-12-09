@@ -4,6 +4,8 @@ name: reporting-rh
 x-commun: &commun
   restart: unless-stopped
   security_opt: ["no-new-privileges:true"]
+  # Aucune capacité noyau par défaut ; seule la base en reprend quelques-unes.
+  cap_drop: [ALL]
   logging:
     driver: json-file
     options: { max-size: "10m", max-file: "3" }
@@ -11,8 +13,10 @@ x-commun: &commun
 services:
   db:
     <<: *commun
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf
     mem_limit: 512m
+    # Initialisation et lancement de PostgreSQL (passage à l'utilisateur postgres, droits du volume).
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     cpus: 1
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-reporting_rh}
@@ -30,7 +34,11 @@ services:
 
   api:
     <<: *commun
+    # Production : API_IMAGE=ghcr.io/…@sha256:… et `up -d --no-build` (voir docs/RUNBOOK.md).
+    image: ${API_IMAGE:-reporting-rh-api:local}
     build: ./backend
+    read_only: true
+    tmpfs: [/tmp]
     mem_limit: 768m
     cpus: 1
     environment:
@@ -73,19 +81,22 @@ services:
 
   web:
     <<: *commun
+    image: ${WEB_IMAGE:-reporting-rh-web:local}
     build: ./frontend
+    read_only: true
+    tmpfs: [/tmp]
     mem_limit: 128m
     cpus: 0.5
     # Page web et passage vers l'API. Par défaut seule la machine y accède :
     # le HTTPS est assuré devant (voir docs/RUNBOOK.md).
     ports:
-      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8080}:80"
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8080}:8080"
     depends_on:
       api:
         condition: service_healthy
     networks: [public]
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/health"]
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/health"]
       interval: 15s
       timeout: 5s
       retries: 5
