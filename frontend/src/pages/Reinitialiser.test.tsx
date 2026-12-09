@@ -35,7 +35,7 @@ test('mot de passe trop court : refusé sans appel', () => {
   const spy = vi.spyOn(globalThis, 'fetch')
   rendu()
   saisir('court', 'court')
-  expect(screen.getByRole('alert')).toHaveTextContent('8 caractères')
+  expect(screen.getByRole('alert')).toHaveTextContent('12 caractères')
   expect(spy).not.toHaveBeenCalled()
 })
 

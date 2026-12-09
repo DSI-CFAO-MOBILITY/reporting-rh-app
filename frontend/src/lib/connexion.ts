@@ -1,6 +1,6 @@
 import { ApiError, ErreurReseau } from '../api/client'
 /** Longueur minimale d'un mot de passe : même règle que le serveur, qui reste l'autorité. */
-export const MDP_MIN = 8
+export const MDP_MIN = 12
 
 const PAGES_CONNEXION = ['/login', '/changer-mot-de-passe', '/reinitialiser', '/connexion-rapide']
 

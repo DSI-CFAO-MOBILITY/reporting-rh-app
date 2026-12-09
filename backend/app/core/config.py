@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     # en PostgreSQL, un déclencheur refuse toute modification et toute suppression plus récente.
     AUDIT_CONSERVATION_JOURS: int = 0
     ALERTE_ECHECS_CONNEXION: int = 20  # alerte aux administrateurs à partir de ce nombre d'échecs
+    # Longueur minimale des nouveaux mots de passe (30-e, D-S2), plancher 8 ; les comptes existants
+    # ne sont pas forcés, la règle s'applique au prochain changement.
+    MDP_LONGUEUR_MIN: int = 12
     COOKIE_SECURE: bool = True
 
     RESET_TOKEN_MINUTES: int = 30

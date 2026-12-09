@@ -225,6 +225,6 @@ def test_reinit_jeton_perime_apres_changement_de_mot_de_passe(make_client, db, a
 def test_reinit_mot_de_passe_trop_court(make_client, db):
     r = _reinit(make_client(), _jeton_reset(db), "court")
     assert r.status_code == 422
-    assert r.json()["detail"] == "Mot de passe : 8 caractères minimum"
+    assert r.json()["detail"] == "Mot de passe : 12 caractères minimum"
     # Le mot de passe n'a pas changé : le jeton reste utilisable.
     assert _reinit(make_client(), _jeton_reset(db)).status_code == 200

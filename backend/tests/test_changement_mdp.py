@@ -84,7 +84,7 @@ def test_comptes_d_exemple_provisoires_et_refuses_en_production(db, monkeypatch)
 
 
 def test_mot_de_passe_d_amorcage_suit_les_regles_de_l_api(monkeypatch):
-    for refuse in (" " * 10, "é" * 40):
+    for refuse in (" " * 12, "é" * 129, "Password1234"):
         monkeypatch.setenv("DEMO_PASSWORD", refuse)
         with pytest.raises(SystemExit):
             seed.mot_de_passe_demo(["seed", "--demo"])
@@ -136,7 +136,7 @@ def test_changement_refuse(db, make_client):
     assert c.post(CHANGER, json={"actuel": PW, "nouveau": PW}).status_code == 422
     assert db.scalar(select(AuditEvent).where(AuditEvent.action == "changement_mdp_refuse")) is not None
     assert c.post(CHANGER, json={"actuel": PW, "nouveau": " " * 10}).status_code == 422
-    assert c.post(CHANGER, json={"actuel": PW, "nouveau": "é" * 40}).status_code == 422
+    assert c.post(CHANGER, json={"actuel": PW, "nouveau": "é" * 129}).status_code == 422
     db.refresh(u)
     assert u.doit_changer_mdp is True
     assert c.get("/api/v1/users").status_code == 403
