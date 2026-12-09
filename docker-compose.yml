@@ -55,6 +55,8 @@ services:
       IMPORT_SCAN_MINUTES: ${IMPORT_SCAN_MINUTES:-30}
       IMPORT_MODE: ${IMPORT_MODE:-depot}
       IMPORT_SCRUTATION_SECONDES: ${IMPORT_SCRUTATION_SECONDES:-0}
+      # En-têtes X-Forwarded-* acceptés seulement depuis le réseau `public` (conteneur web).
+      FORWARDED_ALLOW_IPS: ${RESEAU_PUBLIC:-172.31.250.0/24}
     # Dossier de dépôt de la paie, monté en lecture seule (voir .env.example).
     volumes:
       - ${IMPORT_DIR:-./import}:/data/import:ro
@@ -92,6 +94,9 @@ networks:
   interne:
     internal: true
   public:
+    ipam:
+      config:
+        - subnet: ${RESEAU_PUBLIC:-172.31.250.0/24}
 
 volumes:
   rh_pgdata:
