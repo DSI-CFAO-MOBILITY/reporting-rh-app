@@ -3,6 +3,7 @@
 import io
 import re
 import unicodedata
+import zipfile
 from dataclasses import dataclass, field
 
 from openpyxl import load_workbook
@@ -82,11 +83,46 @@ def ligne_vide(row, utiles) -> bool:
     return all(j >= len(row) or cellule_vide(row[j]) for j in utiles)
 
 
+def _limites_zip():
+    """Réglages de l'API ; valeurs par défaut pour tools/valider_import.py, qui n'a qu'openpyxl."""
+    try:
+        from app.core.config import settings
+    except (ImportError, ValueError):
+        from types import SimpleNamespace
+        return SimpleNamespace(IMPORT_ZIP_MAX_MO=500, IMPORT_ZIP_MAX_RATIO=200, IMPORT_ZIP_MAX_ENTREES=1000)
+    return settings
+
+
+def controler_archive(contenu: bytes) -> None:
+    """Bombe de décompression (CWE-409) : un xlsx est un zip, contrôlé avant toute lecture.
+    Tailles déclarées dans le zip (zipfile ne décompresse jamais au-delà). Plafonds réglables
+    (IMPORT_ZIP_*), au moins 10 fois les vrais fichiers (modèle : 2,7 Mo, ratio 21, 15 entrées)."""
+    try:
+        entrees = zipfile.ZipFile(io.BytesIO(contenu)).infolist()
+    except (zipfile.BadZipFile, ValueError) as e:
+        raise FichierIllisible("Fichier xlsx illisible.") from e
+    s = _limites_zip()
+    if len(entrees) > s.IMPORT_ZIP_MAX_ENTREES:
+        raise FichierIllisible(f"Fichier refusé : archive anormale ({len(entrees)} éléments, "
+                               f"{s.IMPORT_ZIP_MAX_ENTREES} au maximum). Réenregistrer le fichier depuis Excel.")
+    total = sum(i.file_size for i in entrees)
+    if total > s.IMPORT_ZIP_MAX_MO * 1024 * 1024:
+        raise FichierIllisible(f"Fichier refusé : son contenu décompressé est anormalement volumineux "
+                               f"({total // 2**20} Mo, {s.IMPORT_ZIP_MAX_MO} Mo au maximum). "
+                               "Réenregistrer le fichier depuis Excel.")
+    for i in entrees:
+        # Un petit élément très compressé est sans danger : seul un gros élément compte.
+        if i.file_size > 2**20 and i.file_size > s.IMPORT_ZIP_MAX_RATIO * max(i.compress_size, 1):
+            raise FichierIllisible("Fichier refusé : contenu anormalement compressé (archive piégée ?). "
+                                   "Réenregistrer le fichier depuis Excel.")
+
+
 def lire(contenu: bytes, reconnues: set[str] | None = None) -> Feuille:
     """reconnues : en-têtes normalisés qui décident si une ligne est vide (ceux que les règles
     lisent) ; par défaut toute colonne nommée non calculée."""
     if len(contenu) > MAX_OCTETS:
         raise FichierIllisible("Fichier trop volumineux (20 Mo maximum).")
+    controler_archive(contenu)
     try:
         wb = load_workbook(io.BytesIO(contenu), read_only=True, data_only=True)
         wbf = load_workbook(io.BytesIO(contenu), read_only=True)  # formules, pour celles sans valeur
