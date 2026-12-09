@@ -46,6 +46,12 @@ class Settings(BaseSettings):
     IMPORT_SCRUTATION_SECONDES: int = 0  # 0 = avis du système ; > 0 = relecture (partage réseau)
     # Dépôt manuel d'un fichier (depot) ou dossier surveillé (dossier : dépôt manuel masqué du menu)
     IMPORT_MODE: Literal["depot", "dossier"] = "depot"
+    # Plafonds d'un xlsx importé (bombe de décompression) : taille décompressée, ratio d'un
+    # élément, nombre d'éléments. Au moins 10 fois les vrais fichiers ; à relever si un vrai
+    # fichier est refusé.
+    IMPORT_ZIP_MAX_MO: int = 500
+    IMPORT_ZIP_MAX_RATIO: int = 200
+    IMPORT_ZIP_MAX_ENTREES: int = 1000
 
     @computed_field  # type: ignore[prop-decorator]
     @property
