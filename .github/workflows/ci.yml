@@ -3,16 +3,23 @@ on:
   push:
   pull_request:
 
+# Jeton en lecture seule par défaut ; un job n'élargit que ce dont il a besoin.
+permissions:
+  contents: read
+
+# Actions épinglées par SHA complet (le commentaire donne la version) ; Dependabot les met à jour.
 jobs:
   backend:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: backend } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with: { python-version: "3.12", cache: pip }
       - run: pip install -r requirements-dev.txt
       - run: ruff check .
+      - run: bandit -q -r app -ll
       # Les tests de parité (test_parite_v4, test_parite_golden, test_parite_annuel_resume,
       # test_import_pg) exigent le classeur V4 non versionné, et PostgreSQL pour le dernier :
       # ils sont ignorés ici et se lancent en local avant chaque livraison.
@@ -23,8 +30,9 @@ jobs:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: frontend } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
       - run: npm ci
       - run: npm run build
@@ -34,11 +42,12 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with: { python-version: "3.12", cache: pip }
       - run: python -m venv backend/.venv && backend/.venv/bin/pip install -r backend/requirements-dev.txt
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
       - run: npm ci
         working-directory: frontend
@@ -51,8 +60,62 @@ jobs:
   tools:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with: { python-version: "3.12" }
       - run: pip install openpyxl pytest
       - run: pytest -q tools/test_valider_import.py
+
+  # Analyse statique de sécurité (Python, TS/React, workflows) ; Bandit tourne dans le job backend.
+  sast:
+    runs-on: ubuntu-latest
+    container:
+      image: semgrep/semgrep:1.187.0@sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      # Migrations exclues : SQL constant à paramètres liés, signalé à tort par avoid-sqlalchemy-text.
+      - run: >-
+          semgrep scan --error --metrics=off
+          --config p/python --config p/typescript --config p/react --config p/github-actions
+          --exclude backend/alembic/versions
+
+  # Détection de secrets sur tout l'historique.
+  secrets:
+    runs-on: ubuntu-latest
+    env: { GITLEAKS_VERSION: 8.30.1 }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { fetch-depth: 0, persist-credentials: false }
+      - run: |
+          f=gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz
+          curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$f"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $f" | sha256sum -c -
+          tar xzf "$f" gitleaks
+      - run: ./gitleaks git --redact --no-banner --exit-code 1 .
+
+  # Inventaire des composants (CycloneDX), dépendances d'exécution seulement.
+  sbom:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with: { python-version: "3.12", cache: pip }
+      - run: |
+          python -m venv /tmp/sbom-venv
+          /tmp/sbom-venv/bin/pip install -q -r backend/requirements.txt
+          pip install -q cyclonedx-bom==9.0.2
+          cyclonedx-py environment /tmp/sbom-venv/bin/python --of JSON -o sbom-backend.cdx.json
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: |
+          npm ci --ignore-scripts
+          npx --yes @cyclonedx/cyclonedx-npm@7.0.1 --omit dev --output-file ../sbom-frontend.cdx.json
+        working-directory: frontend
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: sbom-*.cdx.json
+          if-no-files-found: error
