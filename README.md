@@ -19,6 +19,14 @@ cd frontend && npm install && npm run dev   # http://localhost:5173/
 pip install pre-commit && pre-commit install  # bloque les secrets avant commit (gitleaks)
 ```
 
+Dépendances Python : modifier `backend/requirements.in` (ou `requirements-dev.in`), puis régénérer les verrous avec empreintes :
+```
+cd backend
+uv pip compile --universal --python-version 3.12 --generate-hashes requirements.in -o requirements.txt
+uv pip compile --universal --python-version 3.12 --generate-hashes requirements-dev.in -o requirements-dev.txt
+```
+L'installation se fait en `pip install --require-hashes -r ...`. Signaler une faille : [SECURITY.md](SECURITY.md).
+
 ## Déploiement
 Projet autonome : `backend/`, `frontend/`, base PostgreSQL, tout dans `docker-compose.yml`.
 1. `cp .env.example .env`, renseigner les secrets.
