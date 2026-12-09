@@ -11,7 +11,22 @@ async function connecter(page: Page, email: string) {
 
 const onglets = (page: Page) => page.getByRole('navigation', { name: 'Rapports' }).getByRole('link')
 
-const BASE_ONGLETS = ['Résumé', 'Graphes', 'Répartition des charges', 'Individuel']
+/** Filtre « Service » à sélection multiple : bouton de la barre de filtres (nom : « Service <choix> »). */
+const boutonService = (page: Page) =>
+  page.getByRole('group', { name: 'Filtres', exact: true }).getByRole('button', { name: /^Service / })
+/** Liste ouverte du filtre « Service ». */
+const menuService = (page: Page) => page.getByRole('group', { name: 'Service', exact: true })
+/** Ouvre le filtre « Service » et rend ses valeurs proposées (sans la ligne « Tout sélectionner »). */
+async function servicesProposes(page: Page) {
+  await boutonService(page).click()
+  return menuService(page).locator('.multi-liste > label:not(.multi-tout)')
+}
+
+/** Cartes de la répartition des charges : présentes seulement une fois les données chargées. */
+const carte = (page: Page, nom: string) =>
+  page.getByRole('region', { name: 'Indicateurs par groupe' }).locator('.tuile .micro', { hasText: new RegExp(`^${nom}$`) })
+
+const BASE_ONGLETS = ['Budget réalisé', 'Graphes', 'Répartition des charges', 'Individuel']
 for (const email of [courriel('admin'), courriel('drh')]) {
   test(`${email} : onglets, marge visible, contrôles OK`, async ({ page }) => {
     await connecter(page, email)
@@ -20,18 +35,19 @@ for (const email of [courriel('admin'), courriel('drh')]) {
     )
     await expect(page.locator('.tuile .micro', { hasText: /^Marge$/ }).first()).toBeVisible()
     await page.getByRole('link', { name: 'Répartition des charges' }).click()
-    await expect(page.getByRole('heading', { name: '1. Reporting global' })).toBeVisible()
-    await expect(page.getByText('5. Répartition par nature de contrat')).toBeVisible()
+    // Cartes par axe : types de charge, puis effectifs (répartis par nature de contrat).
+    await expect(carte(page, 'Types de charge')).toBeVisible()
+    await expect(carte(page, 'Effectifs')).toBeVisible()
   })
 }
 
 test('lecteur de périmètre : ni Individuel, ni marge, services limités', async ({ page }) => {
   await connecter(page, courriel('dps.equipment'))
-  await expect(onglets(page)).toHaveText(['Résumé', 'Graphes', 'Répartition des charges'])
+  await expect(onglets(page)).toHaveText(['Budget réalisé', 'Graphes', 'Répartition des charges'])
   await expect(page.locator('.tuile .micro', { hasText: /^Marge$/ })).toHaveCount(0)
   await page.getByRole('link', { name: 'Répartition des charges' }).click()
-  const services = page.getByLabel('Service').locator('option')
-  await expect(services).toHaveText(['Tous', 'SAV PL'])
+  await expect(boutonService(page)).toHaveText('Tous')
+  await expect(await servicesProposes(page)).toHaveText(['SAV PL'])
   await page.goto('individuel')
   // Page non accordée : renvoi vers le résumé, sans page d'erreur
   await expect(page).toHaveURL(/resume$/)
@@ -41,7 +57,8 @@ test('lecteur de périmètre : ni Individuel, ni marge, services limités', asyn
 test('directeur commercial VN : seul son service', async ({ page }) => {
   await connecter(page, courriel('dir.commercial.vn'))
   await page.getByRole('link', { name: 'Répartition des charges' }).click()
-  await expect(page.getByLabel('Service').locator('option')).toHaveText(['Tous', 'Commerce VN'])
+  await expect(boutonService(page)).toHaveText('Tous')
+  await expect(await servicesProposes(page)).toHaveText(['Commerce VN'])
 })
 
 // Règle actuelle : les filtres sont communs à toutes les pages (la période choisie sur la répartition des charges
@@ -49,26 +66,36 @@ test('directeur commercial VN : seul son service', async ({ page }) => {
 test('filtres partagés entre pages', async ({ page }) => {
   await connecter(page, courriel('admin'))
   await page.getByRole('link', { name: 'Répartition des charges' }).click()
-  await page.getByRole('button', { name: /^Période/ }).click()
+  const periode = page.getByRole('button', { name: /^Période/ })
+  await periode.click()
+  // Le clic sur un mois forme une plage avec le mois déjà choisi (dernier mois saisi) : janvier en est le début.
   await page.getByRole('button', { name: 'janvier 2026' }).click()
   await page.getByRole('button', { name: 'OK' }).click()
-  await expect(page).toHaveURL(/periode=/)
-  const service = () => page.getByRole('combobox', { name: 'Service' })
-  const libelle = (await service().locator('option').nth(1).textContent())!
-  await service().selectOption(libelle)
+  await expect(page).toHaveURL(/periode=2026-01/)
+  await expect(periode).toContainText(/^Janv/i)
+  const periodeChoisie = (await periode.textContent())!
+  // Un seul service retenu : tout décocher, puis cocher le premier proposé.
+  const proposes = await servicesProposes(page)
+  const libelle = (await proposes.first().textContent())!.trim()
+  await menuService(page).getByRole('checkbox', { name: 'Tout désélectionner' }).click()
+  await menuService(page).getByRole('checkbox', { name: libelle, exact: true }).click()
+  await boutonService(page).click()
+  await expect(boutonService(page)).toHaveText(libelle)
+  await expect(page).toHaveURL(/service=/)
   await page.getByRole('link', { name: 'Graphes' }).click()
   await expect(page).toHaveURL(/graphes/)
-  await expect(service()).toHaveValue(libelle)
+  await expect(boutonService(page)).toHaveText(libelle)
+  await expect(periode).toHaveText(periodeChoisie)
   await page.getByRole('link', { name: 'Répartition des charges' }).click()
-  await expect(service()).toHaveValue(libelle)
-  await expect(page.getByRole('button', { name: /^Période/ })).toContainText(/Janvier\s*2026/)
+  await expect(boutonService(page)).toHaveText(libelle)
+  await expect(periode).toHaveText(periodeChoisie)
 })
 
 test('access token supprimé : rattrapé par le refresh', async ({ page, context }) => {
   await connecter(page, courriel('admin'))
   await context.clearCookies({ name: 'access_token' })
   await page.getByRole('link', { name: 'Répartition des charges' }).click()
-  await expect(page.getByRole('heading', { name: '1. Reporting global' })).toBeVisible()
+  await expect(carte(page, 'Types de charge')).toBeVisible()
 })
 
 test('fiche individuelle puis déconnexion', async ({ page }) => {
