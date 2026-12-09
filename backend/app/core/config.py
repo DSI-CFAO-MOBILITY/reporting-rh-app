@@ -24,7 +24,11 @@ class Settings(BaseSettings):
     SECRET_KEY: str = ""
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_MINUTES: int = 30
-    REFRESH_TOKEN_DAYS: int = 7
+    REFRESH_TOKEN_DAYS: int = 7  # durée absolue d'une session « se souvenir de moi »
+    # Sessions révocables (D-S4) : reconnexion après 8 h sans activité ou 12 h au total ;
+    # « se souvenir de moi » : REFRESH_TOKEN_DAYS au total, sans limite d'inactivité.
+    SESSION_INACTIVITE_HEURES: int = 8
+    SESSION_ABSOLUE_HEURES: int = 12
     COOKIE_SECURE: bool = True
 
     RESET_TOKEN_MINUTES: int = 30

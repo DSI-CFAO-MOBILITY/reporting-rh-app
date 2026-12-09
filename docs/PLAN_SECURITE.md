@@ -132,6 +132,10 @@ Règles valables pour tous les lots :
 - **Tests** : déconnexion puis `refresh` (401) ; réutilisation d'un ancien `refresh` (session entière révoquée) ;
   dépassement de la durée absolue ; compte désactivé ; deux rafraîchissements simultanés sans déconnexion (Playwright
   avec deux onglets).
+- **Fait** : `security/sessions.py`, migration `0030`, `tests/test_sessions.py` (13), `e2e/sessions.spec.ts` (2).
+  Durées D-S4 proposées, à confirmer par le client. L'inactivité est mesurée au rafraîchissement (toutes les 30 min
+  d'usage) et ne s'applique pas avec « se souvenir de moi ». La purge se fait à chaque connexion, sans tâche de fond.
+  Les jetons d'avant 30-c sont refusés : une reconnexion au déploiement.
 
 ### 30-d Limitation des tentatives par compte (ASVS V6)
 - **Faire**

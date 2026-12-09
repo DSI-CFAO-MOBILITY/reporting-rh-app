@@ -33,7 +33,7 @@ from app.api.admin import (
 from app.core.config import settings
 from app.db.session import SessionLocal
 from app.models.auth import AuditEvent, Perimetre, Utilisateur
-from app.security import audit, liens
+from app.security import audit, liens, sessions
 from app.security.deps import portee_de
 from app.security.passwords import check_password, hash_password
 from app.security.policy import MODELES
@@ -96,6 +96,8 @@ def _modifier(
         _poser_droits(u, perms, portee)
     if etait_admin and not _est_admin_actif(u):
         _exiger_autre_admin(db, u)
+    if actif is False or pw is not None:
+        sessions.revoquer_toutes(db, u.id)
     _flush(db)
     audit.record(db, None, "update", "utilisateur", u.id, avant, _user_dict(u))
     _commit(db)
