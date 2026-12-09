@@ -265,6 +265,9 @@ Règles valables pour tous les lots :
   saisies ne sont pas enregistrées : les enregistrer, les abandonner ou annuler ». Une expiration de session ne
   supprime jamais le brouillon.
 - **Tests** : Vitest (expiration à 7 jours, isolement par compte, conservation après expiration de session).
+- **Fait** : clé `saisie:<compte>:AAAA-MM` ; purge des brouillons expirés au démarrage (tous comptes du poste). Un
+  brouillon d'avant ce lot (`saisie:AAAA-MM`) est repris par le premier compte qui ouvre ce mois, pour ne rien
+  perdre au passage. « Les enregistrer » rouvre la saisie du mois concerné, sans déconnecter.
 
 ### 30-l Vérification finale
 - Mettre à jour [AUDIT_APPSEC.md](AUDIT_APPSEC.md) : statut de chaque constat.

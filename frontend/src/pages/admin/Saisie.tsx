@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, Download } from 'lucide-react'
-import { useCallback, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthContext'
 import { apresImport, usePilotage, type Groupe } from '../../api/pilotage'
 import { urlModele, useDernierePeriode, usePreparation, type Lot } from '../../api/saisie'
@@ -39,12 +39,15 @@ export default function Saisie() {
   const depotManuel = me?.import_mode !== 'dossier'
   const derniere = useDernierePeriode()
   const auj = new Date()
-  const [choixPeriode, setChoixPeriode] = useState<[number, number] | null>(null)
+  // Venue de la déconnexion (« les enregistrer ») : ouvre le mois du brouillon à reprendre.
+  const lieu = useLocation()
+  const reprendre = (lieu.state as { reprendre?: [number, number] } | null)?.reprendre ?? null
+  const [choixPeriode, setChoixPeriode] = useState<[number, number] | null>(reprendre)
   const propose: [number, number] = derniere.data
     ? (suivant(derniere.data.annee, derniere.data.mois) as [number, number])
     : [auj.getFullYear(), auj.getMonth() + 1]
   const [annee, mois] = choixPeriode ?? propose
-  const [etape, setEtape] = useState<Etape>({ e: 'depart' })
+  const [etape, setEtape] = useState<Etape>(reprendre ? { e: 'choix' } : { e: 'depart' })
   const [selection, setSelection] = useState<string[] | null>(null)
   const grille = useRef<{ lignes: Ligne[]; brouillonId: string } | null>(null)
   const navigate = useNavigate()
@@ -61,8 +64,18 @@ export default function Saisie() {
   const plusieurs = mois === 0
   const pilotage = usePilotage(annee, mois, !plusieurs && (etape.e === 'depart' || etape.e === 'budgets'))
   const periode = `${MOIS[mois - 1]} ${annee}`
-  const cle = cleBrouillon(annee, mois)
+  const compte = me?.id ?? 0
+  const cle = cleBrouillon(compte, annee, mois)
   const [brouillon, setBrouillon] = useState(() => lireBrouillon(cle))
+  // Même demande alors que la page est déjà ouverte : la grille en cours, déjà gardée en brouillon, reste ouverte.
+  const reprise = reprendre?.join('-')
+  useEffect(() => {
+    if (!reprendre || etape.e === 'grille') return
+    setChoixPeriode(reprendre)
+    setSelection(null)
+    setBrouillon(lireBrouillon(cleBrouillon(compte, reprendre[0], reprendre[1])))
+    setEtape({ e: 'choix' })
+  }, [lieu.key, reprise])
 
   const surLot = useCallback((lot: Lot) => setEtape((et) => ({ e: 'apercu', lot, depuis: et.e === 'fichier' ? 'fichier' : 'grille' })), [])
   const choisirFichier = (f: File | undefined) => f && setEtape({ e: 'fichier', fichier: f })
@@ -247,6 +260,7 @@ export default function Saisie() {
       prepa={p}
       lignesInitiales={etape.lignes}
       brouillonId={etape.brouillonId}
+      compte={compte}
       onImporter={choisirFichier}
       onRetour={() => { setBrouillon(lireBrouillon(cle)); setEtape({ e: 'choix' }) }}
       onLot={(lot) => {

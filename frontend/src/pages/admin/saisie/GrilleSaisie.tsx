@@ -105,12 +105,14 @@ interface Props {
   prepa: Preparation
   lignesInitiales: Ligne[]
   brouillonId: string
+  /** Compte connecté : le brouillon lui est lié. */
+  compte: number
   onRetour: () => void
   onLot: (lot: Lot) => void
   onImporter: (f: File) => void
 }
 
-export default function GrilleSaisie({ prepa, lignesInitiales, brouillonId, onRetour, onLot, onImporter }: Props) {
+export default function GrilleSaisie({ prepa, lignesInitiales, brouillonId, compte, onRetour, onLot, onImporter }: Props) {
   const { annee, mois } = prepa
   const [lignes, setLignes] = useState<Ligne[]>(lignesInitiales)
   const [verif, setVerif] = useState<{ ids: string[]; v: Verification } | null>(null)
@@ -176,10 +178,10 @@ export default function GrilleSaisie({ prepa, lignesInitiales, brouillonId, onRe
 
   // Brouillon local : survit à un rechargement, effacé une fois la saisie enregistrée.
   useEffect(() => {
-    const cle = cleBrouillon(annee, mois)
+    const cle = cleBrouillon(compte, annee, mois)
     if (aSaisie(lignes)) ecrireBrouillon(cle, { id: brouillonId, lignes })
     else effacerBrouillon(cle)
-  }, [annee, mois, brouillonId, lignes])
+  }, [compte, annee, mois, brouillonId, lignes])
 
   // Vérification serveur 600 ms après la dernière frappe : anomalies par cellule et TOTAL de chaque ligne.
   const envoyees = useMemo(() => lignes.filter(aMontant), [lignes])
