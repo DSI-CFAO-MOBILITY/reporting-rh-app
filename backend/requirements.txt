@@ -1,6 +1,6 @@
 fastapi>=0.115,<1
 uvicorn[standard]>=0.32
-gunicorn>=22
+gunicorn>=27.0.1
 sqlalchemy>=2.0.30,<2.1
 alembic>=1.13
 psycopg[binary]>=3.2
