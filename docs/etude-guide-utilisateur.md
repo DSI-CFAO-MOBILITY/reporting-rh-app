@@ -58,21 +58,22 @@ Les droits sont des permissions (`backend/app/security/policy.py`), pas des rôl
 | 17 | Vue mobile (390 px) | drh | menu replié |
 
 ## Choix techniques
-- Source : `docs/GUIDE_UTILISATEUR.md`.
-- Captures : `frontend/e2e/captures-guide.mjs`, sur la base de `frontend/e2e/captures.mjs` (Playwright, base de recette `e2e_seed.py`, identités `exemple.invalid`). Bulles numérotées injectées dans la page avant la capture ; `ONLY=` pour refaire certains écrans. Images dans `frontend/public/guide/`.
-- Page dans l'application : `/aide`, accessible à tous les comptes connectés, lien dans l'en-tête. Le Markdown est rendu au build, pas au chargement. Les sections que le compte ne peut pas utiliser sont masquées selon ses permissions, et le guide complet reste en PDF.
-- Version imprimable `/aide/imprimer` (feuille de style d'impression) et PDF A4 généré par Playwright (`page.pdf`) dans `frontend/public/guide/guide-utilisateur.pdf`.
-- Tests : rendu de la page `/aide`, liens d'ancre valides, images présentes, termes interdits absents (« Référentiels », noms internes, mentions techniques).
-- Mise à jour : procédure dans `docs/RUNBOOK.md` (quels écrans recapturer après un changement d'interface).
+- Source : `frontend/src/guide/GUIDE_UTILISATEUR.md`. Une section réservée porte `<!-- droit: action:niveau -->` sous son titre (actions de `me.permissions`) ; un `###` hérite du droit de son `##`.
+- Compilation au build : `src/guide/compiler.ts` (via `marked`, plugin de `vite.config.ts`) découpe le Markdown en blocs `{niveau, id, titre, droits, html}` ; le HTML brut du Markdown est écarté.
+- Captures : `frontend/e2e-guide/guide.spec.ts` (config `playwright.guide.config.ts`, base de recette remise à zéro). Bulles numérotées posées avant la capture, dans l'ordre des repères du guide ; `ONLY=` pour refaire certains écrans. Images dans `frontend/public/guide/`.
+- Page `/aide`, pour tous les comptes connectés (icône dans l'en-tête) : seules les sections permises au compte s'affichent. Pas de route d'impression séparée : la feuille d'impression de `/aide` masque l'en-tête et le sommaire et ajoute une page de garde (logo CFAO, fonction du compte, date).
+- PDF complet (compte administrateur) : `ONLY=pdf` écrit `docs/guide-utilisateur.pdf`.
+- Tests : `src/guide/compiler.test.ts` (découpe, droits), `src/guide/guide.test.ts` (ancres uniques, droits connus, termes interdits, images présentes).
+- Mise à jour : procédure dans `docs/RUNBOOK.md`, § 8.
 
 ## Lots
-- 31-a : rédaction de `docs/GUIDE_UTILISATEUR.md` (texte complet, emplacements des captures).
-- 31-b : script de captures annotées et images.
-- 31-c : page `/aide`, version imprimable, PDF, tests.
+- 31-a : rédaction du guide, compilation et page `/aide`.
+- 31-b : captures annotées et PDF.
+- 31-c : README et procédure de mise à jour.
 
-## Questions ouvertes
-- Logo et mentions sur la page de garde du PDF : reprendre l'en-tête des mails (logo CFAO) ?
-- Le guide complet doit-il rester visible de tous, ou seules les sections autorisées pour le compte ?
+## Décisions
+- Page de garde : logo CFAO, comme l'en-tête des mails.
+- `/aide` filtrée selon les droits du compte ; le PDF complet reste disponible auprès de l'administrateur RH.
 
 ## État
-- Cadrage rédigé, en attente de validation.
+- Livré : 18 écrans capturés, PDF généré, tests du guide verts.
