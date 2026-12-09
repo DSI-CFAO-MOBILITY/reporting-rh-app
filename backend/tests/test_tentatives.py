@@ -53,7 +53,9 @@ def test_cinq_echecs_donnent_429_avec_retry_after(db):
     assert "1 minute" in r.json()["detail"]["message"]
 
 
-def test_adresse_inconnue_meme_reponse(db):
+def test_adresse_inconnue_meme_reponse(db, monkeypatch):
+    fige = tentatives.maintenant()  # horloge figée : seule la réponse est comparée, pas la durée des essais
+    monkeypatch.setattr(tentatives, "maintenant", lambda: fige)
     c = TestClient(app)
     _echouer(c, INCONNU)
     _echouer(c, DRH)

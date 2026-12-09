@@ -85,7 +85,7 @@ export default function ChangerMotDePasse() {
           </div>
         )}
         <ChampMotDePasse id="actuel" libelle="Mot de passe actuel" valeur={actuel} onChange={setActuel} autoComplete="current-password" />
-        <ChampMotDePasse id="nouveau" libelle="Nouveau mot de passe" valeur={nouveau} onChange={setNouveau} autoComplete="new-password" />
+        <ChampMotDePasse id="nouveau" libelle="Nouveau mot de passe" valeur={nouveau} onChange={setNouveau} autoComplete="new-password" min={MDP_MIN} />
         <ChampMotDePasse id="confirmation" libelle="Confirmer le mot de passe" valeur={confirmation} onChange={setConfirmation} autoComplete="new-password" />
         <button className="btn login-submit" type="submit" disabled={busy}>
           Enregistrer le mot de passe

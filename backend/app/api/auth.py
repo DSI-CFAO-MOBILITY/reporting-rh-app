@@ -23,7 +23,7 @@ from app.db.session import SessionLocal, get_db
 from app.models.auth import AuditEvent, PreferenceUtilisateur, SessionUtilisateur, Utilisateur
 from app.security import alertes, audit, liens, sessions, tentatives
 from app.security.deps import current_principal, session_principal, to_principal
-from app.security.passwords import check_password, hash_password, verify_password
+from app.security.passwords import a_convertir, check_password, hash_password, verify_password
 from app.security.policy import ACTIONS, Principal, is_allowed
 from app.security.tokens import empreinte, make_token, read_claims
 
@@ -120,6 +120,8 @@ def login(body: LoginIn, request: Request, response: Response,
         db.commit()
         raise HTTPException(status_code=401, detail="Identifiants invalides")
     tentatives.effacer(db, email)
+    if a_convertir(user.password_hash):
+        user.password_hash = hash_password(body.password)
     audit.record(db, user.id, "login", "utilisateur", user.id)
     _ouvrir(db, request, response, user, body.remember)
     return _me(to_principal(user))
@@ -236,7 +238,7 @@ def reinitialiser(body: ReinitIn, db: Session = Depends(get_db)) -> dict:
     user = db.get(Utilisateur, uid) if uid else None
     if user is None or not user.actif or claims.get("pwd") != empreinte(user.password_hash):
         raise HTTPException(status_code=400, detail="Lien invalide ou expiré")
-    check_password(body.password)
+    check_password(body.password, user.email, user.nom)
     if verify_password(body.password, user.password_hash):
         audit.record(db, user.id, "reinit_mdp_refuse", "utilisateur", user.id)
         db.commit()
@@ -266,7 +268,7 @@ def changer_mot_de_passe(
         audit.record(db, user.id, "changement_mdp_echec", "utilisateur", user.id)
         db.commit()
         raise HTTPException(400, "Mot de passe actuel incorrect")
-    check_password(body.nouveau)
+    check_password(body.nouveau, user.email, user.nom)
     if verify_password(body.nouveau, user.password_hash):
         audit.record(db, user.id, "changement_mdp_refuse", "utilisateur", user.id)
         db.commit()

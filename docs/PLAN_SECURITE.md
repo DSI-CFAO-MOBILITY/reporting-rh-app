@@ -174,6 +174,14 @@ Règles valables pour tous les lots :
     Suggestion d'une phrase de passe, plus facile à retenir. Le collage est autorisé (gestionnaires de mots de passe).
     Le bouton « afficher le mot de passe » est conservé.
 - **Tests** : mot de passe courant refusé ; refusé s'il contient l'e-mail ; conversion bcrypt vers Argon2id à la connexion.
+- **Fait** : D-S2 pris à la valeur recommandée, réglable (`MDP_LONGUEUR_MIN=12`, plancher 8), en attendant la
+  décision du client. Liste noire de 48 571 entrées (SecLists, MIT : NCSC 100k et français 20k, gardées à 8
+  caractères et plus). Mots du contexte : ceux de 4 lettres et plus du nom et de l'e-mail. Le mot de passe
+  d'amorçage (`ADMIN_PASSWORD`) n'est contrôlé qu'à la création du compte : un redémarrage avec un ancien mot de
+  passe plus court ne bloque pas. La conversion bcrypt vers Argon2id change le hachage et ferme donc une fois les
+  autres sessions ouvertes du compte. Indication en direct « encore N caractères » sur les pages de changement et de
+  réinitialisation ; le refus « trop courant » vient du serveur à l'envoi (pas de liste envoyée au navigateur).
+  `tests/test_mots_de_passe.py`.
 
 ### 30-f Imports XLSX bornés (CWE-409)
 - **Faire**

@@ -29,10 +29,12 @@ type Props = {
   desactive?: boolean
   placeholder?: string
   libelleMasque?: boolean
+  /** Nouveau mot de passe : indique en direct les caractères manquants. */
+  min?: number
 }
 
 /** Champ mot de passe avec bouton œil (afficher / masquer). */
-export default function ChampMotDePasse({ id, libelle, valeur, onChange, autoComplete, desactive, placeholder, libelleMasque }: Props) {
+export default function ChampMotDePasse({ id, libelle, valeur, onChange, autoComplete, desactive, placeholder, libelleMasque, min }: Props) {
   const [visible, setVisible] = useState(false)
   return (
     <div className="field">
@@ -48,6 +50,7 @@ export default function ChampMotDePasse({ id, libelle, valeur, onChange, autoCom
           value={valeur}
           onChange={(e) => onChange(e.target.value)}
           disabled={desactive}
+          aria-describedby={min ? `${id}-aide` : undefined}
         />
         <button
           type="button"
@@ -60,6 +63,13 @@ export default function ChampMotDePasse({ id, libelle, valeur, onChange, autoCom
           <Oeil ouvert={visible} />
         </button>
       </div>
+      {min ? (
+        <p id={`${id}-aide`} className="field-aide" aria-live="polite">
+          {valeur.length < min
+            ? `Encore ${min - valeur.length} caractère${min - valeur.length > 1 ? 's' : ''}. Une phrase de quelques mots se retient mieux.`
+            : 'Longueur suffisante.'}
+        </p>
+      ) : null}
     </div>
   )
 }

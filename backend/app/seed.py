@@ -92,6 +92,7 @@ def run(db: Session, admin_email: str, admin_password: str, demo_password: str |
                   "Aucun compte créé : voir python -m app.comptes activer / droits.",
                   file=sys.stderr)
         else:
+            _exiger_mot_de_passe_valide("ADMIN_PASSWORD", admin_password)
             _user(db, email, "Administrateur RH", admin_password, "admin",
                   provisoire=mdp_provisoire)
     if demo_password:
@@ -150,7 +151,6 @@ if __name__ == "__main__":
     email, pw = os.environ.get("ADMIN_EMAIL"), os.environ.get("ADMIN_PASSWORD")
     if not email or not pw:
         sys.exit("ADMIN_EMAIL et ADMIN_PASSWORD requis")
-    _exiger_mot_de_passe_valide("ADMIN_PASSWORD", pw)
     with SessionLocal() as session:
         demo = mot_de_passe_demo(sys.argv)
         run(session, email, pw, demo, demo_domaine=domaine_demo() if demo else None)

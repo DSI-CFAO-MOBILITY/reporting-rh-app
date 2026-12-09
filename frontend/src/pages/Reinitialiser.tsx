@@ -81,7 +81,7 @@ export default function Reinitialiser() {
               {error}
             </div>
           )}
-          <ChampMotDePasse id="nouveau" libelle="Nouveau mot de passe" valeur={password} onChange={setPassword} autoComplete="new-password" />
+          <ChampMotDePasse id="nouveau" libelle="Nouveau mot de passe" valeur={password} onChange={setPassword} autoComplete="new-password" min={MDP_MIN} />
           <ChampMotDePasse id="confirmation" libelle="Confirmer le mot de passe" valeur={confirmation} onChange={setConfirmation} autoComplete="new-password" />
           <button className="btn login-submit" type="submit" disabled={busy}>
             Enregistrer le mot de passe

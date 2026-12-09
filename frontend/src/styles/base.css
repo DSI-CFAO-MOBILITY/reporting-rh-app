@@ -1189,6 +1189,8 @@ table.points td.cellule-ok.cellule-cible::after { border-color: #147a41; }
 .login-form-title { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.03em; color: #fff; }
 .login-form-sub { margin: 6px 0 clamp(12px, 2.6dvh, 24px); font-size: 14px; color: rgba(255, 255, 255, 0.72); }
 
+.field-aide { margin: 4px 0 0; font-size: 12px; opacity: 0.85; }
+.login-card--glass .field-aide { color: rgba(255, 255, 255, 0.72); opacity: 1; }
 .login-card--glass .field { margin-bottom: clamp(8px, 1.8dvh, 16px); }
 .login-card--glass .field label { font-size: 13px; font-weight: 500; color: rgba(255, 255, 255, 0.88); }
 .login-card--glass .field input { width: 100%; padding: clamp(8px, 1.2dvh, 11px) 16px; border: 1.5px solid rgba(255, 255, 255, 0.35); border-radius: 0; background: rgba(255, 255, 255, 0.72); color: var(--ink); font-size: 14px; }
