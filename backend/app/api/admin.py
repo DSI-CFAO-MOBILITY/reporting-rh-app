@@ -18,7 +18,7 @@ from app.models.auth import (
     UtilisateurPortee,
 )
 from app.models.referentiel import Departement, Service, Site
-from app.security import audit
+from app.security import audit, sessions
 from app.security.deps import current_principal, portee_de, to_principal
 from app.security.passwords import check_password, hash_password
 from app.security.policy import (
@@ -260,10 +260,26 @@ def update_user(
         if u.id == p.user_id:
             raise HTTPException(409, "Impossible de se retirer à soi-même la gestion des comptes")
         _exiger_autre_admin(db, u)
+    if body.actif is False or body.password is not None:
+        sessions.revoquer_toutes(db, u.id)
     _flush(db)
     audit.record(db, p.user_id, "update", "utilisateur", u.id, avant, _user_dict(u))
     _commit(db)
     return _user_dict(u)
+
+
+@router.post("/users/{user_id}/sessions/fermer")
+def fermer_sessions(
+    user_id: int, p: Principal = Depends(current_principal), db: Session = Depends(get_db)
+) -> dict:
+    """Déconnecte le compte partout (appareil perdu, départ). Pour soi : sauf cette session."""
+    authorize(p, "users:write")
+    if db.get(Utilisateur, user_id) is None:
+        raise HTTPException(404, "Utilisateur introuvable")
+    n = sessions.revoquer_toutes(db, user_id, sauf=p.sid if user_id == p.user_id else None)
+    audit.record(db, p.user_id, "sessions_fermees", "utilisateur", user_id, apres={"nombre": n})
+    _commit(db)
+    return {"fermees": n}
 
 
 @router.delete("/users/{user_id}", status_code=204)

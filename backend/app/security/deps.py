@@ -1,8 +1,10 @@
 from fastapi import Cookie, Depends, HTTPException
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.models.auth import Utilisateur
+from app.models.auth import SessionUtilisateur, Utilisateur
+from app.security import sessions
 from app.security.policy import Portee, Principal
 from app.security.tokens import empreinte, read_claims
 
@@ -22,8 +24,9 @@ def portee_de(user: Utilisateur) -> Portee:
     )
 
 
-def to_principal(user: Utilisateur) -> Principal:
+def to_principal(user: Utilisateur, sid: str | None = None) -> Principal:
     return Principal(
+        sid=sid,
         user_id=user.id,
         email=user.email,
         nom=user.nom,
@@ -39,11 +42,19 @@ def session_principal(
 ) -> Principal:
     claims = read_claims(access_token, "access") if access_token else None
     uid = int(claims["sub"]) if claims and str(claims.get("sub", "")).isdigit() else None
-    user = db.get(Utilisateur, uid) if uid else None
+    sid = claims.get("sid") if claims else None
+    # Compte et session chargés ensemble : une session révoquée ou expirée ferme l'accès.
+    ligne = db.execute(
+        select(Utilisateur, SessionUtilisateur)
+        .join(SessionUtilisateur, SessionUtilisateur.utilisateur_id == Utilisateur.id)
+        .where(Utilisateur.id == uid, SessionUtilisateur.id == sid)
+    ).first() if uid and isinstance(sid, str) else None
+    user, s = ligne if ligne else (None, None)
     # Jeton lié au mot de passe : un changement ferme aussi les sessions ouvertes.
-    if user is None or not user.actif or claims.get("pwd") != empreinte(user.password_hash):
+    if (user is None or not user.actif or not sessions.ouverte(s)
+            or claims.get("pwd") != empreinte(user.password_hash)):
         raise HTTPException(status_code=401, detail="Non authentifié")
-    return to_principal(user)
+    return to_principal(user, sid)
 
 
 def current_principal(p: Principal = Depends(session_principal)) -> Principal:
