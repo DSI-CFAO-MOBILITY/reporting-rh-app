@@ -1,3 +1,4 @@
+import secrets
 from typing import Literal
 
 from pydantic import computed_field, model_validator
@@ -8,7 +9,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     APP_NAME: str = "Reporting RH"
-    ENV: str = "dev"  # dev | test | prod
+    # prod par défaut : une variable oubliée donne la configuration sûre (poste de dev : ENV=dev).
+    ENV: Literal["dev", "test", "prod"] = "prod"
     API_PREFIX: str = "/api/v1"
     COOKIE_PATH_PREFIX: str = ""  # seulement si servie sous un sous-chemin
 
@@ -58,7 +60,11 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _secrets_en_prod(self) -> "Settings":
         if self.ENV == "prod" and len(self.SECRET_KEY) < 32:
-            raise ValueError("SECRET_KEY (32 caractères minimum) obligatoire en production")
+            raise ValueError("SECRET_KEY (32 caractères minimum) obligatoire en production ; "
+                             "sur un poste de développement, déclarer ENV=dev")
+        if not self.SECRET_KEY:
+            # dev / test sans clé : clé aléatoire, les sessions se ferment au redémarrage.
+            self.SECRET_KEY = secrets.token_urlsafe(48)
         if self.SMTP_USER and not self.SMTP_TLS:
             raise ValueError("SMTP_TLS obligatoire avec SMTP_USER (sinon mot de passe en clair)")
         if self.ENV == "prod" and self.SMTP_HOST and "localhost" in self.APP_URL:
