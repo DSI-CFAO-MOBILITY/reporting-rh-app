@@ -21,7 +21,7 @@ from app import mail, mail_modeles
 from app.core.config import settings
 from app.db.session import SessionLocal, get_db
 from app.models.auth import AuditEvent, PreferenceUtilisateur, SessionUtilisateur, Utilisateur
-from app.security import audit, liens, sessions
+from app.security import audit, liens, sessions, tentatives
 from app.security.deps import current_principal, session_principal, to_principal
 from app.security.passwords import check_password, hash_password, verify_password
 from app.security.policy import ACTIONS, Principal, is_allowed
@@ -84,6 +84,7 @@ def _ouvrir(db: Session, request: Request, response: Response, user: Utilisateur
             remember: bool) -> None:
     """Nouvelle session (connexion ou lien), après purge des sessions terminées."""
     sessions.purger(db)
+    tentatives.purger(db)
     s = sessions.creer(db, user, remember, request.client.host if request.client else None,
                        request.headers.get("user-agent"))
     db.commit()
@@ -109,12 +110,16 @@ def _me(p: Principal) -> dict:
 @router.post("/login")
 def login(body: LoginIn, request: Request, response: Response,
           db: Session = Depends(get_db)) -> dict:
-    user = db.scalar(select(Utilisateur).where(Utilisateur.email == body.email.strip().lower()))
+    email = body.email.strip().lower()
+    tentatives.verifier(db, email)
+    user = db.scalar(select(Utilisateur).where(Utilisateur.email == email))
     ok = verify_password(body.password, user.password_hash if user else _DUMMY_HASH)
     if not (user and ok and user.actif):
+        tentatives.echec(db, email, user and user.id)
         audit.record(db, user.id if user else None, "login_echec", "utilisateur", user and user.id)
         db.commit()
         raise HTTPException(status_code=401, detail="Identifiants invalides")
+    tentatives.effacer(db, email)
     audit.record(db, user.id, "login", "utilisateur", user.id)
     _ouvrir(db, request, response, user, body.remember)
     return _me(to_principal(user))
@@ -238,6 +243,7 @@ def reinitialiser(body: ReinitIn, db: Session = Depends(get_db)) -> dict:
     user.password_hash = hash_password(body.password)
     user.doit_changer_mdp = False
     sessions.revoquer_toutes(db, user.id)
+    tentatives.effacer(db, user.email)
     audit.record(db, user.id, "reinit_mdp", "utilisateur", user.id)
     db.commit()
     return {"status": "ok"}
@@ -253,7 +259,9 @@ def changer_mot_de_passe(
     """Le nouveau hachage ferme les autres sessions ; celle-ci reçoit de nouveaux cookies.
     Mot de passe actuel faux : 400 et non 401, la session reste valable."""
     user = db.get(Utilisateur, principal.user_id)
+    tentatives.verifier(db, user.email)
     if not verify_password(body.actuel, user.password_hash):
+        tentatives.echec(db, user.email, user.id)
         audit.record(db, user.id, "changement_mdp_echec", "utilisateur", user.id)
         db.commit()
         raise HTTPException(400, "Mot de passe actuel incorrect")
@@ -265,6 +273,7 @@ def changer_mot_de_passe(
     user.password_hash = hash_password(body.nouveau)
     user.doit_changer_mdp = False
     sessions.revoquer_toutes(db, user.id, sauf=principal.sid)
+    tentatives.effacer(db, user.email)
     audit.record(db, user.id, "changement_mdp", "utilisateur", user.id)
     db.commit()
     _set_cookies(response, user, db.get(SessionUtilisateur, principal.sid))

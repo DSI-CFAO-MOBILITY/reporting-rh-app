@@ -18,7 +18,7 @@ from app.models.auth import (
     UtilisateurPortee,
 )
 from app.models.referentiel import Departement, Service, Site
-from app.security import audit, sessions
+from app.security import audit, sessions, tentatives
 from app.security.deps import current_principal, portee_de, to_principal
 from app.security.passwords import check_password, hash_password
 from app.security.policy import (
@@ -262,6 +262,8 @@ def update_user(
         _exiger_autre_admin(db, u)
     if body.actif is False or body.password is not None:
         sessions.revoquer_toutes(db, u.id)
+    if body.password is not None:
+        tentatives.effacer(db, u.email)
     _flush(db)
     audit.record(db, p.user_id, "update", "utilisateur", u.id, avant, _user_dict(u))
     _commit(db)
@@ -280,6 +282,21 @@ def fermer_sessions(
     audit.record(db, p.user_id, "sessions_fermees", "utilisateur", user_id, apres={"nombre": n})
     _commit(db)
     return {"fermees": n}
+
+
+@router.post("/users/{user_id}/debloquer")
+def debloquer(
+    user_id: int, p: Principal = Depends(current_principal), db: Session = Depends(get_db)
+) -> dict:
+    """Lève le délai imposé après plusieurs échecs de connexion."""
+    authorize(p, "users:write")
+    u = db.get(Utilisateur, user_id)
+    if u is None:
+        raise HTTPException(404, "Utilisateur introuvable")
+    debloque = tentatives.effacer(db, u.email) > 0
+    audit.record(db, p.user_id, "deblocage", "utilisateur", user_id, apres={"debloque": debloque})
+    _commit(db)
+    return {"debloque": debloque}
 
 
 @router.delete("/users/{user_id}", status_code=204)

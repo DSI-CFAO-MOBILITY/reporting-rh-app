@@ -167,3 +167,15 @@ class SessionUtilisateur(Base):
     revoquee_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
     agent: Mapped[str | None] = mapped_column(String(300), nullable=True)
+
+
+class TentativeConnexion(Base):
+    """Échecs de connexion par adresse (30-d). `cle` est l'empreinte SHA-256 de l'e-mail
+    normalisé, y compris pour une adresse inconnue : la table ne révèle aucun compte."""
+
+    __tablename__ = "tentative_connexion"
+
+    cle: Mapped[str] = mapped_column(String(64), primary_key=True)
+    echecs: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    dernier_echec: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    bloque_jusqua: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
