@@ -150,7 +150,7 @@ test('départ : deux façons de faire, retour en haut à gauche ; grille triable
   await expect(page.getByRole('link', { name: 'Retour : Administration' })).toBeVisible()
   await choisirMois(page, 'Mai')
   await expect(page.getByRole('link', { name: 'Télécharger le modèle vide' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Importer un fichier (.xlsx)' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Importer un fichier (.xlsx ou .csv)' })).toBeVisible()
   await page.screenshot({ path: 'test-results/saisie-depart.png' })
   await page.getByRole('button', { name: 'Étape 1 : choisir les employés de Mai 2026 →' }).click()
   await page.getByRole('button', { name: 'Tout cocher' }).click()
