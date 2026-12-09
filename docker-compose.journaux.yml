@@ -1,0 +1,15 @@
+# Envoi des journaux des conteneurs vers le syslog central (SIEM) au lieu des fichiers locaux.
+# Usage : docker compose -f docker-compose.yml -f docker-compose.journaux.yml up -d
+# SYSLOG_ADDRESS : ex. tcp+tls://siem.exemple.invalid:6514 (voir .env.example).
+x-journaux: &journaux
+  logging: !override
+    driver: syslog
+    options:
+      syslog-address: ${SYSLOG_ADDRESS:?SYSLOG_ADDRESS obligatoire}
+      syslog-format: rfc5424micro
+      tag: "reporting-rh/{{.Name}}"
+
+services:
+  db: *journaux
+  api: *journaux
+  web: *journaux
