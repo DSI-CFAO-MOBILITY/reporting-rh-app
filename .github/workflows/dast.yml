@@ -1,0 +1,43 @@
+name: dast
+# Analyse dynamique (OWASP ZAP baseline, passive) de la pile docker-compose complète, chaque nuit.
+# Non bloquante : le rapport (HTML + JSON) est gardé 14 jours ; une règle passe en échec via .zap/regles.tsv.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  zap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ZAP: ghcr.io/zaproxy/zaproxy:2.17.0@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - name: Pile de test (secrets jetables)
+        run: |
+          {
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)"
+            echo "SECRET_KEY=$(openssl rand -hex 32)"
+            echo "COOKIE_SECURE=false"
+          } > .env
+          mkdir -p import
+          docker compose up -d --build --wait --wait-timeout 300
+      - name: ZAP baseline
+        run: |
+          mkdir -p zap && chmod 777 zap
+          regles=(); [ -f .zap/regles.tsv ] && cp .zap/regles.tsv zap/ && regles=(-c regles.tsv)
+          docker run --rm --network host -v "$PWD/zap:/zap/wrk:rw" "$ZAP" \
+            zap-baseline.py -t http://127.0.0.1:8080 "${regles[@]}" -r rapport.html -J rapport.json -I
+      - if: always()
+        run: docker compose logs --no-color > zap/journaux-pile.txt 2>&1 || true
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zap
+          path: zap/
+          retention-days: 14

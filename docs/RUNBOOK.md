@@ -30,14 +30,15 @@ Projet autonome (API, page web, base) ; seule la page web publie un port, la bas
 - Journal : `$C journal [--entite utilisateur] [--limite 50] [--detail]` ; « console » = action faite par cet outil.
 
 ## 3. Sauvegarde
-- `scripts/sauvegarde.sh` : `pg_dump -Fc` dans `BACKUP_DIR`, rotation 30 jours (`RETENTION_JOURS`). En production, `BACKUP_DIR` pointe vers un disque monté hors du serveur : une copie restée sur le serveur disparaît avec lui.
-- Planification (cron serveur) : `0 2 * * * /chemin/reporting-rh-app/scripts/sauvegarde.sh`.
-- Copier `backups/` hors du serveur (volume Docker `rh_pgdata` seul = pas une sauvegarde).
+- `scripts/sauvegarde.sh` : `pg_dump -Fc` dans `BACKUP_DIR`, rotation 30 jours (`RETENTION_JOURS`), fichiers en mode 600. En production, `BACKUP_DIR` pointe vers un disque monté hors du serveur : une copie restée sur le serveur disparaît avec lui.
+- Chiffrement (données de paie) : installer `age` sur le serveur. Générer la paire de clés une fois, sur un poste d'administration : `age-keygen -o rh-sauvegarde.key`. La clé privée reste hors du serveur (coffre ou support hors ligne, deux copies). Seule la clé publique (`age1…`) va dans `.env` : `BACKUP_AGE_RECIPIENT`. Les sauvegardes deviennent `*.dump.age` et ne passent jamais en clair sur le disque. Sans cette variable, le script prévient et produit un `.dump` en clair.
+- Copie hors site : `BACKUP_COPIE` reçoit le fichier en `$1`, ex. `BACKUP_COPIE='rsync -a "$1" sauvegarde@nas:/rh/'`. Un échec de copie fait échouer le script (code non nul, visible par cron).
+- Planification (cron serveur) : `0 2 * * * /chemin/reporting-rh-app/scripts/sauvegarde.sh`. Le volume Docker `rh_pgdata` seul n'est pas une sauvegarde.
 - `scripts/test-restauration.sh [FICHIER]` : restaure dans une base jetable `<base>_restore_test`, compare le nombre de lignes de chaque table avec la production, supprime la base jetable. Code retour 0 = sauvegarde exploitable. À lancer après la mise en service puis chaque mois.
 
 ## 4. Restauration
 1. `docker compose stop api`
-2. `CONFIRMER=oui scripts/restauration.sh backups/reporting_rh_AAAAMMJJ_HHMMSS.dump` (la base est supprimée puis recréée).
+2. `CONFIRMER=oui scripts/restauration.sh backups/reporting_rh_AAAAMMJJ_HHMMSS.dump` (la base est supprimée puis recréée). Sauvegarde chiffrée : apporter la clé privée le temps de l'opération, puis `BACKUP_AGE_IDENTITE=/chemin/rh-sauvegarde.key CONFIRMER=oui scripts/restauration.sh backups/…dump.age` ; une clé fausse arrête le script avant de toucher à la base. Effacer la clé du serveur ensuite. Même variable pour `scripts/test-restauration.sh`.
 3. `docker compose up -d api` (le démarrage rejoue les migrations manquantes).
 4. Vérifier un rapport mensuel connu.
 
@@ -45,8 +46,12 @@ Projet autonome (API, page web, base) ; seule la page web publie un port, la bas
 Avant toute mise à jour : `scripts/sauvegarde.sh`, puis noter le commit en cours (`git rev-parse --short HEAD`).
 1. `git pull`, `docker compose up -d --build`.
    Mise à niveau d'une base existante vers la migration 0022 : les comptes déjà créés ne sont pas concernés par le changement obligatoire. Pour l'imposer à un compte : `$C exiger-changement EMAIL`. Descendre puis remonter 0022 efface ces drapeaux.
-2. Échec ou régression : `git checkout <commit noté>`, puis
-   - sans migration dans la mise à jour : `up -d --build` suffit ;
+   Images publiées (recommandé) : chaque tag `v*` publie `ghcr.io/dsi-cfao-mobility/reporting-rh-app-api` et `-web`, signées (cosign), avec SBOM et provenance ; les digests figurent dans `empreintes.txt` de la release GitHub. Vérifier la signature puis déployer par digest :
+   - `cosign verify ghcr.io/dsi-cfao-mobility/reporting-rh-app-api@sha256:… --certificate-identity-regexp '^https://github.com/DSI-CFAO-MOBILITY/reporting-rh-app/' --certificate-oidc-issuer https://token.actions.githubusercontent.com` (idem pour `-web`) ;
+   - dans `.env` : `API_IMAGE=ghcr.io/…-api@sha256:…`, `WEB_IMAGE=ghcr.io/…-web@sha256:…` ;
+   - `docker login ghcr.io` (jeton en lecture des paquets), `git checkout <tag>`, `docker compose pull api web && docker compose up -d --no-build`.
+2. Échec ou régression : `git checkout <commit noté>` (images publiées : remettre les digests précédents dans `.env`), puis
+   - sans migration dans la mise à jour : `up -d --build` (ou `up -d --no-build`) suffit ;
    - avec migration : restaurer la sauvegarde d'avant (section 4) avant de relancer l'ancienne version. Ne pas faire de `alembic downgrade` sur des données réelles sans sauvegarde fraîche.
 3. Consigner l'incident dans `PASSATION.md`.
 
@@ -55,7 +60,8 @@ Avant toute mise à jour : `scripts/sauvegarde.sh`, puis noter le commit en cour
 `sha256sum *.xlsx > SHA256SUMS`. L'Excel cesse d'être mis à jour ; l'application devient la référence.
 
 ## 7. Exploitation courante
-- Logs : `docker compose logs --tail 100 api`.
+- Logs : `docker compose logs --tail 100 api`. Centralisation vers un serveur syslog : `SYSLOG_ADDRESS=tcp://journaux.interne:514` dans `.env`, puis `docker compose -f docker-compose.yml -f docker-compose.journaux.yml up -d` (`docker compose logs` ne garde alors qu'un cache local réduit : la référence devient le serveur syslog).
+- Conteneurs durcis : aucune capacité Linux hors celles de PostgreSQL, système de fichiers en lecture seule pour api et web (`/tmp` en mémoire), nginx sans root sur le port 8080.
 - Santé : `GET /health` sur l'API (healthcheck Docker).
 - Saisie du mois : page Administration > « Renseigner des données » (lignes de paie, import Excel, CA et marge, budgets). Un mois s'ouvre au premier enregistrement.
 - Pas de verrou de période : un mois reste modifiable. Avant diffusion, exporter le rapport ; toute modification ultérieure figure au journal (`$C journal --detail`).
