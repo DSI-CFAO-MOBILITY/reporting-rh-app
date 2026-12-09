@@ -15,6 +15,8 @@ cd backend && python -m venv .venv && .venv/Scripts/pip install -r requirements-
 .venv/Scripts/uvicorn app.main:app --reload # API sur :8000 (Postgres via .env)
 
 cd frontend && npm install && npm run dev   # http://localhost:5173/
+
+pip install pre-commit && pre-commit install  # bloque les secrets avant commit (gitleaks)
 ```
 
 ## Déploiement
