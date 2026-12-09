@@ -205,7 +205,7 @@ def create_user(
 ):
     authorize(p, "users:write")
     _check_droits(db, body.permissions, body.portee)
-    check_password(body.password)
+    check_password(body.password, body.email, body.nom)
     u = Utilisateur(
         email=body.email.strip().lower(),
         nom=body.nom,
@@ -253,7 +253,7 @@ def update_user(
     if body.actif is not None:
         u.actif = body.actif
     if body.password is not None:
-        check_password(body.password)
+        check_password(body.password, u.email, u.nom)
         u.password_hash = hash_password(body.password)
         u.doit_changer_mdp = True
     _poser_droits(u, body.permissions, body.portee)
