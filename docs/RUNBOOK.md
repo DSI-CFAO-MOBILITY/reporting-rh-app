@@ -71,3 +71,10 @@ Avant toute mise à jour : `scripts/sauvegarde.sh`, puis noter le commit en cour
 - Pas de verrou de période : un mois reste modifiable. Avant diffusion, exporter le rapport ; toute modification ultérieure figure au journal (`$C journal --detail`).
 - Droits : toute lecture nominative et tout export sont audités (même journal).
 - Import automatique de la paie : `IMPORT_DIR` (`.env`) désigne le dossier (ou partage réseau monté) où la paie dépose `BrutFinalMMAA.csv` ; il est monté en lecture seule dans l'API (`/data/import`). Chaque fichier détecté est analysé, puis attend la validation de l'administrateur (rien n'est visible avant) ; un passage de secours relit le dossier toutes les `IMPORT_SCAN_MINUTES` minutes. Suivi : Administration > import, bloc « Fichiers du dossier de paie » ; l'envoi manuel reste disponible. Un seul worker surveille (verrou PostgreSQL). Test sans la paie : `python scripts/simuler_depot.py`.
+
+## 8. Guide utilisateur
+À reprendre à chaque changement d'écran (libellé, bouton, filtre, parcours).
+1. Texte : `frontend/src/guide/GUIDE_UTILISATEUR.md`, avec les libellés exacts de l'écran. Section réservée : `<!-- droit: action:niveau -->` sous son titre.
+2. Captures, depuis `frontend/` : `ONLY=<écrans> npx playwright test -c playwright.guide.config.ts` (noms dans `e2e-guide/guide.spec.ts`). Garder l'ordre des bulles aligné sur les repères ①②③ du texte. Regarder chaque image refaite.
+3. PDF : `ONLY=pdf npx playwright test -c playwright.guide.config.ts` → `docs/guide-utilisateur.pdf`.
+4. Contrôle : `npx vitest run src/guide` (ancres, droits, termes interdits, images présentes).
