@@ -8,8 +8,6 @@ from dataclasses import dataclass, field
 
 from openpyxl import load_workbook
 
-from app.core.config import settings
-
 MAX_OCTETS = 20 * 1024 * 1024
 MAX_LIGNES_VIDES = 50  # la plage déclarée d'un xlsx peut aller à 1 048 576 lignes
 LIGNES_ENTETE = 10
@@ -85,6 +83,16 @@ def ligne_vide(row, utiles) -> bool:
     return all(j >= len(row) or cellule_vide(row[j]) for j in utiles)
 
 
+def _limites_zip():
+    """Réglages de l'API ; valeurs par défaut pour tools/valider_import.py, qui n'a qu'openpyxl."""
+    try:
+        from app.core.config import settings
+    except (ImportError, ValueError):
+        from types import SimpleNamespace
+        return SimpleNamespace(IMPORT_ZIP_MAX_MO=500, IMPORT_ZIP_MAX_RATIO=200, IMPORT_ZIP_MAX_ENTREES=1000)
+    return settings
+
+
 def controler_archive(contenu: bytes) -> None:
     """Bombe de décompression (CWE-409) : un xlsx est un zip, contrôlé avant toute lecture.
     Tailles déclarées dans le zip (zipfile ne décompresse jamais au-delà). Plafonds réglables
@@ -93,7 +101,7 @@ def controler_archive(contenu: bytes) -> None:
         entrees = zipfile.ZipFile(io.BytesIO(contenu)).infolist()
     except (zipfile.BadZipFile, ValueError) as e:
         raise FichierIllisible("Fichier xlsx illisible.") from e
-    s = settings
+    s = _limites_zip()
     if len(entrees) > s.IMPORT_ZIP_MAX_ENTREES:
         raise FichierIllisible(f"Fichier refusé : archive anormale ({len(entrees)} éléments, "
                                f"{s.IMPORT_ZIP_MAX_ENTREES} au maximum). Réenregistrer le fichier depuis Excel.")
