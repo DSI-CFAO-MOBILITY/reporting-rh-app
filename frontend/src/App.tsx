@@ -22,6 +22,7 @@ import { chargerGraphes, chargerRapport } from './lib/pagesDifferees'
 
 const Graphes = lazy(chargerGraphes)
 const Rapport = lazy(chargerRapport)
+const Aide = lazy(() => import('./pages/Aide'))
 
 export default function App() {
   return (
@@ -53,6 +54,14 @@ export default function App() {
         <Route path="/resume" element={<Resume />} />
         <Route path="/budget-realise" element={<Resume />} />
         <Route path="/charges" element={<Charges />} />
+        <Route
+          path="/aide"
+          element={
+            <Suspense fallback={<section className="page-ecran page-etroite" />}>
+              <Aide />
+            </Suspense>
+          }
+        />
         <Route path="/mensuel" element={<VersCharges />} />
         <Route path="/annuel" element={<VersCharges />} />
         <Route
