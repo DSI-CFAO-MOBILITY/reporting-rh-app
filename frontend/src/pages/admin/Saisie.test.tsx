@@ -189,7 +189,7 @@ test('mois proposé, cases, grille avec collage Excel, aperçu et choix « garde
   const valider = appels.find((a) => a.url.includes('/valider'))!
   expect(valider.corps).toEqual({ garder: [{ annee: 2026, mois: 2, matricule: 'E2' }] })
   // Brouillon local effacé une fois enregistré.
-  expect(localStorage.getItem('saisie:2026-02')).toBeNull()
+  expect(localStorage.getItem('saisie:1:2026-02')).toBeNull()
 })
 
 test('conflit CA : la carte montre les deux chiffres, le choix part au serveur et le conflit disparaît', async () => {

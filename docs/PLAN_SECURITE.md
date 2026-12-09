@@ -179,6 +179,11 @@ Règles valables pour tous les lots :
     moins **10 fois** le plus gros fichier réel.
   - Ajouter `defusedxml` à `requirements.txt`. openpyxl l'utilise automatiquement.
 - **Tests** : une archive de quelques Ko qui se décompresse en 300 Mo est refusée avec 422 et un message clair.
+- **Fait** : mesure sur le seul vrai fichier disponible (modèle v1 : 2,7 Mo décompressés, ratio 21, 15 entrées).
+  Un fichier légitime de 20 Mo (plafond d'envoi) au ratio 11 donnerait 220 Mo : plafonds retenus, réglables dans
+  `.env`, `IMPORT_ZIP_MAX_MO=500`, `IMPORT_ZIP_MAX_RATIO=200` (seulement pour un élément de plus de 1 Mo :
+  les petits éléments très compressés sont sans danger), `IMPORT_ZIP_MAX_ENTREES=1000`. À revoir sur les vrais
+  fichiers de paie.
 
 ## P3 : avant une mise en production élargie
 
@@ -260,6 +265,9 @@ Règles valables pour tous les lots :
   saisies ne sont pas enregistrées : les enregistrer, les abandonner ou annuler ». Une expiration de session ne
   supprime jamais le brouillon.
 - **Tests** : Vitest (expiration à 7 jours, isolement par compte, conservation après expiration de session).
+- **Fait** : clé `saisie:<compte>:AAAA-MM` ; purge des brouillons expirés au démarrage (tous comptes du poste). Un
+  brouillon d'avant ce lot (`saisie:AAAA-MM`) est repris par le premier compte qui ouvre ce mois, pour ne rien
+  perdre au passage. « Les enregistrer » rouvre la saisie du mois concerné, sans déconnecter.
 
 ### 30-l Vérification finale
 - Mettre à jour [AUDIT_APPSEC.md](AUDIT_APPSEC.md) : statut de chaque constat.

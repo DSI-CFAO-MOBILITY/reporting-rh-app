@@ -3,7 +3,10 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useChangerPreferenceMail, usePreferencesMail } from '../api/notifications'
 import { useAuth } from '../auth/AuthContext'
+import { MOIS } from '../lib/format'
+import { brouillonsDuCompte, effacerBrouillon } from '../pages/admin/saisie/brouillon'
 import Cloche from './Cloche'
+import { Bouton, Confirmer } from './Kit'
 
 /** Nom de l'utilisateur et icône profil de la barre : l'icône ouvre un menu avec l'adresse, le rôle et la déconnexion. */
 export default function MenuProfil() {
@@ -15,6 +18,18 @@ export default function MenuProfil() {
   const changerPreference = useChangerPreferenceMail()
   const zone = useRef<HTMLDivElement>(null)
   const bouton = useRef<HTMLButtonElement>(null)
+  const [nonEnregistres, setNonEnregistres] = useState<ReturnType<typeof brouillonsDuCompte> | null>(null)
+
+  const sortir = async () => {
+    setEchec(false)
+    try {
+      await logout()
+    } catch {
+      setEchec(true)
+      return
+    }
+    navigate('/login')
+  }
 
   useEffect(() => {
     if (!ouvert) {
@@ -79,21 +94,44 @@ export default function MenuProfil() {
           <button
             type="button"
             className="btn-link profil-sortie"
-            onClick={async () => {
-              setEchec(false)
-              try {
-                await logout()
-              } catch {
-                setEchec(true)
-                return
-              }
-              navigate('/login')
+            onClick={() => {
+              // Déconnexion volontaire : une saisie non enregistrée se décide d'abord (une expiration de session n'y touche pas).
+              const en = me ? brouillonsDuCompte(me.id) : []
+              if (en.length) setNonEnregistres(en)
+              else void sortir()
             }}
           >
             <LogOut aria-hidden="true" size={15} />
             Déconnexion
           </button>
           {echec && <p className="champ-erreur" role="alert">Déconnexion impossible : le serveur ne répond pas. Réessayez au retour du réseau.</p>}
+          <Confirmer
+            ouvert={nonEnregistres !== null}
+            titre="Des saisies ne sont pas enregistrées"
+            confirmer="Les abandonner et me déconnecter"
+            onConfirmer={() => {
+              for (const b of nonEnregistres ?? []) effacerBrouillon(b.cle)
+              setNonEnregistres(null)
+              void sortir()
+            }}
+            onAnnuler={() => setNonEnregistres(null)}
+          >
+            <p>
+              Saisie en cours pour {(nonEnregistres ?? []).map((b) => `${MOIS[b.mois - 1]} ${b.annee}`).join(', ')} :
+              les enregistrer, les abandonner ou annuler.
+            </p>
+            <Bouton
+              variante="secondaire"
+              onClick={() => {
+                const b = nonEnregistres![0]
+                setNonEnregistres(null)
+                setOuvert(false)
+                navigate('/admin/saisie', { state: { reprendre: [b.annee, b.mois] } })
+              }}
+            >
+              Les enregistrer
+            </Bouton>
+          </Confirmer>
         </div>
       )}
     </div>

@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.imports import modeles
-from app.imports.lecture import MAX_OCTETS, norm
+from app.imports.lecture import MAX_OCTETS, FichierIllisible, controler_archive, norm
 from app.models.donnees import Salarie
 from app.models.referentiel import Activite, Poste, RefAlias, Service, Site, TypeContrat
 from app.security import audit
@@ -141,6 +141,10 @@ def modele(p: Principal = Depends(current_principal), db: Session = Depends(get_
 
 
 def _lire(contenu: bytes) -> list[tuple[int, dict]]:
+    try:
+        controler_archive(contenu)
+    except FichierIllisible as e:
+        raise HTTPException(422, str(e)) from None
     try:
         wb = load_workbook(io.BytesIO(contenu), read_only=True, data_only=True)
     except Exception as e:
