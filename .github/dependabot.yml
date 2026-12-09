@@ -19,5 +19,5 @@ updates:
       npm-mineures: { update-types: [minor, patch] }
 
   - package-ecosystem: docker
-    directory: /backend
+    directories: [/backend, /frontend]
     schedule: { interval: weekly }
