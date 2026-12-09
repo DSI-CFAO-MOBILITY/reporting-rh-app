@@ -6,7 +6,7 @@ Mails texte bruts, sans identité visuelle. Les mettre aux couleurs de l'applica
 ## Existant
 - `app/mail.py` : envoi SMTP texte seul.
 - Mails d'authentification : réinitialisation du mot de passe (`api/auth.py`), invitation par lien personnel (`comptes.py lien --envoyer`).
-- Autres mails : alertes de `app/notifications.py` (texte), à traiter ensuite.
+- Autres mails : alertes de `app/notifications.py` (texte au départ, passées sur le gabarit en 29-b).
 
 ## Choix
 - `app/mail_modeles.py` : textes et mise en page (un `Courriel` = sujet + texte + HTML) ; `app/mail.py` ne fait qu'envoyer.
@@ -16,5 +16,7 @@ Mails texte bruts, sans identité visuelle. Les mettre aux couleurs de l'applica
 - En-têtes `Auto-Submitted` et `X-Auto-Response-Suppress` : pas de réponse automatique.
 - Expéditeur affiché : « Reporting RH <SMTP_FROM> ».
 
-## Reste
-- Passer les alertes de `notifications.py` sur le même gabarit.
+## État
+- Fait (29-a) : réinitialisation du mot de passe et invitation sur le gabarit HTML.
+- Fait (29-b) : alerte « données disponibles » de `notifications.py` sur le même gabarit, lien de désabonnement en pied.
+- Tous les envois (`api/auth.py`, `comptes.py`, `notifications.py`) passent par `mail_modeles` : plus aucun mail en texte seul.
