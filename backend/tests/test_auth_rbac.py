@@ -137,7 +137,8 @@ def test_ecritures_auditees_avant_apres(make_client, db):
     admin.put(f"{API}/users/{uid}", json={"nom": "Y"})
     admin.post(f"{API}/perimetres", json={"code": "n", "libelle": "N"})
     admin.delete(f"{API}/users/{uid}")
-    evts = db.scalars(select(AuditEvent).where(AuditEvent.action != "login")).all()
+    evts = db.scalars(select(AuditEvent).where(AuditEvent.action != "login",
+                                               AuditEvent.action.not_like("alerte_%"))).all()
     assert [(e.action, e.entite) for e in evts] == [
         ("create", "utilisateur"),
         ("update", "utilisateur"),

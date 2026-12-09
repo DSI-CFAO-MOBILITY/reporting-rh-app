@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.models.auth import TentativeConnexion
-from app.security import audit
+from app.security import alertes, audit
 from app.security.sessions import _utc, maintenant
 
 # Sans nouvel échec pendant 24 h, le compteur repart de zéro.
@@ -84,6 +84,8 @@ def echec(db: Session, email: str, user_id: int | None = None, now: datetime | N
         audit.record(db, user_id, "limite_tentatives", "utilisateur", user_id, apres={
             "echecs": t.echecs, "minutes": int(d.total_seconds() // 60),
             "mode": settings.LIMITE_TENTATIVES_MODE})
+    if user_id is not None:
+        alertes.echecs_connexion(db, user_id, t.echecs)
 
 
 def effacer(db: Session, email: str) -> int:

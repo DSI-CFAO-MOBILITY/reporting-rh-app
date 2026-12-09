@@ -36,7 +36,8 @@ def test_audit_filtres_et_pagination(db, make_client):
     c.put(f"{API}/users/{uid}", json={"nom": "B"})
     tout = c.get(f"{API}/audit").json()
     u = c.get(f"{API}/audit", params={"entite": "utilisateur", "entite_id": uid}).json()
-    assert len(u) == 2 and all(e["entite_id"] == str(uid) for e in u)
+    assert all(e["entite_id"] == str(uid) for e in u)
+    assert [e["action"] for e in u] == ["update", "alerte_tout", "alerte_comptes", "create"]
     page = c.get(f"{API}/audit", params={"limit": 1, "offset": 1}).json()
     assert [e["id"] for e in page] == [tout[1]["id"]]
 

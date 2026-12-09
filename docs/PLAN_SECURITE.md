@@ -211,6 +211,11 @@ Règles valables pour tous les lots :
   - **Utilisabilité** : une même alerte n'est envoyée qu'une fois par heure et par compte. Un récapitulatif quotidien
     regroupe les événements mineurs.
 - **Tests** : `UPDATE audit_event` lève une erreur ; IP enregistrée ; alerte émise au 20ᵉ échec.
+- **Fait** : `security/contexte.py` (middleware ASGI), `security/alertes.py`, `audit.purger`, commande
+  `purger-journal`, migration `0032`, `tests/test_audit_origine.py` (13, dont 2 propres à PostgreSQL, passés sur un
+  PostgreSQL 16 local ; X-Forwarded-For cru du seul proxy de confiance). Conservation à 0 (rien n'est supprimé) jusqu'à D-S5, plancher 180 jours. IP dans `GET /audit` et
+  `comptes journal` : il n'existe pas encore de page Journal dans l'interface. Reportés au backlog : page Journal, récapitulatif
+  quotidien des événements mineurs. L'alerte « réinitialisation MFA » viendra avec 30-i (`alertes.alerter`).
 
 ### 30-h Chaîne d'approvisionnement (Top 10 A03, NIST SSDF)
 - **Faire**

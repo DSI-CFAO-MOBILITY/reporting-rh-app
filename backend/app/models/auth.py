@@ -105,6 +105,9 @@ class AuditEvent(Base):
     entite_id: Mapped[str | None] = mapped_column(String(50), nullable=True)
     avant: Mapped[dict | None] = mapped_column(JsonType, nullable=True)
     apres: Mapped[dict | None] = mapped_column(JsonType, nullable=True)
+    # Origine de la requête (30-g) ; vide pour une commande console ou une tâche de fond.
+    ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    agent: Mapped[str | None] = mapped_column(String(300), nullable=True)
 
 
 class PreferenceUtilisateur(Base):

@@ -21,7 +21,7 @@ from app import mail, mail_modeles
 from app.core.config import settings
 from app.db.session import SessionLocal, get_db
 from app.models.auth import AuditEvent, PreferenceUtilisateur, SessionUtilisateur, Utilisateur
-from app.security import audit, liens, sessions, tentatives
+from app.security import alertes, audit, liens, sessions, tentatives
 from app.security.deps import current_principal, session_principal, to_principal
 from app.security.passwords import check_password, hash_password, verify_password
 from app.security.policy import ACTIONS, Principal, is_allowed
@@ -176,6 +176,7 @@ def refresh(
     elif not sessions.jti_dans_grace(s, jti):
         sessions.revoquer(s)
         audit.record(db, user.id, "refresh_reutilise", "utilisateur", user.id)
+        alertes.session_reutilisee(db, user.id)
         db.commit()
         raise HTTPException(status_code=401, detail="Session expirée")
     db.commit()
