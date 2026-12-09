@@ -30,5 +30,7 @@ Règle : toute demande hors périmètre du cycle en cours est consignée ici et 
 | B-024 | 2026-11-05 | Réunion client | Graphiques mélangeant plusieurs informations (par exemple CA + effectif) : besoin compris, reporté car trop complexe (CA global, effectif par service ou site : granularités différentes) | À cadrer | À faire |
 | B-025 | 2026-11-16 | Retours N2 (2) | Export PowerPoint direct des graphes (python-pptx, nouvelle dépendance) ; pour l'instant Excel à graphiques natifs, copiables dans PowerPoint (`docs/etude-formats-export.md`) | 2 | À faire |
 | B-026 | 2026-11-16 | Retours N2 | Points d'attention : « Rattacher à une valeur de la liste » limité aux listes service, site, activité, poste et type de contrat ; à étendre aux départements, employés (matricule) et rubriques | 2 | À faire |
+| B-027 | 2026-12-09 | 30-g | Page Journal dans Administration : `GET /audit` (filtres, pagination, IP) n'a pas encore d'écran ; pour l'instant `python -m app.comptes journal` | 2 | À faire |
+| B-028 | 2026-12-09 | 30-g | Récapitulatif quotidien des événements de sécurité mineurs (blocages temporaires, sessions fermées, déblocages) aux gestionnaires des comptes | 3 | À faire |
 
 - Filtre et regroupement par département dans les rapports (E7, `docs/etude-departements.md` § 4.7).

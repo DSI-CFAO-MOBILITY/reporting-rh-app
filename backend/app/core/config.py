@@ -24,7 +24,20 @@ class Settings(BaseSettings):
     SECRET_KEY: str = ""
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_MINUTES: int = 30
-    REFRESH_TOKEN_DAYS: int = 7
+    REFRESH_TOKEN_DAYS: int = 7  # durée absolue d'une session « se souvenir de moi »
+    # Sessions révocables (D-S4) : reconnexion après 8 h sans activité ou 12 h au total ;
+    # « se souvenir de moi » : REFRESH_TOKEN_DAYS au total, sans limite d'inactivité.
+    SESSION_INACTIVITE_HEURES: int = 8
+    SESSION_ABSOLUE_HEURES: int = 12
+    # Échecs de connexion par adresse : délai 1, 2, 4, 8… min (plafond) à partir du seuil.
+    # « observer » journalise sans bloquer ; « appliquer » renvoie 429 ; « inactif » ne compte rien.
+    LIMITE_TENTATIVES_MODE: Literal["observer", "appliquer", "inactif"] = "observer"
+    LIMITE_TENTATIVES_SEUIL: int = 5
+    LIMITE_TENTATIVES_MAX_MINUTES: int = 15
+    # Journal d'audit (30-g) : durée de conservation en jours (D-S5). 0 : tout est gardé ;
+    # en PostgreSQL, un déclencheur refuse toute modification et toute suppression plus récente.
+    AUDIT_CONSERVATION_JOURS: int = 0
+    ALERTE_ECHECS_CONNEXION: int = 20  # alerte aux administrateurs à partir de ce nombre d'échecs
     COOKIE_SECURE: bool = True
 
     RESET_TOKEN_MINUTES: int = 30

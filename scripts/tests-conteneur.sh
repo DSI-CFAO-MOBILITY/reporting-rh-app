@@ -37,7 +37,7 @@ e2e() {
 audit() {
   echo "== Failles connues des dépendances"
   cd /repo/backend
-  .venv/bin/pip-audit -r requirements.txt
+  .venv/bin/pip-audit --require-hashes --disable-pip -r requirements.txt
   cd /repo/frontend
   npm audit --audit-level=high
 }

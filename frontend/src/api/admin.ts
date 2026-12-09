@@ -150,6 +150,13 @@ export const useModifierCompte = () =>
   useEcriture(({ id, ...b }: ComptePatch) => api<Compte>(`/users/${id}`, json('PUT', b)))
 export const useSupprimerCompte = () =>
   useEcriture((id: number) => api(`/users/${id}`, { method: 'DELETE' }))
+/** Déconnecte le compte partout ; pour son propre compte, sauf la session en cours. */
+export const useFermerSessions = () =>
+  useMutation({ mutationFn: (id: number) => api<{ fermees: number }>(`/users/${id}/sessions/fermer`, { method: 'POST' }) })
+
+/** Lève le délai imposé après plusieurs échecs de connexion. */
+export const useDebloquer = () =>
+  useMutation({ mutationFn: (id: number) => api<{ debloque: boolean }>(`/users/${id}/debloquer`, { method: 'POST' }) })
 
 // ---- correspondance de la paie : colonnes du fichier de paie additionnées dans chaque rubrique ----
 export interface LigneCorrespondance {

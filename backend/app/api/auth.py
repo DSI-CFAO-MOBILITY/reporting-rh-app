@@ -2,7 +2,16 @@ import logging
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, HTTPException, Path, Response
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Cookie,
+    Depends,
+    HTTPException,
+    Path,
+    Request,
+    Response,
+)
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -11,8 +20,8 @@ from sqlalchemy.orm import Session
 from app import mail, mail_modeles
 from app.core.config import settings
 from app.db.session import SessionLocal, get_db
-from app.models.auth import AuditEvent, PreferenceUtilisateur, Utilisateur
-from app.security import audit, liens
+from app.models.auth import AuditEvent, PreferenceUtilisateur, SessionUtilisateur, Utilisateur
+from app.security import alertes, audit, liens, sessions, tentatives
 from app.security.deps import current_principal, session_principal, to_principal
 from app.security.passwords import check_password, hash_password, verify_password
 from app.security.policy import ACTIONS, Principal, is_allowed
@@ -50,23 +59,40 @@ class ChangementIn(BaseModel):
     nouveau: str
 
 
-def _set_cookies(response: Response, user: Utilisateur, remember: bool) -> None:
-    """Cookies de session (sans max_age) si remember est faux."""
+def _set_cookies(response: Response, user: Utilisateur, s: SessionUtilisateur) -> None:
+    """Cookies de session (sans max_age) sans « se souvenir de moi »."""
+    remember = s.se_souvenir
     opts = {"httponly": True, "secure": settings.COOKIE_SECURE, "samesite": "strict"}
+    pwd = empreinte(user.password_hash)
     response.set_cookie(
         "access_token",
-        make_token(user.id, "access", pwd=empreinte(user.password_hash)),
+        make_token(user.id, "access", pwd=pwd, sid=s.id),
         max_age=settings.ACCESS_TOKEN_MINUTES * 60 if remember else None,
         path="/",
         **opts,
     )
     response.set_cookie(
         "refresh_token",
-        make_token(user.id, "refresh", rem=remember, pwd=empreinte(user.password_hash)),
+        make_token(user.id, "refresh", rem=remember, pwd=pwd, sid=s.id, jti=s.jti_courant),
         max_age=settings.REFRESH_TOKEN_DAYS * 86400 if remember else None,
         path=COOKIE_AUTH_PATH,
         **opts,
     )
+
+
+def _ouvrir(db: Session, request: Request, response: Response, user: Utilisateur,
+            remember: bool) -> None:
+    """Nouvelle session (connexion ou lien), après purge des sessions terminées."""
+    sessions.purger(db)
+    tentatives.purger(db)
+    s = sessions.creer(db, user, remember, request.client.host if request.client else None,
+                       request.headers.get("user-agent"))
+    db.commit()
+    _set_cookies(response, user, s)
+
+
+def _uid(claims: dict | None) -> int | None:
+    return int(claims["sub"]) if claims and str(claims.get("sub", "")).isdigit() else None
 
 
 def _me(p: Principal) -> dict:
@@ -82,21 +108,26 @@ def _me(p: Principal) -> dict:
 
 
 @router.post("/login")
-def login(body: LoginIn, response: Response, db: Session = Depends(get_db)) -> dict:
-    user = db.scalar(select(Utilisateur).where(Utilisateur.email == body.email.strip().lower()))
+def login(body: LoginIn, request: Request, response: Response,
+          db: Session = Depends(get_db)) -> dict:
+    email = body.email.strip().lower()
+    tentatives.verifier(db, email)
+    user = db.scalar(select(Utilisateur).where(Utilisateur.email == email))
     ok = verify_password(body.password, user.password_hash if user else _DUMMY_HASH)
     if not (user and ok and user.actif):
+        tentatives.echec(db, email, user and user.id)
         audit.record(db, user.id if user else None, "login_echec", "utilisateur", user and user.id)
         db.commit()
         raise HTTPException(status_code=401, detail="Identifiants invalides")
+    tentatives.effacer(db, email)
     audit.record(db, user.id, "login", "utilisateur", user.id)
-    db.commit()
-    _set_cookies(response, user, body.remember)
+    _ouvrir(db, request, response, user, body.remember)
     return _me(to_principal(user))
 
 
 @router.post("/lien")
-def connexion_par_lien(body: LienIn, response: Response, db: Session = Depends(get_db)) -> dict:
+def connexion_par_lien(body: LienIn, request: Request, response: Response,
+                       db: Session = Depends(get_db)) -> dict:
     """Connexion directe par lien (démo, invitation) : même session qu'une connexion normale."""
     try:
         user = liens.utiliser(db, body.jeton)
@@ -109,8 +140,7 @@ def connexion_par_lien(body: LienIn, response: Response, db: Session = Depends(g
         db.commit()
         raise HTTPException(status_code=401, detail="Lien invalide ou expiré")
     audit.record(db, user.id, "login_lien", "utilisateur", user.id)
-    db.commit()
-    _set_cookies(response, user, False)
+    _ouvrir(db, request, response, user, False)
     return _me(to_principal(user))
 
 
@@ -120,16 +150,37 @@ def refresh(
     refresh_token: str | None = Cookie(default=None),
     db: Session = Depends(get_db),
 ) -> dict:
+    """Rotation : chaque jeton de rafraîchissement ne sert qu'une fois. Un jeton déjà tourné
+    (hors délai de grâce entre onglets) signale un vol : toute la session est fermée."""
     claims = read_claims(refresh_token, "refresh") if refresh_token else None
-    uid = int(claims["sub"]) if claims and str(claims.get("sub", "")).isdigit() else None
+    uid = _uid(claims)
+    sid, jti = (claims.get("sid"), claims.get("jti")) if claims else (None, None)
     user = db.get(Utilisateur, uid) if uid else None
+    s = (db.get(SessionUtilisateur, sid, with_for_update=True)
+         if isinstance(sid, str) and isinstance(jti, str) else None)
     if (
         user is None
         or not user.actif
         or claims.get("pwd") != empreinte(user.password_hash)
+        or s is None
+        or s.utilisateur_id != user.id
+        or not sessions.ouverte(s)
     ):
         raise HTTPException(status_code=401, detail="Session expirée")
-    _set_cookies(response, user, bool(claims.get("rem")))
+    if sessions.inactive(s):
+        sessions.revoquer(s)
+        db.commit()
+        raise HTTPException(status_code=401, detail="Session expirée")
+    if jti == s.jti_courant:
+        sessions.tourner(s)
+    elif not sessions.jti_dans_grace(s, jti):
+        sessions.revoquer(s)
+        audit.record(db, user.id, "refresh_reutilise", "utilisateur", user.id)
+        alertes.session_reutilisee(db, user.id)
+        db.commit()
+        raise HTTPException(status_code=401, detail="Session expirée")
+    db.commit()
+    _set_cookies(response, user, s)
     return {"status": "ok"}
 
 
@@ -181,7 +232,7 @@ def _traiter_oubli(email: str) -> None:
 @router.post("/reinitialiser")
 def reinitialiser(body: ReinitIn, db: Session = Depends(get_db)) -> dict:
     claims = read_claims(body.jeton, "reset")
-    uid = int(claims["sub"]) if claims and str(claims.get("sub", "")).isdigit() else None
+    uid = _uid(claims)
     user = db.get(Utilisateur, uid) if uid else None
     if user is None or not user.actif or claims.get("pwd") != empreinte(user.password_hash):
         raise HTTPException(status_code=400, detail="Lien invalide ou expiré")
@@ -192,6 +243,8 @@ def reinitialiser(body: ReinitIn, db: Session = Depends(get_db)) -> dict:
         raise HTTPException(422, "Le nouveau mot de passe doit être différent de l'actuel")
     user.password_hash = hash_password(body.password)
     user.doit_changer_mdp = False
+    sessions.revoquer_toutes(db, user.id)
+    tentatives.effacer(db, user.email)
     audit.record(db, user.id, "reinit_mdp", "utilisateur", user.id)
     db.commit()
     return {"status": "ok"}
@@ -201,14 +254,15 @@ def reinitialiser(body: ReinitIn, db: Session = Depends(get_db)) -> dict:
 def changer_mot_de_passe(
     body: ChangementIn,
     response: Response,
-    refresh_token: str | None = Cookie(default=None),
     principal: Principal = Depends(session_principal),
     db: Session = Depends(get_db),
 ) -> dict:
     """Le nouveau hachage ferme les autres sessions ; celle-ci reçoit de nouveaux cookies.
     Mot de passe actuel faux : 400 et non 401, la session reste valable."""
     user = db.get(Utilisateur, principal.user_id)
+    tentatives.verifier(db, user.email)
     if not verify_password(body.actuel, user.password_hash):
+        tentatives.echec(db, user.email, user.id)
         audit.record(db, user.id, "changement_mdp_echec", "utilisateur", user.id)
         db.commit()
         raise HTTPException(400, "Mot de passe actuel incorrect")
@@ -219,15 +273,32 @@ def changer_mot_de_passe(
         raise HTTPException(422, "Le nouveau mot de passe doit être différent de l'actuel")
     user.password_hash = hash_password(body.nouveau)
     user.doit_changer_mdp = False
+    sessions.revoquer_toutes(db, user.id, sauf=principal.sid)
+    tentatives.effacer(db, user.email)
     audit.record(db, user.id, "changement_mdp", "utilisateur", user.id)
     db.commit()
-    claims = read_claims(refresh_token, "refresh") if refresh_token else None
-    _set_cookies(response, user, bool(claims and claims.get("rem")))
-    return _me(to_principal(user))
+    _set_cookies(response, user, db.get(SessionUtilisateur, principal.sid))
+    return _me(to_principal(user, principal.sid))
 
 
 @router.post("/logout")
-def logout(response: Response) -> dict:
+def logout(
+    response: Response,
+    access_token: str | None = Cookie(default=None),
+    refresh_token: str | None = Cookie(default=None),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Ferme la session côté serveur : ses jetons, même copiés, ne servent plus."""
+    for jeton, kind in ((refresh_token, "refresh"), (access_token, "access")):
+        claims = read_claims(jeton, kind) if jeton else None
+        sid = claims.get("sid") if claims else None
+        s = db.get(SessionUtilisateur, sid) if isinstance(sid, str) else None
+        if s is not None and s.utilisateur_id == _uid(claims):
+            if s.revoquee_le is None:
+                sessions.revoquer(s)
+                audit.record(db, s.utilisateur_id, "logout", "utilisateur", s.utilisateur_id)
+                db.commit()
+            break
     response.delete_cookie("access_token", path="/")
     response.delete_cookie("refresh_token", path=COOKIE_AUTH_PATH)
     return {"status": "ok"}

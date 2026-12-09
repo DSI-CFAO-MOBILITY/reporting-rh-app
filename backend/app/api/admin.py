@@ -18,7 +18,7 @@ from app.models.auth import (
     UtilisateurPortee,
 )
 from app.models.referentiel import Departement, Service, Site
-from app.security import audit
+from app.security import alertes, audit, sessions, tentatives
 from app.security.deps import current_principal, portee_de, to_principal
 from app.security.passwords import check_password, hash_password
 from app.security.policy import (
@@ -217,6 +217,7 @@ def create_user(
     db.add(u)
     _flush(db)
     audit.record(db, p.user_id, "create", "utilisateur", u.id, None, _user_dict(u))
+    alertes.droits_sensibles(db, None, _user_dict(u))
     _commit(db)
     return _user_dict(u)
 
@@ -260,10 +261,44 @@ def update_user(
         if u.id == p.user_id:
             raise HTTPException(409, "Impossible de se retirer à soi-même la gestion des comptes")
         _exiger_autre_admin(db, u)
+    if body.actif is False or body.password is not None:
+        sessions.revoquer_toutes(db, u.id)
+    if body.password is not None:
+        tentatives.effacer(db, u.email)
     _flush(db)
     audit.record(db, p.user_id, "update", "utilisateur", u.id, avant, _user_dict(u))
+    alertes.droits_sensibles(db, avant, _user_dict(u))
     _commit(db)
     return _user_dict(u)
+
+
+@router.post("/users/{user_id}/sessions/fermer")
+def fermer_sessions(
+    user_id: int, p: Principal = Depends(current_principal), db: Session = Depends(get_db)
+) -> dict:
+    """Déconnecte le compte partout (appareil perdu, départ). Pour soi : sauf cette session."""
+    authorize(p, "users:write")
+    if db.get(Utilisateur, user_id) is None:
+        raise HTTPException(404, "Utilisateur introuvable")
+    n = sessions.revoquer_toutes(db, user_id, sauf=p.sid if user_id == p.user_id else None)
+    audit.record(db, p.user_id, "sessions_fermees", "utilisateur", user_id, apres={"nombre": n})
+    _commit(db)
+    return {"fermees": n}
+
+
+@router.post("/users/{user_id}/debloquer")
+def debloquer(
+    user_id: int, p: Principal = Depends(current_principal), db: Session = Depends(get_db)
+) -> dict:
+    """Lève le délai imposé après plusieurs échecs de connexion."""
+    authorize(p, "users:write")
+    u = db.get(Utilisateur, user_id)
+    if u is None:
+        raise HTTPException(404, "Utilisateur introuvable")
+    debloque = tentatives.effacer(db, u.email) > 0
+    audit.record(db, p.user_id, "deblocage", "utilisateur", user_id, apres={"debloque": debloque})
+    _commit(db)
+    return {"debloque": debloque}
 
 
 @router.delete("/users/{user_id}", status_code=204)
@@ -400,6 +435,7 @@ def list_audit(
             "entite_id": e.entite_id,
             "avant": lisible(e, e.avant),
             "apres": lisible(e, e.apres),
+            "ip": e.ip,
         }
         for e in db.scalars(q)
     ]

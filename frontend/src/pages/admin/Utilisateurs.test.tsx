@@ -272,3 +272,23 @@ test('suppression après confirmation', async () => {
   expect(ecritures(appels)[0]).toMatchObject({ method: 'DELETE', url: expect.stringContaining('/users/2') })
   expect(await screen.findByText('Compte de Chef Sav supprimé.')).toBeInTheDocument()
 })
+
+test('fiche : fermer toutes les sessions d’un compte, ou ses autres sessions pour soi', async () => {
+  const appels = monter(page, PERMS, (a) => (a.url.endsWith('/sessions/fermer') ? { fermees: 2 } : servir(a)))
+  const f = await ouvrir('Chef Sav')
+  fireEvent.click(f.getByRole('button', { name: 'Fermer toutes les sessions' }))
+  expect(await f.findByText('2 sessions fermées.')).toBeInTheDocument()
+  expect(ecritures(appels).map((a) => `${a.method} ${a.url}`)).toEqual([expect.stringMatching(/POST .*\/users\/2\/sessions\/fermer$/)])
+  const moi = await ouvrir('Admin RH')
+  expect(moi.getByRole('button', { name: 'Fermer mes autres sessions' })).toBeInTheDocument()
+  expect(moi.queryByRole('button', { name: 'Supprimer ce compte' })).toBeNull()
+  expect(moi.queryByRole('button', { name: 'Débloquer la connexion' })).toBeNull()
+})
+
+test('fiche : débloquer la connexion après plusieurs échecs', async () => {
+  const appels = monter(page, PERMS, (a) => (a.url.endsWith('/debloquer') ? { debloque: true } : servir(a)))
+  const f = await ouvrir('Chef Sav')
+  fireEvent.click(f.getByRole('button', { name: 'Débloquer la connexion' }))
+  expect(await f.findByText('Connexion débloquée.')).toBeInTheDocument()
+  expect(ecritures(appels).map((a) => `${a.method} ${a.url}`)).toEqual([expect.stringMatching(/POST .*\/users\/2\/debloquer$/)])
+})

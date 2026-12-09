@@ -79,6 +79,7 @@ class Principal:
     nom: str = ""
     fonction: str = ""
     doit_changer_mdp: bool = False
+    sid: str | None = None  # session de connexion (30-c)
 
     @property
     def is_global(self) -> bool:

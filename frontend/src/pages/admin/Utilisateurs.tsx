@@ -5,6 +5,8 @@ import { useAttente } from '../../hooks/useAttente'
 import {
   useComptes,
   useCreerCompte,
+  useDebloquer,
+  useFermerSessions,
   useModifierCompte,
   usePerimetres,
   useReferentiel,
@@ -222,6 +224,49 @@ function useValeurs(dim: 'service' | 'site' | 'departement', choisis: string[]):
   const actifs = valeurs.filter((v) => v.actif).map((v) => ({ valeur: v.libelle, libelle: v.libelle }))
   const restes = choisis.filter((c) => !actifs.some((a) => a.valeur === c)).map((c) => ({ valeur: c, libelle: `${c} (inactif)` }))
   return { options: [...actifs, ...restes], actifs: actifs.map((a) => a.valeur), erreur: q.isError }
+}
+
+/** Appareil perdu, départ : déconnecte le compte partout (soi : les autres appareils). */
+function FermerSessions({ id, soi }: { id: number; soi: boolean }) {
+  const fermer = useFermerSessions()
+  const n = fermer.data?.fermees
+  return (
+    <>
+      <Bouton variante="secondaire" disabled={fermer.isPending} onClick={() => fermer.mutate(id)}>
+        {soi ? 'Fermer mes autres sessions' : 'Fermer toutes les sessions'}
+      </Bouton>
+      <span role="status" className="note">
+        {fermer.isError
+          ? fermer.error.message
+          : n === undefined
+            ? ''
+            : n === 0
+              ? 'Aucune session ouverte.'
+              : `${n} session${n > 1 ? 's' : ''} fermée${n > 1 ? 's' : ''}.`}
+      </span>
+    </>
+  )
+}
+
+/** Lève le délai imposé après plusieurs échecs de connexion (jamais un compte fermé). */
+function Debloquer({ id }: { id: number }) {
+  const deb = useDebloquer()
+  return (
+    <>
+      <Bouton variante="secondaire" disabled={deb.isPending} onClick={() => deb.mutate(id)}>
+        Débloquer la connexion
+      </Bouton>
+      <span role="status" className="note">
+        {deb.isError
+          ? deb.error.message
+          : deb.data === undefined
+            ? ''
+            : deb.data.debloque
+              ? 'Connexion débloquée.'
+              : 'Aucun blocage en cours.'}
+      </span>
+    </>
+  )
 }
 
 function FicheCompte({
@@ -463,9 +508,11 @@ function FicheCompte({
             </Bouton>
           </div>
         )}
-        {!nouveau && !modifie && !soi && (
+        {!nouveau && !modifie && (
           <div className="fiche-barre fiche-barre-discrete">
-            <Bouton onClick={() => onSupprimer(compte)}>Supprimer ce compte</Bouton>
+            <FermerSessions id={compte.id} soi={soi} />
+            {!soi && <Debloquer id={compte.id} />}
+            {!soi && <Bouton onClick={() => onSupprimer(compte)}>Supprimer ce compte</Bouton>}
           </div>
         )}
       </form>

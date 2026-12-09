@@ -23,21 +23,26 @@ Projet autonome (API, page web, base) ; seule la page web publie un port, la bas
 - `$C lister`, `$C droits EMAIL --modele ...`, `$C mot-de-passe EMAIL`, `$C exiger-changement EMAIL`, `$C desactiver EMAIL` / `$C activer EMAIL`.
 - Mots de passe : 8 caractères minimum, 72 octets maximum, pas seulement des espaces, communiqués hors e-mail. Tout mot de passe posé par un administrateur est provisoire : l'utilisateur doit le changer avant de continuer. Un administrateur change le sien par le lien de sa fiche. Il reste toujours au moins un compte actif qui gère les comptes (refus sinon). Si aucun compte actif ne gère les comptes et que `ADMIN_EMAIL` désigne un compte existant, le démarrage le signale sans rien créer : `$C activer EMAIL` ou `$C droits EMAIL --modele admin`.
 - Départ d'un utilisateur : `desactiver` (ne pas supprimer, pour garder l'audit).
+- Sessions : chaque connexion est une session côté serveur, fermée par la déconnexion, la désactivation du compte ou un mot de passe posé par un administrateur. Un changement de mot de passe garde seulement la session en cours. Appareil perdu ou doute : bouton « Fermer toutes les sessions » sur la fiche du compte. Reconnexion après 8 h sans activité ou 12 h au total (7 jours avec « se souvenir de moi ») : `SESSION_INACTIVITE_HEURES`, `SESSION_ABSOLUE_HEURES`, `REFRESH_TOKEN_DAYS`. Un jeton de rafraîchissement réutilisé ferme toute la session (journal : `refresh_reutilise`). La mise à jour qui installe la migration `0030` demande à chacun de se reconnecter une fois.
+- Échecs de connexion : après 5 échecs sur une même adresse, l'API impose un délai (1, 2, 4, 8 puis 15 minutes au plus), jamais un blocage définitif. « Mot de passe oublié » reste ouvert, et une réinitialisation, un mot de passe posé par l'administrateur ou le bouton « Débloquer la connexion » de la fiche remettent le compteur à zéro. Démarrage en `LIMITE_TENTATIVES_MODE=observer` : rien n'est bloqué, le journal note `limite_tentatives`. Après 2 semaines, si aucun utilisateur légitime n'y figure, passer à `appliquer` et redémarrer l'API. Réglages : `LIMITE_TENTATIVES_SEUIL`, `LIMITE_TENTATIVES_MAX_MINUTES`.
 - Sans SMTP (`SMTP_HOST` vide), aucun e-mail ne part : l'administrateur pose un mot de passe provisoire dans Administration > Utilisateurs, à changer avant de continuer.
 - Mot de passe oublié (page de connexion) : lien à usage unique valable 30 min, envoyé par e-mail, une demande toutes les 5 min par compte. Variables de `.env` : `APP_URL` (adresse publique), `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_TLS` (true = STARTTLS). Sans `SMTP_HOST`, rien n'est envoyé en production (journal : `reinit_non_envoye`) : poser alors un mot de passe provisoire depuis la page Utilisateurs ou `$C mot-de-passe`.
 - Serveur d'envoi (retour du 17/11) : reprendre le relais SMTP déjà utilisé par Academy Assist (helpdesk CFAO, expéditeur `helpdeskcm@cfao.com`). L'administrateur copie dans le `.env` de l'appli les valeurs `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_TLS` du `.env` d'Academy, met `SMTP_FROM=helpdeskcm@cfao.com` et `APP_URL` = adresse publique, puis redémarre l'API. Test : « Mot de passe oublié » sur un compte réel ; sinon chercher `reinit_non_envoye` ou l'erreur SMTP dans le journal de l'API.
 - Connexion, changement de mot de passe, mot de passe oublié et réinitialisation : 10 essais par minute et par adresse, rafale de 10 (`frontend/nginx.conf`). Pour les appels venant d'une adresse privée, nginx retient la dernière adresse de `X-Forwarded-For`, celle ajoutée par le proxy : ce qu'un poste y met lui-même est ignoré. Ne pas publier le port web directement (`WEB_BIND=0.0.0.0`) : un poste de l'intranet pourrait alors écrire cet en-tête et contourner la limite.
-- Journal : `$C journal [--entite utilisateur] [--limite 50] [--detail]` ; « console » = action faite par cet outil.
+- Journal : `$C journal [--entite utilisateur] [--limite 50] [--detail]` ; « console » = action faite par cet outil. Chaque entrée porte l'adresse et le navigateur de la requête (vides pour la console).
+- Journal non modifiable : en PostgreSQL, un déclencheur (migration `0032`) refuse toute modification, et toute suppression d'une entrée plus récente que `AUDIT_CONSERVATION_JOURS` (0 par défaut = rien n'est supprimé ; plancher 180 jours). La purge se fait au démarrage et chaque mois par cron sur l'hôte : `0 3 1 * * cd /opt/reporting-rh && docker compose exec -T api python -m app.comptes purger-journal`.
+- Alertes de sécurité (cloche + e-mail si SMTP, aux comptes qui gèrent les comptes, une fois par heure et par compte visé) : `ALERTE_ECHECS_CONNEXION` (20) échecs sur un compte, ancien jeton de session présenté (session fermée), gestion des comptes accordée, compte créé avec accès à toutes les données. Trace au journal : `alerte_*`.
 
 ## 3. Sauvegarde
-- `scripts/sauvegarde.sh` : `pg_dump -Fc` dans `BACKUP_DIR`, rotation 30 jours (`RETENTION_JOURS`). En production, `BACKUP_DIR` pointe vers un disque monté hors du serveur : une copie restée sur le serveur disparaît avec lui.
-- Planification (cron serveur) : `0 2 * * * /chemin/reporting-rh-app/scripts/sauvegarde.sh`.
-- Copier `backups/` hors du serveur (volume Docker `rh_pgdata` seul = pas une sauvegarde).
+- `scripts/sauvegarde.sh` : `pg_dump -Fc` dans `BACKUP_DIR`, rotation 30 jours (`RETENTION_JOURS`), fichiers en mode 600. En production, `BACKUP_DIR` pointe vers un disque monté hors du serveur : une copie restée sur le serveur disparaît avec lui.
+- Chiffrement (données de paie) : installer `age` sur le serveur. Générer la paire de clés une fois, sur un poste d'administration : `age-keygen -o rh-sauvegarde.key`. La clé privée reste hors du serveur (coffre ou support hors ligne, deux copies). Seule la clé publique (`age1…`) va dans `.env` : `BACKUP_AGE_RECIPIENT`. Les sauvegardes deviennent `*.dump.age` et ne passent jamais en clair sur le disque. Sans cette variable, le script prévient et produit un `.dump` en clair.
+- Copie hors site : `BACKUP_COPIE` reçoit le fichier en `$1`, ex. `BACKUP_COPIE='rsync -a "$1" sauvegarde@nas:/rh/'`. Un échec de copie fait échouer le script (code non nul, visible par cron).
+- Planification (cron serveur) : `0 2 * * * /chemin/reporting-rh-app/scripts/sauvegarde.sh`. Le volume Docker `rh_pgdata` seul n'est pas une sauvegarde.
 - `scripts/test-restauration.sh [FICHIER]` : restaure dans une base jetable `<base>_restore_test`, compare le nombre de lignes de chaque table avec la production, supprime la base jetable. Code retour 0 = sauvegarde exploitable. À lancer après la mise en service puis chaque mois.
 
 ## 4. Restauration
 1. `docker compose stop api`
-2. `CONFIRMER=oui scripts/restauration.sh backups/reporting_rh_AAAAMMJJ_HHMMSS.dump` (la base est supprimée puis recréée).
+2. `CONFIRMER=oui scripts/restauration.sh backups/reporting_rh_AAAAMMJJ_HHMMSS.dump` (la base est supprimée puis recréée). Sauvegarde chiffrée : apporter la clé privée le temps de l'opération, puis `BACKUP_AGE_IDENTITE=/chemin/rh-sauvegarde.key CONFIRMER=oui scripts/restauration.sh backups/…dump.age` ; une clé fausse arrête le script avant de toucher à la base. Effacer la clé du serveur ensuite. Même variable pour `scripts/test-restauration.sh`.
 3. `docker compose up -d api` (le démarrage rejoue les migrations manquantes).
 4. Vérifier un rapport mensuel connu.
 
@@ -45,8 +50,12 @@ Projet autonome (API, page web, base) ; seule la page web publie un port, la bas
 Avant toute mise à jour : `scripts/sauvegarde.sh`, puis noter le commit en cours (`git rev-parse --short HEAD`).
 1. `git pull`, `docker compose up -d --build`.
    Mise à niveau d'une base existante vers la migration 0022 : les comptes déjà créés ne sont pas concernés par le changement obligatoire. Pour l'imposer à un compte : `$C exiger-changement EMAIL`. Descendre puis remonter 0022 efface ces drapeaux.
-2. Échec ou régression : `git checkout <commit noté>`, puis
-   - sans migration dans la mise à jour : `up -d --build` suffit ;
+   Images publiées (recommandé) : chaque tag `v*` publie `ghcr.io/dsi-cfao-mobility/reporting-rh-app-api` et `-web`, signées (cosign), avec SBOM et provenance ; les digests figurent dans `empreintes.txt` de la release GitHub. Vérifier la signature puis déployer par digest :
+   - `cosign verify ghcr.io/dsi-cfao-mobility/reporting-rh-app-api@sha256:… --certificate-identity-regexp '^https://github.com/DSI-CFAO-MOBILITY/reporting-rh-app/' --certificate-oidc-issuer https://token.actions.githubusercontent.com` (idem pour `-web`) ;
+   - dans `.env` : `API_IMAGE=ghcr.io/…-api@sha256:…`, `WEB_IMAGE=ghcr.io/…-web@sha256:…` ;
+   - `docker login ghcr.io` (jeton en lecture des paquets), `git checkout <tag>`, `docker compose pull api web && docker compose up -d --no-build`.
+2. Échec ou régression : `git checkout <commit noté>` (images publiées : remettre les digests précédents dans `.env`), puis
+   - sans migration dans la mise à jour : `up -d --build` (ou `up -d --no-build`) suffit ;
    - avec migration : restaurer la sauvegarde d'avant (section 4) avant de relancer l'ancienne version. Ne pas faire de `alembic downgrade` sur des données réelles sans sauvegarde fraîche.
 3. Consigner l'incident dans `PASSATION.md`.
 
@@ -55,7 +64,8 @@ Avant toute mise à jour : `scripts/sauvegarde.sh`, puis noter le commit en cour
 `sha256sum *.xlsx > SHA256SUMS`. L'Excel cesse d'être mis à jour ; l'application devient la référence.
 
 ## 7. Exploitation courante
-- Logs : `docker compose logs --tail 100 api`.
+- Logs : `docker compose logs --tail 100 api`. Centralisation vers un serveur syslog : `SYSLOG_ADDRESS=tcp://journaux.interne:514` dans `.env`, puis `docker compose -f docker-compose.yml -f docker-compose.journaux.yml up -d` (`docker compose logs` ne garde alors qu'un cache local réduit : la référence devient le serveur syslog).
+- Conteneurs durcis : aucune capacité Linux hors celles de PostgreSQL, système de fichiers en lecture seule pour api et web (`/tmp` en mémoire), nginx sans root sur le port 8080.
 - Santé : `GET /health` sur l'API (healthcheck Docker).
 - Saisie du mois : page Administration > « Renseigner des données » (lignes de paie, import Excel, CA et marge, budgets). Un mois s'ouvre au premier enregistrement.
 - Pas de verrou de période : un mois reste modifiable. Avant diffusion, exporter le rapport ; toute modification ultérieure figure au journal (`$C journal --detail`).

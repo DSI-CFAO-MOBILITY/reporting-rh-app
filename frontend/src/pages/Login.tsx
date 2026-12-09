@@ -50,7 +50,9 @@ export default function Login() {
         err instanceof ApiError && err.status === 401
           ? 'Identifiants invalides.'
           : err instanceof ApiError && err.status === 429
-            ? 'Trop de tentatives. Réessayez dans une minute.'
+            ? err.info?.code === 'trop_de_tentatives'
+              ? `${err.message} En cas d’oubli, utilisez « Mot de passe oublié ».`
+              : 'Trop de tentatives. Réessayez dans une minute.'
             : messagePanne(err, 'Connexion impossible pour le moment. Réessayez.'),
       )
     } finally {

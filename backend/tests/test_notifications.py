@@ -151,7 +151,8 @@ def test_mail_envoye_une_seule_fois(db, make_client, lot, monkeypatch):
     publier(make_client, r.json()["id"])
     assert [d for d, _ in envoyes] == [SAV]
     assert "/desabonnement#jeton=" in envoyes[0][1]
-    assert "150" not in envoyes[0][1]
+    # Le jeton aléatoire peut contenir « 150 » : seul le texte hors lien compte.
+    assert "150" not in envoyes[0][1].split("#jeton=")[0]
 
 
 def test_erreur_d_envoi_ne_bloque_pas_la_publication(db, make_client, lot, monkeypatch):

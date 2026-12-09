@@ -132,6 +132,10 @@ Règles valables pour tous les lots :
 - **Tests** : déconnexion puis `refresh` (401) ; réutilisation d'un ancien `refresh` (session entière révoquée) ;
   dépassement de la durée absolue ; compte désactivé ; deux rafraîchissements simultanés sans déconnexion (Playwright
   avec deux onglets).
+- **Fait** : `security/sessions.py`, migration `0030`, `tests/test_sessions.py` (13), `e2e/sessions.spec.ts` (2).
+  Durées D-S4 proposées, à confirmer par le client. L'inactivité est mesurée au rafraîchissement (toutes les 30 min
+  d'usage) et ne s'applique pas avec « se souvenir de moi ». La purge se fait à chaque connexion, sans tâche de fond.
+  Les jetons d'avant 30-c sont refusés : une reconnexion au déploiement.
 
 ### 30-d Limitation des tentatives par compte (ASVS V6)
 - **Faire**
@@ -149,6 +153,9 @@ Règles valables pour tous les lots :
       vérifier qu'aucun utilisateur légitime ne serait gêné. On passe ensuite à `appliquer`.
   - `nginx.conf` : ajouter `/auth/lien` (même zone) et `/auth/refresh` (zone à part, 30 requêtes par minute).
 - **Tests** : 5 échecs donnent 429 ; un e-mail inconnu donne la même réponse ; un succès remet à zéro.
+- **Fait** : `security/tentatives.py`, migration `0031`, `tests/test_tentatives.py` (14). Mode par défaut `observer`, plus
+  `inactif` pour couper. Compteur oublié après 24 h sans échec ; un mot de passe posé par l'administrateur le remet aussi
+  à zéro. Bouton « Débloquer la connexion » sur la fiche (pas pour son propre compte).
 
 ### 30-e Politique de mot de passe (NIST 800-63B-4, CNIL)
 - **Faire**
@@ -204,6 +211,11 @@ Règles valables pour tous les lots :
   - **Utilisabilité** : une même alerte n'est envoyée qu'une fois par heure et par compte. Un récapitulatif quotidien
     regroupe les événements mineurs.
 - **Tests** : `UPDATE audit_event` lève une erreur ; IP enregistrée ; alerte émise au 20ᵉ échec.
+- **Fait** : `security/contexte.py` (middleware ASGI), `security/alertes.py`, `audit.purger`, commande
+  `purger-journal`, migration `0032`, `tests/test_audit_origine.py` (13, dont 2 propres à PostgreSQL, passés sur un
+  PostgreSQL 16 local ; X-Forwarded-For cru du seul proxy de confiance). Conservation à 0 (rien n'est supprimé) jusqu'à D-S5, plancher 180 jours. IP dans `GET /audit` et
+  `comptes journal` : il n'existe pas encore de page Journal dans l'interface. Reportés au backlog : page Journal, récapitulatif
+  quotidien des événements mineurs. L'alerte « réinitialisation MFA » viendra avec 30-i (`alertes.alerter`).
 
 ### 30-h Chaîne d'approvisionnement (Top 10 A03, NIST SSDF)
 - **Faire**
