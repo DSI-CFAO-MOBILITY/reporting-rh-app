@@ -1,3 +1,4 @@
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -18,13 +19,21 @@ from app.api.rapports import router as rapports_router
 from app.api.reglages import router as reglages_router
 from app.api.salaries import router as salaries_router
 from app.core.config import settings
+from app.db.session import SessionLocal
 from app.imports import dossier
+from app.security import audit
+from app.security.contexte import OrigineMiddleware
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Surveillance du dossier de paie : jamais lancée par les tests (ENV=test)."""
+    """Surveillance du dossier de paie et purge du journal : jamais lancées par les tests."""
     if settings.ENV != "test":
+        try:
+            with SessionLocal() as db:
+                audit.purger(db)
+        except Exception:  # la purge ne doit jamais empêcher le démarrage
+            logging.getLogger("app.audit").exception("Purge du journal d'audit impossible")
         dossier.demarrer()
     yield
     dossier.arreter()
@@ -44,6 +53,7 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["Content-Type"],
 )
+app.add_middleware(OrigineMiddleware)
 app.include_router(health_router)
 app.include_router(auth_router, prefix=settings.API_PREFIX)
 app.include_router(admin_router, prefix=settings.API_PREFIX)

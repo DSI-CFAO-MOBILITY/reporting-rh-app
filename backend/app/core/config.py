@@ -34,6 +34,10 @@ class Settings(BaseSettings):
     LIMITE_TENTATIVES_MODE: Literal["observer", "appliquer", "inactif"] = "observer"
     LIMITE_TENTATIVES_SEUIL: int = 5
     LIMITE_TENTATIVES_MAX_MINUTES: int = 15
+    # Journal d'audit (30-g) : durée de conservation en jours (D-S5). 0 : tout est gardé ;
+    # en PostgreSQL, un déclencheur refuse toute modification et toute suppression plus récente.
+    AUDIT_CONSERVATION_JOURS: int = 0
+    ALERTE_ECHECS_CONNEXION: int = 20  # alerte aux administrateurs à partir de ce nombre d'échecs
     COOKIE_SECURE: bool = True
 
     RESET_TOKEN_MINUTES: int = 30

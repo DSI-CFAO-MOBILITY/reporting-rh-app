@@ -18,7 +18,7 @@ from app.models.auth import (
     UtilisateurPortee,
 )
 from app.models.referentiel import Departement, Service, Site
-from app.security import audit, sessions, tentatives
+from app.security import alertes, audit, sessions, tentatives
 from app.security.deps import current_principal, portee_de, to_principal
 from app.security.passwords import check_password, hash_password
 from app.security.policy import (
@@ -217,6 +217,7 @@ def create_user(
     db.add(u)
     _flush(db)
     audit.record(db, p.user_id, "create", "utilisateur", u.id, None, _user_dict(u))
+    alertes.droits_sensibles(db, None, _user_dict(u))
     _commit(db)
     return _user_dict(u)
 
@@ -266,6 +267,7 @@ def update_user(
         tentatives.effacer(db, u.email)
     _flush(db)
     audit.record(db, p.user_id, "update", "utilisateur", u.id, avant, _user_dict(u))
+    alertes.droits_sensibles(db, avant, _user_dict(u))
     _commit(db)
     return _user_dict(u)
 
@@ -433,6 +435,7 @@ def list_audit(
             "entite_id": e.entite_id,
             "avant": lisible(e, e.avant),
             "apres": lisible(e, e.apres),
+            "ip": e.ip,
         }
         for e in db.scalars(q)
     ]

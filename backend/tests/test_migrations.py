@@ -316,3 +316,22 @@ def test_0029_notifications_tables_colonnes_et_descente(tmp_path, monkeypatch):
     assert not {"notification", "notification_envoi"} & set(inspect(eng).get_table_names())
     assert "notif_mail" not in {x["name"] for x in inspect(eng).get_columns("utilisateur")}
     command.upgrade(cfg, "head")
+
+
+def test_0032_origine_du_journal_et_descente(tmp_path, monkeypatch):
+    url = f"sqlite+pysqlite:///{tmp_path / 'g.db'}"
+    monkeypatch.setattr(settings, "DATABASE_URL", url)
+    cfg = Config("alembic.ini")
+    command.upgrade(cfg, "0031")
+    eng = create_engine(url)
+    with eng.begin() as c:
+        c.execute(text("INSERT INTO audit_event (ts, action, entite) "
+                       "VALUES (CURRENT_TIMESTAMP, 'create', 'utilisateur')"))
+    command.upgrade(cfg, "0032")
+    with eng.begin() as c:
+        assert c.execute(text("SELECT ip, agent FROM audit_event")).one() == (None, None)
+    command.downgrade(cfg, "0031")
+    assert "ip" not in {x["name"] for x in inspect(eng).get_columns("audit_event")}
+    with eng.begin() as c:
+        assert c.execute(text("SELECT count(*) FROM audit_event")).scalar() == 1
+    command.upgrade(cfg, "head")
