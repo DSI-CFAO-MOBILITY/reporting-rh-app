@@ -6,11 +6,13 @@ updates:
     groups:
       actions: { patterns: ["*"] }
 
+  # pip : correctifs de sécurité seulement. Dependabot régénère les locks sans `uv --universal`
+  # (marqueurs de plateforme perdus, uvloop imposé sous Windows) : montées de version faites
+  # à la main avec uv (voir README). Une PR de sécurité doit être reprise avec uv avant fusion.
   - package-ecosystem: pip
     directory: /backend
     schedule: { interval: weekly }
-    groups:
-      pip-mineures: { update-types: [minor, patch] }
+    open-pull-requests-limit: 0
 
   - package-ecosystem: npm
     directory: /frontend
