@@ -39,7 +39,7 @@ def _courants() -> frozenset[str]:
     Common-Credentials/100k-most-used-passwords-NCSC.txt et
     Language-Specific/French-common-password-list-top-20000.txt."""
     texte = Path(__file__).with_name("mots_de_passe_courants.txt").read_text(encoding="utf-8")
-    return frozenset(texte.split("\n")) - {""}
+    return frozenset(texte.splitlines()) - {""}  # splitlines : copie Windows en CRLF
 
 
 def longueur_min() -> int:
