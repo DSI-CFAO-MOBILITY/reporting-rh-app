@@ -6,6 +6,7 @@ from decimal import Decimal, InvalidOperation
 from io import BytesIO
 
 from openpyxl import Workbook
+from openpyxl.cell.cell import Cell
 from openpyxl.styles import Font
 
 from app.kpi import exercice as ex
@@ -18,15 +19,35 @@ MOIS_COURTS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août
 CELL = ("m1", "m", "var", "var_pct")
 BUDGET = ("budget", "ecart", "ecart_pct")
 TOTAL = "TOTAL CHARGES"
+# Débuts de texte qu'un tableur peut prendre pour une formule (injection de formule, CWE-1236).
+AMORCES_FORMULE = ("=", "+", "-", "@", "\t", "\r")
+
+
+def cellule(c: Cell) -> None:
+    """Une donnée n'est jamais une formule : un texte qui commence par = + - @, une tabulation ou un
+    retour chariot reste du texte affiché tel quel, même si on ressaisit la cellule dans Excel."""
+    if isinstance(c.value, str) and c.value.startswith(AMORCES_FORMULE):
+        c.data_type = "s"
+        c.quotePrefix = True
+
+
+def neutraliser(wb: Workbook) -> Workbook:
+    """`cellule` sur toutes les cellules du classeur, juste avant chaque enregistrement."""
+    for ws in wb.worksheets:
+        for ligne in ws.iter_rows():
+            for c in ligne:
+                cellule(c)
+    return wb
 
 
 def _val(v):
     """Chaîne décimale -> Decimal (cellule numérique exacte) ; 'n/a' reste du texte ; None vide."""
     if isinstance(v, str):
         try:
-            return Decimal(v)
+            d = Decimal(v)
         except InvalidOperation:
             return v
+        return d if d.is_finite() else v  # « NaN », « Infinity » : du texte, pas un nombre
     return v
 
 
@@ -62,7 +83,7 @@ def _cell(c: dict, avec_budget: bool = False) -> list:
 def _sortie(wb: Workbook) -> bytes:
     del wb["Sheet"]
     buf = BytesIO()
-    wb.save(buf)
+    neutraliser(wb).save(buf)
     return buf.getvalue()
 
 

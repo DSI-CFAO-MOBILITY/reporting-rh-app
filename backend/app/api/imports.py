@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.api.rapports import _mensuel
 from app.db.session import get_db
+from app.exports.xlsx import neutraliser
 from app.imports import dossier, service
 from app.imports.lecture import MAX_OCTETS
 from app.models.imports import ImportAnomalie, LotImport, StagingLigne
@@ -215,7 +216,7 @@ def rapport(lot_id: int, p: Principal = Depends(current_principal), db: Session 
     for code, c in Counter(a.code for a in anos).most_common():
         ws2.append([f"  {code}", c])
     buf = io.BytesIO()
-    wb.save(buf)
+    neutraliser(wb).save(buf)  # valeurs brutes du fichier importé : jamais de formule
     buf.seek(0)
     return StreamingResponse(
         buf,

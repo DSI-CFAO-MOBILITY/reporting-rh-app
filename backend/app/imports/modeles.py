@@ -8,6 +8,8 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
+from app.exports.xlsx import neutraliser
+
 GRIS = PatternFill("solid", fgColor="D9D9D9")
 EMPLOYES_ENTETES = ["Matricule", "Noms", "Poste", "Type Contrat", "Activité", "Site", "Service", "Actif"]
 
@@ -67,7 +69,7 @@ def modele_employes(refs: dict[str, list[str]], exemples: list[list] | None = No
     filtre(ws, 3, len(EMPLOYES_ENTETES), 500)
     ws.freeze_panes = "A4"
     out = io.BytesIO()
-    wb.save(out)
+    neutraliser(wb).save(out)
     return out.getvalue()
 
 
@@ -125,5 +127,5 @@ def modele_mensuel(annee: int | None, mois: int | None, rubriques: list[str],
     filtre(ws, 3, len(ATTRIBUTS) + len(rubriques) + 1, derniere)
     ws.freeze_panes = "E4"
     out = io.BytesIO()
-    wb.save(out)
+    neutraliser(wb).save(out)
     return out.getvalue()
