@@ -6,6 +6,7 @@ import unicodedata
 import zipfile
 from dataclasses import dataclass, field
 
+from fastapi import HTTPException
 from openpyxl import load_workbook
 
 MAX_OCTETS = 20 * 1024 * 1024
@@ -17,6 +18,13 @@ CLES_ENTETE = ("annee", "mois", "matricule")
 
 class FichierIllisible(ValueError):
     pass
+
+
+def verifier_extension(nom: str | None, *admises: str) -> str:
+    """Nom du fichier envoyé, refusé avant lecture si son extension n'est pas admise (ASVS 5.2.2)."""
+    if not nom or not nom.lower().endswith(admises):
+        raise HTTPException(422, f"Type de fichier refusé. Formats acceptés : {', '.join(admises)}")
+    return nom
 
 
 def norm(v) -> str:

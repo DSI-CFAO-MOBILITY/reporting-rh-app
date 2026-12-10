@@ -12,23 +12,24 @@ from app.api.rapports import _mensuel
 from app.db.session import get_db
 from app.exports.xlsx import neutraliser
 from app.imports import dossier, service
-from app.imports.lecture import MAX_OCTETS
+from app.imports.lecture import MAX_OCTETS, verifier_extension
 from app.models.imports import ImportAnomalie, LotImport, StagingLigne
-from app.security.deps import current_principal
+from app.security.deps import current_principal, limite_fichiers
 from app.security.policy import Principal, authorize
 
 router = APIRouter(prefix="/imports", tags=["imports"])
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, dependencies=[Depends(limite_fichiers)])
 async def creer_lot(
     fichier: UploadFile, reprise: str | None = Query(None, pattern="^(reprendre|recommencer)$"),
     annee: int | None = Query(None, ge=2000, le=2100), mois: int | None = Query(None, ge=1, le=12),
     p: Principal = Depends(current_principal), db: Session = Depends(get_db)
 ):
     authorize(p, "import:write")
+    nom = verifier_extension(fichier.filename, ".xlsx", ".csv")
     contenu = await fichier.read(MAX_OCTETS + 1)
-    lot = service.analyser(db, p.user_id, fichier.filename or "import.xlsx", contenu, reprise,
+    lot = service.analyser(db, p.user_id, nom, contenu, reprise,
                            annee, mois)
     return service.lot_dict(lot)
 
@@ -40,7 +41,7 @@ def fichiers_du_dossier(p: Principal = Depends(current_principal), db: Session =
     return {"actif": dossier.lister_possible(), "fichiers": dossier.lister(db)}
 
 
-@router.post("/dossier/{nom}", status_code=201)
+@router.post("/dossier/{nom}", status_code=201, dependencies=[Depends(limite_fichiers)])
 def analyser_fichier_du_dossier(
     nom: str, annee: int | None = Query(None, ge=2000, le=2100),
     mois: int | None = Query(None, ge=1, le=12),
@@ -189,7 +190,7 @@ def retirer_ligne(lot_id: int, num: int, p: Principal = Depends(current_principa
     return service.lot_dict(service.publier_si_auto(db, lot))
 
 
-@router.get("/{lot_id}/rapport.xlsx")
+@router.get("/{lot_id}/rapport.xlsx", dependencies=[Depends(limite_fichiers)])
 def rapport(lot_id: int, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     authorize(p, "import:read")
     lot = _lot(db, lot_id)

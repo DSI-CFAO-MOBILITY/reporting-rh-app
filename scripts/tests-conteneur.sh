@@ -11,7 +11,7 @@ pg() {
   $PY -m alembic downgrade 0020
   $PY -m alembic upgrade head
   $PY -m alembic downgrade base
-  $PY -m pytest -q tests/test_import_pg.py
+  $PY -m pytest -q tests/test_import_pg.py tests/test_demarrage_pg.py
   unset DATABASE_URL ENV SECRET_KEY
 }
 back() {

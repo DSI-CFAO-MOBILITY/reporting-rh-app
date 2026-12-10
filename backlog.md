@@ -33,12 +33,13 @@ Règle : toute demande hors périmètre du cycle en cours est consignée ici et 
 | B-027 | 2026-12-09 | 30-g | Page Journal dans Administration : `GET /audit` (filtres, pagination, IP) n'a pas encore d'écran ; pour l'instant `python -m app.comptes journal` | 2 | À faire |
 | B-028 | 2026-12-09 | 30-g | Récapitulatif quotidien des événements de sécurité mineurs (blocages temporaires, sessions fermées, déblocages) aux gestionnaires des comptes | 3 | À faire |
 | B-029 | 2026-12-10 | 30-l | Comptes : redemander le mot de passe avant de changer un e-mail ; page « Mes sessions » pour voir et fermer ses sessions (ASVS 7.5.1, 7.5.2) | 2 | À faire |
-| B-030 | 2026-12-10 | 30-l | PostgreSQL : compte de l'API sans droit de superutilisateur ni de propriétaire, migrations avec un compte à part (ASVS 13.2.1, 13.2.2, 16.4.2) | 2 | À faire |
+| B-030 | 2026-12-10 | 30-l | PostgreSQL : compte de l'API sans droit de superutilisateur ni de propriétaire, migrations avec un compte à part (ASVS 13.2.1, 13.2.2, 16.4.2) | 2 | Fait (41-a) |
 | B-031 | 2026-12-10 | 30-l | Hébergement : coffre pour les secrets, sorties réseau filtrées, TLS interne si les services changent d'hôte, disque chiffré (ASVS 12.3, 13.2.4, 13.2.5, 13.3.1, 14.2.4) | 3 | À faire |
-| B-032 | 2026-12-10 | 30-l | Matricule et texte recherché hors de l'URL, ou masqués dans les journaux d'accès (ASVS 14.2.1, 16.2.5) | 3 | À faire |
+| B-032 | 2026-12-10 | 30-l | Matricule et texte recherché hors de l'URL, par l'identifiant interne du salarié (ASVS 14.2.1). Déjà masqués dans les journaux (41-a) | 3 | À faire |
 | B-033 | 2026-12-10 | 30-l | Montants dans le navigateur : gabarits de page sans valeurs, brouillons de saisie gardés côté serveur (ASVS 14.3.1, 14.3.3) | 3 | À faire |
-| B-034 | 2026-12-10 | 30-l | Limite de débit par utilisateur sur les exports, imports et rapports (ASVS 2.4.1, 15.2.2) | 3 | À faire |
-| B-035 | 2026-12-10 | 30-l | Imports : refuser les extensions autres que csv et xlsx ; antivirus si CFAO en fournit un (ASVS 5.2.2, 5.4.3) | 3 | À faire |
-| B-036 | 2026-12-10 | 30-l | Journaux de l'API : date, niveau et format commun, messages `info` visibles (ASVS 16.2.1, 16.2.4) | 3 | À faire |
+| B-034 | 2026-12-10 | 30-l | Limite de débit par utilisateur sur les exports, imports et rapports (ASVS 2.4.1, 15.2.2) | 3 | Fait (41-a) |
+| B-035 | 2026-12-10 | 30-l | Imports : antivirus si CFAO en fournit un (ASVS 5.4.3). Extensions contrôlées (41-a) | 3 | À faire |
+| B-036 | 2026-12-10 | 30-l | Journaux de l'API : date, niveau et format commun, messages `info` visibles (ASVS 16.2.1, 16.2.4) | 3 | Fait (41-a) |
+| B-037 | 2026-12-10 | 41-a | PostgreSQL : migrations dans un service à part, pour que le conteneur `api` ne reçoive plus le compte propriétaire | 3 | À faire |
 
 - Filtre et regroupement par département dans les rapports (E7, `docs/etude-departements.md` § 4.7).

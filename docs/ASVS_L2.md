@@ -11,9 +11,9 @@ Service HTTPS ajouté et testé en conteneurs au lot 30-r ; la production n'a pa
 
 | Statut | Sens | Exigences |
 |---|---|---|
-| **C** | Conforme | 151 |
-| **P** | Partiel : la mesure existe mais ne couvre pas tout | 14 |
-| **N** | Non conforme | 11 |
+| **C** | Conforme | 159 |
+| **P** | Partiel : la mesure existe mais ne couvre pas tout | 8 |
+| **N** | Non conforme | 9 |
 | **V** | À vérifier en production (dépend de l'hébergement) | 5 |
 | **SO** | Sans objet | 72 |
 | | **Total L1 et L2** | **253** |
@@ -25,15 +25,13 @@ Service HTTPS ajouté et testé en conteneurs au lot 30-r ; la production n'a pa
 | 6.3.3 | Pas de deuxième facteur | Lot 30-i, bloqué par D-S1 |
 | 6.3.1 | Délai après échecs en mode `observer` : rien n'est encore bloqué par compte | Passer à `appliquer` 2 semaines après la mise en production (RUNBOOK §2) |
 | 7.5.1, 7.5.2 | Pas de nouvelle saisie du mot de passe avant de changer un e-mail ; l'utilisateur ne voit pas ses sessions | B-029 |
-| 13.2.1, 13.2.2, 16.4.2 | L'API se connecte à PostgreSQL avec le compte propriétaire, superutilisateur, et un mot de passe fixe | B-030 |
+| 13.2.1 | Mot de passe du compte propriétaire PostgreSQL (migrations, sauvegardes) fixe, dans `.env` | B-031 |
 | 12.3.1, 12.3.3, 13.2.4, 13.2.5, 13.3.1 | Trafic interne en clair entre conteneurs du même hôte, sorties réseau non filtrées, secrets dans `.env` | B-031, avec l'hébergeur |
 | 4.1.2 | Un appel `/api` en HTTP est redirigé au lieu d'être refusé | Accepté : seule la page web appelle l'API, toujours en HTTPS |
 | 14.2.4 | Chiffrement du disque du serveur non vérifié | Avec l'hébergeur (B-031) |
-| 14.2.1, 16.2.5 | Matricule et texte recherché dans l'URL, donc dans les journaux d'accès | B-032 |
+| 14.2.1 | Matricule et texte recherché encore dans l'URL ; ils ne sont plus écrits dans les journaux | B-032 |
 | 14.3.1, 14.3.3 | Montants gardés dans le navigateur (gabarits de page, brouillons de 7 jours) | B-033 |
-| 2.4.1, 15.2.2 | Pas de limite de débit sur les exports, imports et rapports | B-034 |
-| 5.2.2, 5.4.3 | Extension des fichiers importés non contrôlée, pas d'antivirus | B-035 |
-| 16.2.1, 16.2.4 | Messages de l'API sans date ni format commun, niveau `info` perdu | B-036 |
+| 5.4.3 | Pas d'antivirus sur les fichiers importés | B-035 |
 
 ### Écart assumé
 - **3.3.3** : le cookie de rafraîchissement porte le préfixe `__Secure-`, pas `__Host-`. `__Host-` impose le chemin `/`,
@@ -72,7 +70,7 @@ Service HTTPS ajouté et testé en conteneurs au lot 30-r ; la production n'a pa
 | 2.3.2 | C | Limites du §3.1 appliquées par l'API |
 | 2.3.3 | C | Une transaction par opération |
 | 2.3.4 | C | Verrous sur les périodes, les sessions, les liens et la réinitialisation |
-| 2.4.1 | P | Limite de débit sur les routes d'authentification seulement |
+| 2.4.1 | C | Connexion limitée par adresse (nginx) ; toutes les routes connectées limitées par utilisateur, imports et exports plus strictement (`security/debit.py`) |
 
 ### V3 Sécurité du navigateur
 | Exigences | Statut | Preuve |
@@ -106,7 +104,7 @@ Service HTTPS ajouté et testé en conteneurs au lot 30-r ; la production n'a pa
 |---|---|---|
 | 5.1.1 | C | §3.1 |
 | 5.2.1 | C | 20 Mo dans l'API, 21 Mo dans nginx |
-| 5.2.2 | P | Contenu validé (CSV, ou xlsx lisible), mais extension non contrôlée |
+| 5.2.2 | C | Extension contrôlée avant lecture (`verifier_extension`), puis contenu validé (CSV, ou xlsx lisible) |
 | 5.2.3 | C | `controler_archive` : volume décompressé et nombre de fichiers (30-f) |
 | 5.3.1 | C | Aucun fichier envoyé n'est servi ni rangé dans un dossier public |
 | 5.3.2 | C | `imports/dossier.py` refuse `..`, les séparateurs et les liens, puis contrôle le chemin résolu |
@@ -192,8 +190,8 @@ Service HTTPS ajouté et testé en conteneurs au lot 30-r ; la production n'a pa
 | Exigences | Statut | Preuve |
 |---|---|---|
 | 13.1.1 | C | §3.4 |
-| 13.2.1 | N | Mot de passe PostgreSQL fixe |
-| 13.2.2 | N | Compte PostgreSQL superutilisateur |
+| 13.2.1 | P | Compte de l'API : mot de passe tiré à chaque démarrage ; celui du propriétaire (migrations, sauvegardes) est fixe |
+| 13.2.2 | C | L'API tourne avec le compte `<base>_api`, ni superutilisateur ni propriétaire (`app/demarrage.py`, `test_demarrage_pg.py`) ; limite au §3.4 |
 | 13.2.3 | C | `POSTGRES_PASSWORD` et `SECRET_KEY` obligatoires, sans valeur par défaut |
 | 13.2.4, 13.2.5 | N | Sorties réseau du conteneur `api` non filtrées |
 | 13.3.1 | N | Secrets dans `.env`, hors du dépôt et des images, mais sans coffre |
@@ -206,7 +204,7 @@ Service HTTPS ajouté et testé en conteneurs au lot 30-r ; la production n'a pa
 | Exigences | Statut | Preuve |
 |---|---|---|
 | 14.1.1, 14.1.2 | C | §3.5 |
-| 14.2.1 | P | Aucun secret de session dans l'URL, mais le matricule et le texte recherché y figurent |
+| 14.2.1 | P | Aucun secret de session dans l'URL, mais le matricule et le texte recherché y figurent (absents des journaux) |
 | 14.2.2, 14.3.2 | C | `Cache-Control: no-store` sur toute l'API |
 | 14.2.3 | C | Aucun service tiers ; `connect-src 'self'` |
 | 14.2.4 | P | Mesures du §3.5 en place, sauf le chiffrement du disque, à vérifier chez l'hébergeur |
@@ -220,7 +218,7 @@ Service HTTPS ajouté et testé en conteneurs au lot 30-r ; la production n'a pa
 | 15.1.2 | C | SBOM CycloneDX, dépendances figées avec empreintes |
 | 15.1.3 | C | §3.6 |
 | 15.2.1 | C | pip-audit, npm audit, Trivy et Dependabot dans la CI |
-| 15.2.2 | P | Tailles, mémoire et CPU plafonnés, mais pas de limite par utilisateur |
+| 15.2.2 | C | Tailles, mémoire et CPU plafonnés ; limite par utilisateur (§3.6) |
 | 15.2.3 | C | Tests exclus de l'image, pas de données de démonstration |
 | 15.3.1, 15.3.3 | C | Réponses construites champ par champ ; écritures limitées aux champs des schémas |
 | 15.3.2 | SO | Aucun appel HTTP sortant |
@@ -231,17 +229,17 @@ Service HTTPS ajouté et testé en conteneurs au lot 30-r ; la production n'a pa
 | Exigences | Statut | Preuve |
 |---|---|---|
 | 16.1.1 | C | §3.7 |
-| 16.2.1 | P | `audit_event` complet ; messages de l'API datés seulement par Docker |
+| 16.2.1 | C | `audit_event` complet ; messages de l'API avec date, niveau et source (`core/journal.py`) |
 | 16.2.2 | C | Dates du journal d'audit avec fuseau ; horloge de l'hôte à synchroniser (NTP) |
 | 16.2.3 | C | Destinations du §3.7 seulement |
-| 16.2.4 | P | Journal d'audit structuré, messages de l'API en texte libre |
-| 16.2.5 | P | Ni mot de passe ni jeton, mais des matricules dans les journaux d'accès |
+| 16.2.4 | C | Journal d'audit structuré ; API et nginx : une ligne JSON par message |
+| 16.2.5 | C | Ni mot de passe ni jeton ; accès journalisés sans paramètres d'URL ni Referer, erreurs SQL sans leurs valeurs |
 | 16.3.1 | C | Connexions réussies et échouées |
 | 16.3.2 | C | `Accès refusé : utilisateur=… action=… ip=…` (`policy.refuser`) |
 | 16.3.3 | C | Limite de tentatives, jeton réutilisé, autre origine refusée |
 | 16.3.4 | C | Erreurs inattendues et échecs SMTP avec leur trace |
 | 16.4.1 | C | Journal d'audit en JSON ; aucun texte saisi dans les messages de refus |
-| 16.4.2 | P | Un déclencheur PostgreSQL refuse la modification, mais le compte de l'API pourrait le retirer |
+| 16.4.2 | C | Le compte de l'API ne peut qu'ajouter et lire ; un déclencheur, qu'il ne peut pas retirer, refuse toute modification |
 | 16.4.3 | V | Envoi vers un serveur syslog prévu (`docker-compose.journaux.yml`), à activer |
 | 16.5.1 | C | Erreur 500 sans détail |
 | 16.5.2, 16.5.3 | C | Une panne SMTP ne bloque pas l'opération ; une exception annule la transaction |
@@ -290,6 +288,10 @@ Service HTTPS ajouté et testé en conteneurs au lot 30-r ; la production n'a pa
 
 L'utilisateur ne peut fournir aucune adresse que le serveur irait appeler.
 
+Compte PostgreSQL : le processus de l'API ne reçoit que le compte limité. Le conteneur `api` garde le compte
+propriétaire pour les migrations et la console : une injection SQL est contenue, mais une exécution de code dans ce
+conteneur pourrait le retrouver (B-037).
+
 ### 3.5 Niveaux de protection des données (V14.1)
 | Niveau | Données | Règles |
 |---|---|---|
@@ -303,7 +305,9 @@ doit être chiffré par l'hébergeur.
 
 ### 3.6 Fonctions coûteuses (V15.1)
 Imports, exports (Excel, PDF) et rapports sur plusieurs mois. Protections : 20 Mo par fichier, volume décompressé
-plafonné, mémoire et CPU limités par conteneur, réponse attendue 120 s au plus par nginx.
+plafonné, mémoire et CPU limités par conteneur, réponse attendue 120 s au plus par nginx. Par utilisateur et par minute : 600 requêtes, dont 30 imports, exports et
+modèles (`LIMITE_REQUETES_MINUTE`, `LIMITE_FICHIERS_MINUTE`). Compteur propre à chacun des 2 processus de l'API : le
+plafond réel va jusqu'au double.
 
 ### 3.7 Journaux (V16.1)
 | Journal | Contenu | Lieu | Accès | Durée |

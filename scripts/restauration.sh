@@ -2,6 +2,7 @@
 # Restaure une sauvegarde dans une base (par défaut la base de production, après confirmation).
 # Usage : scripts/restauration.sh FICHIER.dump[.age] [BASE_CIBLE]
 # Fichier .age : BACKUP_AGE_IDENTITE = chemin de la clé privée age (apportée le temps de la restauration).
+# Droits du compte de l'API : remis à chaque démarrage de l'API, donc absents de la restauration.
 # La base cible est vidée puis recréée. Arrêter l'API avant une restauration de production.
 set -eu
 . "$(dirname "$0")/_commun.sh"
@@ -21,5 +22,5 @@ if [ "$cible" = "$DB_NAME" ] && [ "${CONFIRMER:-}" != "oui" ]; then
 fi
 $PG_EXEC ${PG_BIN}dropdb -U "$DB_USER" --if-exists "$cible"
 $PG_EXEC ${PG_BIN}createdb -U "$DB_USER" "$cible"
-lire | $PG_EXEC ${PG_BIN}pg_restore -U "$DB_USER" -d "$cible" --no-owner --exit-on-error
+lire | $PG_EXEC ${PG_BIN}pg_restore -U "$DB_USER" -d "$cible" --no-owner --no-privileges --exit-on-error
 echo "Restauré dans $cible"

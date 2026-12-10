@@ -14,6 +14,8 @@ services:
   db:
     <<: *commun
     image: postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf
+    # Sans le détail des erreurs, qui cite des valeurs (« Key (matricule)=(…) »).
+    command: ["postgres", "-c", "log_error_verbosity=terse"]
     mem_limit: 512m
     # Initialisation et lancement de PostgreSQL (passage à l'utilisateur postgres, droits du volume).
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
@@ -56,6 +58,8 @@ services:
       LIMITE_TENTATIVES_MODE: ${LIMITE_TENTATIVES_MODE:-observer}
       LIMITE_TENTATIVES_SEUIL: ${LIMITE_TENTATIVES_SEUIL:-5}
       LIMITE_TENTATIVES_MAX_MINUTES: ${LIMITE_TENTATIVES_MAX_MINUTES:-15}
+      LIMITE_REQUETES_MINUTE: ${LIMITE_REQUETES_MINUTE:-600}
+      LIMITE_FICHIERS_MINUTE: ${LIMITE_FICHIERS_MINUTE:-30}
       AUDIT_CONSERVATION_JOURS: ${AUDIT_CONSERVATION_JOURS:-0}
       ALERTE_ECHECS_CONNEXION: ${ALERTE_ECHECS_CONNEXION:-20}
       MDP_LONGUEUR_MIN: ${MDP_LONGUEUR_MIN:-12}

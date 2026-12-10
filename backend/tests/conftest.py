@@ -22,6 +22,7 @@ import app.models  # noqa: E402,F401
 from app.db.session import Base, SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models.auth import ReglageGlobal, Utilisateur  # noqa: E402
+from app.security import debit  # noqa: E402
 from app.seed import run  # noqa: E402
 from tests.identites import DOMAINE, courriel, mot_de_passe  # noqa: E402
 
@@ -42,6 +43,11 @@ def db():
     with SessionLocal() as session:
         run(session, courriel("admin"), PW, PW, mdp_provisoire=False, demo_domaine=DOMAINE)
         yield session
+
+
+@pytest.fixture(autouse=True)
+def _debit_remis_a_zero():
+    debit._appels.clear()
 
 
 @pytest.fixture()

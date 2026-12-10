@@ -11,3 +11,17 @@ accesslog = "-"
 forwarded_allow_ips = os.environ.get("FORWARDED_ALLOW_IPS", "127.0.0.1")
 # Conteneur en lecture seule : le socket de contrôle (gunicornc, inutilisé) ne peut pas y être créé.
 control_socket_disable = True
+# Une ligne JSON par message, avec date et niveau. uvicorn reprend les sorties de gunicorn.
+logconfig_dict = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"json": {"()": "app.core.journal.FormatJson"}},
+    "handlers": {"sortie": {"class": "logging.StreamHandler", "formatter": "json",
+                            "stream": "ext://sys.stdout"}},
+    "root": {"level": "WARNING", "handlers": ["sortie"]},
+    "loggers": {
+        "app": {"level": "INFO"},
+        "gunicorn.error": {"level": "INFO", "handlers": ["sortie"], "propagate": False},
+        "gunicorn.access": {"level": "INFO", "handlers": ["sortie"], "propagate": False},
+    },
+}
