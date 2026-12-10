@@ -1,7 +1,7 @@
 # Checklist OWASP ASVS 5.0, niveau L2
 
 Date : 10 décembre 2026 (lot 30-l). Méthode : revue du code et de la configuration du dépôt, tests automatiques.
-La production et le proxy HTTPS n'ont pas été contrôlés. Constats d'origine : [AUDIT_APPSEC.md](AUDIT_APPSEC.md).
+Service HTTPS ajouté et testé en conteneurs au lot 30-r ; la production n'a pas été contrôlée. Constats d'origine : [AUDIT_APPSEC.md](AUDIT_APPSEC.md).
 
 À revoir à chaque évolution de l'authentification, des droits, des imports ou du déploiement, et au moins une fois par an.
 
@@ -11,10 +11,10 @@ La production et le proxy HTTPS n'ont pas été contrôlés. Constats d'origine 
 
 | Statut | Sens | Exigences |
 |---|---|---|
-| **C** | Conforme | 147 |
-| **P** | Partiel : la mesure existe mais ne couvre pas tout | 13 |
+| **C** | Conforme | 152 |
+| **P** | Partiel : la mesure existe mais ne couvre pas tout | 14 |
 | **N** | Non conforme | 11 |
-| **V** | À vérifier en production (dépend du proxy HTTPS ou de l'hébergement) | 10 |
+| **V** | À vérifier en production (dépend de l'hébergement) | 4 |
 | **SO** | Sans objet | 72 |
 | | **Total L1 et L2** | **253** |
 
@@ -27,6 +27,7 @@ La production et le proxy HTTPS n'ont pas été contrôlés. Constats d'origine 
 | 7.5.1, 7.5.2 | Pas de nouvelle saisie du mot de passe avant de changer un e-mail ; l'utilisateur ne voit pas ses sessions | B-029 |
 | 13.2.1, 13.2.2, 16.4.2 | L'API se connecte à PostgreSQL avec le compte propriétaire, superutilisateur, et un mot de passe fixe | B-030 |
 | 12.3.1, 12.3.3, 13.2.4, 13.2.5, 13.3.1 | Trafic interne en clair entre conteneurs du même hôte, sorties réseau non filtrées, secrets dans `.env` | B-031, avec l'hébergeur |
+| 4.1.2 | Le port 80 redirige aussi les appels `/api` au lieu de les refuser | Accepté : seule la page web appelle l'API, et HSTS évite le HTTP après la première visite |
 | 14.2.4 | Chiffrement du disque du serveur non vérifié | Avec l'hébergeur (B-031) |
 | 14.2.1, 16.2.5 | Matricule et texte recherché dans l'URL, donc dans les journaux d'accès | B-032 |
 | 14.3.1, 14.3.3 | Montants gardés dans le navigateur (gabarits de page, brouillons de 7 jours) | B-033 |
@@ -80,7 +81,7 @@ La production et le proxy HTTPS n'ont pas été contrôlés. Constats d'origine 
 | 3.3.1 | C | `__Host-access_token` et `__Secure-refresh_token`, `Secure` (`test_verification_finale.py`) |
 | 3.3.2, 3.3.4 | C | `SameSite=Strict`, `HttpOnly` ; jetons jamais dans le corps des réponses |
 | 3.3.3 | P | Écart assumé, §1 |
-| 3.4.1 | V | HSTS ajouté par le proxy HTTPS (RUNBOOK §1) |
+| 3.4.1 | C | HSTS d'un an, sous-domaines compris (`Caddyfile`) |
 | 3.4.2 | C | CORS limité à `CORS_ORIGINS` |
 | 3.4.3, 3.4.4, 3.4.5, 3.4.6 | C | `frontend/securite.conf` : `object-src 'none'`, `base-uri 'none'`, `nosniff`, `Referrer-Policy`, `frame-ancestors 'self'` |
 | 3.5.1, 3.5.2 | C | Écriture venant d'une autre origine refusée d'après `Sec-Fetch-Site` (`MemeOrigineMiddleware`), en plus de `SameSite=Strict` |
@@ -94,9 +95,9 @@ La production et le proxy HTTPS n'ont pas été contrôlés. Constats d'origine 
 | Exigences | Statut | Preuve |
 |---|---|---|
 | 4.1.1 | C | Type et `charset` posés par FastAPI et nginx |
-| 4.1.2 | V | Redirection HTTP vers HTTPS faite par le proxy |
+| 4.1.2 | P | Redirection HTTP vers HTTPS par Caddy, appels `/api` compris |
 | 4.1.3 | C | `X-Forwarded-*` accepté du seul réseau Docker `public` ; nginx retient la dernière adresse |
-| 4.2.1 | V | nginx et uvicorn maintenus à jour ; à tester à travers le proxy réel |
+| 4.2.1 | C | Caddy, nginx et uvicorn maintenus à jour ; longueurs contradictoires testées en HTTP/1.1 à travers Caddy |
 | 4.3.1, 4.3.2 | SO | Pas de GraphQL |
 | 4.4.1, 4.4.2, 4.4.3, 4.4.4 | SO | Pas de WebSocket |
 
@@ -179,7 +180,8 @@ La production et le proxy HTTPS n'ont pas été contrôlés. Constats d'origine 
 ### V12 Communications
 | Exigences | Statut | Preuve |
 |---|---|---|
-| 12.1.1, 12.1.2, 12.2.1, 12.2.2 | V | TLS porté par le proxy amont |
+| 12.1.1, 12.1.2, 12.2.1 | C | Caddy : TLS 1.2 et 1.3 seulement, TLS 1.1 refusé ; port 80 limité à la redirection |
+| 12.2.2 | V | Application interne : certificat de la DSI, ou racine de Caddy installée sur les postes (RUNBOOK §1) |
 | 12.1.3 | SO | Pas de certificat client |
 | 12.3.1 | P | SMTP en TLS ; PostgreSQL en clair sur le réseau Docker interne du même hôte |
 | 12.3.2 | C | Certificat du serveur SMTP validé |
@@ -274,13 +276,13 @@ La production et le proxy HTTPS n'ont pas été contrôlés. Constats d'origine 
 | `SMTP_PASSWORD` | Envoi des e-mails | `.env` du serveur | Selon la règle du relais |
 | Argon2id | Mots de passe | Base | Recalcul à la connexion |
 | SHA-256 | Empreinte des liens et des fichiers | Base | — |
-| Certificat TLS | HTTPS | Proxy amont | Par l'hébergeur |
+| Certificat TLS | HTTPS | `certs/` (DSI) ou volume `rh_caddy` (autorité interne) | DSI : avant expiration ; Caddy : automatique |
 
 ### 3.4 Communications (V13.1)
 | De | Vers | Protocole |
 |---|---|---|
-| Navigateur | Proxy HTTPS | HTTPS |
-| Proxy HTTPS | nginx (`127.0.0.1:8080`) | HTTP, même hôte |
+| Navigateur | Caddy (service `https`) | HTTPS |
+| Caddy | nginx (réseau `public`) | HTTP, même hôte |
 | nginx | API (réseau `public`) | HTTP, même hôte |
 | API | PostgreSQL (réseau interne, sans port publié) | PostgreSQL, même hôte |
 | API | Relais SMTP | STARTTLS |
