@@ -97,7 +97,9 @@ export function etatErreur(e: unknown): TypeEtat {
 export const etatRapport = (e: unknown): Pick<Props, 'type' | 'titre' | 'aide'> =>
   e instanceof ApiError && e.info?.code === 'secret_statistique'
     ? { type: '403', titre: 'Sélection trop petite', aide: e.message }
-    : { type: etatErreur(e) }
+    : e instanceof ApiError && e.status === 429
+      ? { type: 'erreur', titre: 'Trop de demandes', aide: e.message }
+      : { type: etatErreur(e) }
 
 /** Explique « secret (< 3) » sous un rapport qui contient au moins un montant masqué. */
 export function NoteSecret({ rapport }: { rapport: unknown }) {

@@ -10,11 +10,17 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.imports import modeles
-from app.imports.lecture import MAX_OCTETS, FichierIllisible, controler_archive, norm
+from app.imports.lecture import (
+    MAX_OCTETS,
+    FichierIllisible,
+    controler_archive,
+    norm,
+    verifier_extension,
+)
 from app.models.donnees import Salarie
 from app.models.referentiel import Activite, Poste, RefAlias, Service, Site, TypeContrat
 from app.security import audit
-from app.security.deps import current_principal
+from app.security.deps import current_principal, limite_fichiers
 from app.security.policy import Principal, authorize
 
 router = APIRouter(prefix="/salaries", tags=["salaries"])
@@ -130,7 +136,7 @@ def modifier(sid: int, f: FicheIn, p: Principal = Depends(current_principal),
     return _dict(s, idx)
 
 
-@router.get("/modele.xlsx")
+@router.get("/modele.xlsx", dependencies=[Depends(limite_fichiers)])
 def modele(p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     authorize(p, "saisie:write")
     idx = Index(db)
@@ -168,10 +174,11 @@ def _lire(contenu: bytes) -> list[tuple[int, dict]]:
     return lignes
 
 
-@router.post("/import")
+@router.post("/import", dependencies=[Depends(limite_fichiers)])
 async def importer(fichier: UploadFile, simuler: bool = Query(True),
                    p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     authorize(p, "saisie:write")
+    verifier_extension(fichier.filename, ".xlsx")
     contenu = await fichier.read(MAX_OCTETS + 1)
     if len(contenu) > MAX_OCTETS:
         raise HTTPException(413, "Fichier trop volumineux")

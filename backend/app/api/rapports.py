@@ -20,7 +20,7 @@ from app.models.donnees import Periode, Salarie
 from app.models.referentiel import Departement, Rubrique, Service
 from app.repos.scope import restreindre, scope_for
 from app.security import audit
-from app.security.deps import current_principal
+from app.security.deps import current_principal, limite_fichiers
 from app.security.policy import Principal, authorize, is_allowed
 
 router = APIRouter(prefix="/rapports", tags=["rapports"])
@@ -295,7 +295,7 @@ def mensuel(
                     departement=departement)
 
 
-@router.get("/mensuel/export")
+@router.get("/mensuel/export", dependencies=[Depends(limite_fichiers)])
 def mensuel_export(
     annee: int = Query(ge=2000, le=2100),
     mois: int = Query(ge=1, le=12),
@@ -511,7 +511,7 @@ def annuel(
                    du, au, cmp_du, cmp_au)
 
 
-@router.get("/annuel/export")
+@router.get("/annuel/export", dependencies=[Depends(limite_fichiers)])
 def annuel_export(
     annee: int | None = Query(None, ge=2000, le=2100),
     mois: int | None = Query(None, ge=1, le=12),

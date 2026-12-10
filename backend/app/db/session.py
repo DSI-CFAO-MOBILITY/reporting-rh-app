@@ -9,7 +9,8 @@ class Base(DeclarativeBase):
     pass
 
 
-_opts: dict = {"pool_pre_ping": True}
+# Erreurs SQL journalisées sans leurs valeurs (matricules, montants).
+_opts: dict = {"pool_pre_ping": True, "hide_parameters": True}
 if settings.db_url.startswith("postgresql"):
     _opts.update(pool_size=5, max_overflow=5)
 else:  # SQLite (tests, recette e2e)
