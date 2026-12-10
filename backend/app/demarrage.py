@@ -10,6 +10,7 @@ import os
 import secrets
 import sys
 
+from psycopg import sql
 from sqlalchemy import Engine, text
 from sqlalchemy.engine import make_url
 
@@ -24,23 +25,25 @@ def compte_limite(moteur: Engine) -> str:
     """Crée ou met à jour le compte de l'API et renvoie son adresse de connexion."""
     url = make_url(settings.db_url)
     nom, mdp = f"{url.database}_api", secrets.token_hex(32)
-    q = moteur.dialect.identifier_preparer.quote_identifier
-    role, base = q(nom), q(url.database)
+    noms = {"role": sql.Identifier(nom), "base": sql.Identifier(url.database),
+            "mdp": sql.Literal(mdp)}
     with moteur.begin() as c:
-        if not c.scalar(text("SELECT 1 FROM pg_roles WHERE rolname = :n"), {"n": nom}):
-            c.execute(text(f"CREATE ROLE {role}"))
+        existe = c.scalar(text("SELECT 1 FROM pg_roles WHERE rolname = :n"), {"n": nom})
+        # Ces ordres n'acceptent pas de paramètres liés : psycopg.sql échappe noms et valeurs.
+        curseur = c.connection.cursor()
         for ordre in (
-            f"ALTER ROLE {role} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION "
-            f"NOBYPASSRLS PASSWORD '{mdp}'",
-            f"GRANT CONNECT ON DATABASE {base} TO {role}",
-            f"GRANT USAGE ON SCHEMA public TO {role}",
-            f"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {role}",
-            f"GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {role}",
+            *(() if existe else ("CREATE ROLE {role}",)),
+            "ALTER ROLE {role} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION "
+            "NOBYPASSRLS PASSWORD {mdp}",
+            "GRANT CONNECT ON DATABASE {base} TO {role}",
+            "GRANT USAGE ON SCHEMA public TO {role}",
+            "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {role}",
+            "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {role}",
             # Journal d'audit : ajout et lecture seulement. Version du schéma : lecture seule.
-            f"REVOKE UPDATE, DELETE ON audit_event FROM {role}",
-            f"REVOKE INSERT, UPDATE, DELETE ON alembic_version FROM {role}",
+            "REVOKE UPDATE, DELETE ON audit_event FROM {role}",
+            "REVOKE INSERT, UPDATE, DELETE ON alembic_version FROM {role}",
         ):
-            c.execute(text(ordre))
+            curseur.execute(sql.SQL(ordre).format(**noms))
     return url.set(username=nom, password=mdp).render_as_string(hide_password=False)
 
 
