@@ -78,3 +78,4 @@ Avant toute mise à jour : `scripts/sauvegarde.sh`, puis noter le commit en cour
 2. Captures, depuis `frontend/` : `ONLY=<écrans> npx playwright test -c playwright.guide.config.ts` (noms dans `e2e-guide/guide.spec.ts`). Garder l'ordre des bulles aligné sur les repères ①②③ du texte. Regarder chaque image refaite.
 3. PDF : `ONLY=pdf npx playwright test -c playwright.guide.config.ts` → `docs/guide-utilisateur.pdf`.
 4. Contrôle : `npx vitest run src/guide` (ancres, droits, termes interdits, images présentes).
+5. Aperçu animé du README : `ONLY=readme npx playwright test -c playwright.guide.config.ts`, puis depuis la racine `python tools/gif_readme.py` (Pillow) → `docs/images/apercu.gif`.
