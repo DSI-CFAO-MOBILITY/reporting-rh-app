@@ -45,6 +45,11 @@ class Settings(BaseSettings):
 
     RESET_TOKEN_MINUTES: int = 30
 
+    # Requêtes par minute et par utilisateur (0 : sans limite) : toutes les routes, puis fichiers
+    # (imports, exports, modèles).
+    LIMITE_REQUETES_MINUTE: int = 600
+    LIMITE_FICHIERS_MINUTE: int = 30
+
     CORS_ORIGINS: list[str] = ["http://localhost:5173"]
 
     # Lien de réinitialisation et envoi d'e-mail (SMTP_HOST vide : aucun envoi)

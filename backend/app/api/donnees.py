@@ -34,7 +34,7 @@ from app.models.donnees import Montant, Periode, Salarie, SituationMensuelle
 from app.models.imports import ImportAnomalie, LotImport
 from app.models.referentiel import Activite, Poste, Rubrique, Service, Site, TypeContrat
 from app.repos.scope import scope_for
-from app.security.deps import current_principal
+from app.security.deps import current_principal, limite_fichiers
 from app.security.policy import Principal, authorize, is_allowed
 
 router = APIRouter(prefix="/donnees", tags=["donnees"])
@@ -149,7 +149,7 @@ def tableau(annee: int | None = Query(None, ge=2000, le=2100),
                                       avec_marge=marge)}
 
 
-@router.get("/modele.xlsx")
+@router.get("/modele.xlsx", dependencies=[Depends(limite_fichiers)])
 def modele_mensuel(annee: int | None = Query(None, ge=2000, le=2100),
                    mois: int | None = Query(None, ge=1, le=12),
                    matricules: list[str] | None = Query(None),
@@ -278,7 +278,7 @@ def _feuille(annee: int, mois: int, lignes: list[LigneSaisie], rubriques: list[s
         for i, x in enumerate(lignes, start=1)])
 
 
-@router.post("/modele.xlsx")
+@router.post("/modele.xlsx", dependencies=[Depends(limite_fichiers)])
 def modele_saisie(corps: SaisieIn, p: Principal = Depends(current_principal),
                   db: Session = Depends(get_db)):
     """Modèle xlsx tiré de l'assistant : exactement les lignes envoyées (employés cochés, valeurs
@@ -366,7 +366,7 @@ def verifier(corps: SaisieIn, p: Principal = Depends(current_principal),
             "totaux": totaux}
 
 
-@router.post("/lots", status_code=201)
+@router.post("/lots", status_code=201, dependencies=[Depends(limite_fichiers)])
 def creer_lot_saisie(corps: LotSaisieIn, p: Principal = Depends(current_principal),
                      db: Session = Depends(get_db)):
     """Grille -> lot d'import, même chaîne que le fichier (aperçu, validation, annulation).

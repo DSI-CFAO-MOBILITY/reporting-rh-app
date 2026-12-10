@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.db.session import get_db
 from app.models.auth import SessionUtilisateur, Utilisateur
-from app.security import sessions
+from app.security import debit, sessions
 from app.security.policy import Portee, Principal
 from app.security.tokens import empreinte, read_claims
 
@@ -75,4 +75,10 @@ def current_principal(p: Principal = Depends(session_principal)) -> Principal:
                 "message": "Changez votre mot de passe pour continuer",
             },
         )
+    debit.compter("general", p.user_id, settings.LIMITE_REQUETES_MINUTE)
     return p
+
+
+def limite_fichiers(p: Principal = Depends(current_principal)) -> None:
+    """Imports, exports et modèles : traitements longs, et sorties de données."""
+    debit.compter("fichiers", p.user_id, settings.LIMITE_FICHIERS_MINUTE)
