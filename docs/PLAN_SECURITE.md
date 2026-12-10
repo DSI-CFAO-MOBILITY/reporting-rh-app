@@ -308,7 +308,13 @@ Règles valables pour tous les lots :
   au passage : cookies `__Host-` et `__Secure-`, session précédente du navigateur fermée à la connexion, usage unique des
   liens garanti par un verrou, refus d'accès journalisés, écritures venant d'une autre origine refusées, CSP complétée,
   réglages de sécurité de `.env` transmis à l'API (ils étaient ignorés par `docker-compose.yml`).
-- **Reste** : 30-i, écarts B-029 à B-036, contrôle du proxy en production, choix du prestataire du test d'intrusion.
+- **Reste** : 30-i, écarts B-029 à B-036, choix du prestataire du test d'intrusion.
+
+### 30-r HTTPS interne
+- Application interne, sans proxy d'hébergeur : sans HTTPS, les cookies `Secure` empêchent toute connexion depuis un poste.
+- **Fait** : service `https` (Caddy) dans `docker-compose.yml`, activé par `COMPOSE_PROFILES=https` ; certificat de la DSI
+  ou autorité interne ; nom dédié, ou adresse et port (`HTTPS_PORT`) sur un serveur partagé. Mise en service : RUNBOOK §1.
+- **Reste** : adresse ou nom du serveur et choix du certificat avec la DSI.
 
 ## Ordre conseillé
 
