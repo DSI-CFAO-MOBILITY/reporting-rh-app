@@ -127,15 +127,26 @@ services:
       - sh
       - -c
       - |
-        case "$$APP_URL" in https://?*) ;; *) echo "APP_URL=https://nom-du-serveur obligatoire dans .env" >&2; exit 1 ;; esac
+        [ "$$HTTPS_PORT" = 443 ] && port= || port=":$$HTTPS_PORT"
         export APP_URL="$${APP_URL%/}"
+        export HTTPS_HOTE="$${APP_URL#https://}"
+        HTTPS_HOTE="$${HTTPS_HOTE%$$port}"
+        case "$$HTTPS_HOTE" in ""|*[:/]*) HTTPS_HOTE=nom-du-serveur ;; esac
+        if [ "$$APP_URL" != "https://$$HTTPS_HOTE$$port" ]; then
+          echo "APP_URL=https://$$HTTPS_HOTE$$port attendu dans .env (HTTPS_PORT=$$HTTPS_PORT)" >&2; exit 1
+        fi
         exec caddy run --config /etc/caddy/Caddyfile
     # Ports 80 et 443.
     cap_add: [NET_BIND_SERVICE]
     environment:
       APP_URL: ${APP_URL:-}
+      HTTPS_PORT: ${HTTPS_PORT:-443}
       HTTPS_CERTIFICAT: ${HTTPS_CERTIFICAT:-internal}
-    ports: ["80:80", "443:443"]
+    # Le port 80 (redirection) n'est publié qu'avec le port 443 : si HTTPS_PORT est renseigné,
+    # les deux lignes sont identiques et Docker Compose n'en garde qu'une.
+    ports:
+      - "${HTTPS_PORT:-443}:${HTTPS_PORT:-443}"
+      - "${HTTPS_PORT:-80}:${HTTPS_PORT:-80}"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./certs:/certs:ro
@@ -146,7 +157,7 @@ services:
         condition: service_healthy
     networks: [public]
     healthcheck:
-      test: ["CMD", "nc", "-z", "127.0.0.1", "443"]
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 $$HTTPS_PORT"]
       interval: 15s
       timeout: 5s
       retries: 5

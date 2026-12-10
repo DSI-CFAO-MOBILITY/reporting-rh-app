@@ -38,7 +38,7 @@ la durée de vie des sessions, et l'injection de formules dans les exports Excel
 | 7 | Journal d'audit sans origine (IP), sans alerte, sans garantie d'intégrité | Moyenne | A09 | V16 | Corrigé (30-g) |
 | 8 | Chaîne d'approvisionnement : dépendances non figées, pas de SAST ni de SBOM | Moyenne | A03 | V15 | Corrigé (30-h) |
 | 9 | Fichiers XLSX importés : pas de plafond sur le volume décompressé | Faible | A10 / API4 | V5 | Corrigé (30-f) |
-| 10 | En-têtes HTTP et cache des réponses de l'API | Faible | A02 | V3, V14 | Corrigé (30-b) ; HSTS ajouté par Caddy (30-r) |
+| 10 | En-têtes HTTP et cache des réponses de l'API | Faible | A02 | V3, V14 | Corrigé (30-b) ; HSTS ajouté par Caddy avec un nom dédié (30-r) |
 | 11 | Configuration « dev » par défaut (risque de fail-open) | Faible | A02 | V13 | Corrigé (30-b) |
 | 12 | Brouillons de saisie conservés dans le `localStorage` | Faible | A04 / RGPD | V14 | Réduit (30-k) : brouillons gardés 7 jours au plus (B-033) |
 

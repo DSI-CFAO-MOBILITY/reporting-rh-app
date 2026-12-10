@@ -11,10 +11,10 @@ Service HTTPS ajouté et testé en conteneurs au lot 30-r ; la production n'a pa
 
 | Statut | Sens | Exigences |
 |---|---|---|
-| **C** | Conforme | 152 |
+| **C** | Conforme | 151 |
 | **P** | Partiel : la mesure existe mais ne couvre pas tout | 14 |
 | **N** | Non conforme | 11 |
-| **V** | À vérifier en production (dépend de l'hébergement) | 4 |
+| **V** | À vérifier en production (dépend de l'hébergement) | 5 |
 | **SO** | Sans objet | 72 |
 | | **Total L1 et L2** | **253** |
 
@@ -27,7 +27,7 @@ Service HTTPS ajouté et testé en conteneurs au lot 30-r ; la production n'a pa
 | 7.5.1, 7.5.2 | Pas de nouvelle saisie du mot de passe avant de changer un e-mail ; l'utilisateur ne voit pas ses sessions | B-029 |
 | 13.2.1, 13.2.2, 16.4.2 | L'API se connecte à PostgreSQL avec le compte propriétaire, superutilisateur, et un mot de passe fixe | B-030 |
 | 12.3.1, 12.3.3, 13.2.4, 13.2.5, 13.3.1 | Trafic interne en clair entre conteneurs du même hôte, sorties réseau non filtrées, secrets dans `.env` | B-031, avec l'hébergeur |
-| 4.1.2 | Le port 80 redirige aussi les appels `/api` au lieu de les refuser | Accepté : seule la page web appelle l'API, et HSTS évite le HTTP après la première visite |
+| 4.1.2 | Un appel `/api` en HTTP est redirigé au lieu d'être refusé | Accepté : seule la page web appelle l'API, toujours en HTTPS |
 | 14.2.4 | Chiffrement du disque du serveur non vérifié | Avec l'hébergeur (B-031) |
 | 14.2.1, 16.2.5 | Matricule et texte recherché dans l'URL, donc dans les journaux d'accès | B-032 |
 | 14.3.1, 14.3.3 | Montants gardés dans le navigateur (gabarits de page, brouillons de 7 jours) | B-033 |
@@ -81,12 +81,12 @@ Service HTTPS ajouté et testé en conteneurs au lot 30-r ; la production n'a pa
 | 3.3.1 | C | `__Host-access_token` et `__Secure-refresh_token`, `Secure` (`test_verification_finale.py`) |
 | 3.3.2, 3.3.4 | C | `SameSite=Strict`, `HttpOnly` ; jetons jamais dans le corps des réponses |
 | 3.3.3 | P | Écart assumé, §1 |
-| 3.4.1 | C | HSTS d'un an, sous-domaines compris (`Caddyfile`) |
+| 3.4.1 | V | HSTS d'un an, sous-domaines compris, avec un nom dédié sur le port 443 ; absent par adresse et port (RUNBOOK §1) |
 | 3.4.2 | C | CORS limité à `CORS_ORIGINS` |
 | 3.4.3, 3.4.4, 3.4.5, 3.4.6 | C | `frontend/securite.conf` : `object-src 'none'`, `base-uri 'none'`, `nosniff`, `Referrer-Policy`, `frame-ancestors 'self'` |
 | 3.5.1, 3.5.2 | C | Écriture venant d'une autre origine refusée d'après `Sec-Fetch-Site` (`MemeOrigineMiddleware`), en plus de `SameSite=Strict` |
 | 3.5.3 | C | Écritures en POST, PUT, PATCH ou DELETE ; désabonnement confirmé en POST |
-| 3.5.4 | V | Conforme avec un nom d'hôte dédié ; pas si l'application est servie sous un chemin d'une autre application |
+| 3.5.4 | V | Conforme avec un nom d'hôte dédié ; pas par adresse et port sur un serveur partagé (cookies communs à tous les ports), ni sous un chemin d'une autre application |
 | 3.5.5 | SO | Pas de `postMessage` entre fenêtres (`BroadcastChannel` reste dans la même origine) |
 | 3.7.1 | C | Navigateurs récents, aucun greffon |
 | 3.7.2 | C | Aucune redirection vers un autre domaine |
@@ -180,7 +180,7 @@ Service HTTPS ajouté et testé en conteneurs au lot 30-r ; la production n'a pa
 ### V12 Communications
 | Exigences | Statut | Preuve |
 |---|---|---|
-| 12.1.1, 12.1.2, 12.2.1 | C | Caddy : TLS 1.2 et 1.3 seulement, TLS 1.1 refusé ; port 80 limité à la redirection |
+| 12.1.1, 12.1.2, 12.2.1 | C | Caddy : TLS 1.2 et 1.3 seulement, TLS 1.1 refusé ; HTTP limité à la redirection |
 | 12.2.2 | V | Application interne : certificat de la DSI, ou racine de Caddy installée sur les postes (RUNBOOK §1) |
 | 12.1.3 | SO | Pas de certificat client |
 | 12.3.1 | P | SMTP en TLS ; PostgreSQL en clair sur le réseau Docker interne du même hôte |

@@ -4,16 +4,26 @@
 	persist_config off
 	# Le conteneur n'a pas à faire confiance à sa propre autorité : seuls les postes en ont besoin.
 	skip_install_trust
-	# HTTP/3 passe par UDP, qui n'est pas publié.
+	# Adresse IP : le navigateur n'annonce aucun nom, Caddy présente alors ce certificat.
+	default_sni {$HTTPS_HOTE}
 	servers {
+		# HTTP/3 passe par UDP, qui n'est pas publié.
 		protocols h1 h2
+		# http:// tapé sur le port HTTPS : redirigé vers https:// au lieu d'une erreur.
+		listener_wrappers {
+			http_redirect
+			tls
+		}
 	}
 }
 
-# APP_URL : https://nom-du-serveur, sans port. Le port 80 redirige vers cette adresse.
+# APP_URL : https://nom-ou-adresse[:port]. Sans port, le port 80 redirige vers cette adresse.
 {$APP_URL} {
 	tls {$HTTPS_CERTIFICAT:internal}
-	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
-	# Caddy remplace X-Forwarded-For par l'adresse réelle du poste.
+	# HSTS vaut pour tous les ports d'un nom : un port particulier signale un serveur partagé,
+	# dont il couperait les applications en HTTP.
+	@nom_dedie vars {http.request.local.port} 443
+	header @nom_dedie Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	# Caddy remplace X-Forwarded-For par l'adresse du poste.
 	reverse_proxy web:8080
 }
