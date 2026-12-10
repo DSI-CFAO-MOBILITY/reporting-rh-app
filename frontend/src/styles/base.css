@@ -521,7 +521,7 @@ table.dense tr.sous-titre th { text-align: left; background: var(--gris-etiq, va
 /* Individuel et Graphes : même cadre que le Mensuel (une page, largeur du Résumé) */
 .graphes-excel .graphe { background: var(--surface); border: 1px solid var(--rule-strong); border-radius: 0; box-shadow: none; padding: 0; display: flex; flex-direction: column; min-height: 0; margin: 0; }
 .graphes-excel .graphe figcaption { background: var(--gris-section); color: var(--paper); font: 700 var(--fs-md)/1.2 var(--font-body); text-transform: uppercase; letter-spacing: .02em; padding: 7px 16px; margin: 0; }
-.graphes-excel .graphe-zone { padding: 8px; height: 240px; }
+.graphes-excel .graphe-zone { padding: 8px; height: 240px; flex: none; } /* sous 1360 px la carte est à hauteur naturelle : flex:1 réduirait la zone à 16 px */
 .graphes-excel .details-donnees { margin-top: var(--sp-3); }
 /* Groupes de graphiques : menu « Groupe : … » sous les filtres, au-dessus des graphiques */
 .menu-groupes { position: relative; align-self: flex-start; margin: 0 0 var(--sp-2); z-index: 5; }
@@ -785,7 +785,7 @@ table.dense.tab-global th:not(:first-child), table.dense.tab-global td:not(:firs
 /* Navigation figée : le défilement d'un tableau ne fait jamais bouger la page, la barre d'application ni les filtres */
 html, body { overscroll-behavior: none; }
 .panneau-corps, .table-scroll, .choix-salarie [role='listbox'] { overscroll-behavior: contain; }
-@media (min-width: 1100px) { body:has(.layout-ecran .page-ecran) { overflow: hidden; } }
+@media (min-width: 1360px) { body:has(.layout-ecran .page-ecran) { overflow: hidden; } } /* hauteur fixe seulement dès 1360 px ; en dessous la page défile */
 @media (max-width: 1099px) {
   .topbar { position: sticky; top: 0; z-index: calc(var(--z-sticky) + 10); }
   .page-ecran.rapport-excel:not(.graphes-excel) .panneau-corps { max-height: 68dvh; overflow: auto; }
