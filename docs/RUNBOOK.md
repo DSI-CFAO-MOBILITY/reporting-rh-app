@@ -45,6 +45,7 @@ Projet autonome (API, page web, base) ; seuls la page web (sur la machine) et le
 - `scripts/sauvegarde.sh` : `pg_dump -Fc` dans `BACKUP_DIR`, rotation 30 jours (`RETENTION_JOURS`), fichiers en mode 600. En production, `BACKUP_DIR` pointe vers un disque monté hors du serveur : une copie restée sur le serveur disparaît avec lui.
 - Chiffrement (données de paie) : installer `age` sur le serveur. Générer la paire de clés une fois, sur un poste d'administration : `age-keygen -o rh-sauvegarde.key`. La clé privée reste hors du serveur (coffre ou support hors ligne, deux copies). Seule la clé publique (`age1…`) va dans `.env` : `BACKUP_AGE_RECIPIENT`. Les sauvegardes deviennent `*.dump.age` et ne passent jamais en clair sur le disque. Sans cette variable, le script prévient et produit un `.dump` en clair.
 - Copie hors site : `BACKUP_COPIE` reçoit le fichier en `$1`, ex. `BACKUP_COPIE='rsync -a "$1" sauvegarde@nas:/rh/'`. Un échec de copie fait échouer le script (code non nul, visible par cron).
+- Sans cron (serveur Windows) : le service `sauvegarde`, activé par `COMPOSE_PROFILES=https,sauvegarde`, lance ce script une fois par jour et rattrape un arrêt du serveur. `docker compose ps` l'affiche `unhealthy` si aucune sauvegarde n'a réussi depuis 26 heures. `age` n'y est pas disponible : sauvegardes en clair, dans un dossier à droits restreints ; chiffrer toute copie qui sort du serveur.
 - Planification (cron serveur) : `0 2 * * * /chemin/reporting-rh-app/scripts/sauvegarde.sh`. Le volume Docker `rh_pgdata` seul n'est pas une sauvegarde.
 - `scripts/test-restauration.sh [FICHIER]` : restaure dans une base jetable `<base>_restore_test`, compare le nombre de lignes de chaque table avec la production, supprime la base jetable. Code retour 0 = sauvegarde exploitable. À lancer après la mise en service puis chaque mois.
 
@@ -88,3 +89,29 @@ Avant toute mise à jour : `scripts/sauvegarde.sh`, puis noter le commit en cour
 3. PDF : `ONLY=pdf npx playwright test -c playwright.guide.config.ts` → `docs/guide-utilisateur.pdf`.
 4. Contrôle : `npx vitest run src/guide` (ancres, droits, termes interdits, images présentes).
 5. Aperçu animé du README : `ONLY=readme npx playwright test -c playwright.guide.config.ts`, puis depuis la racine `python tools/gif_readme.py` (Pillow) → `docs/images/apercu.gif`.
+
+## 9. Serveur Windows partagé : déploiement par GitHub
+Actions > `deploiement` > Run workflow, avec une version publiée (`v1.1.0`). GitHub contrôle la signature des images, puis le runner du serveur lance `scripts/deployer.ps1` : téléchargement, arrêt, sauvegarde, démarrage, contrôle à l'adresse `APP_URL`. Coupure : environ deux minutes. En cas d'échec, la version précédente est remise, avec la base d'avant si une migration est passée.
+
+Tout vit dans `E:\reporting-rh` : `.env`, `certs`, `backups`, et les fichiers de la version en service (`version.txt`), remplacés à chaque déploiement : ne pas les modifier sur place. Les commandes `docker compose` de ce document s'y lancent telles quelles.
+
+Installation, une fois, avec le compte qui fait tourner Docker Desktop :
+1. Repasser le dépôt en privé. Sur un dépôt public, la PR d'un inconnu pourrait viser le runner : `installer-runner.ps1` et le workflow refusent de continuer.
+2. Créer `E:\reporting-rh\.env` à partir de `.env.example` (§1), avec au moins :
+   ```
+   COMPOSE_PROFILES=https,sauvegarde
+   APP_URL=https://10.68.0.15:8073
+   HTTPS_PORT=8073
+   WEB_PORT=8070
+   BACKUP_DIR=D:/sauvegardes/reporting-rh
+   IMPORT_SCRUTATION_SECONDES=10
+   ```
+   `BACKUP_DIR` sur un autre disque que `E:`, avec les mêmes droits restreints que `E:\reporting-rh` (le script d'installation ne règle que ce dernier).
+3. PowerShell administrateur, ouverture du port : `New-NetFirewallRule -DisplayName 'Reporting RH 8073' -Direction Inbound -Protocol TCP -LocalPort 8073 -RemoteAddress 10.0.0.0/8 -Action Allow`
+4. Copier `scripts/installer-runner.ps1` sur le serveur et le lancer avec le jeton du dépôt (Settings > Actions > Runners > New self-hosted runner) : `powershell -ExecutionPolicy Bypass -File .\installer-runner.ps1 -Jeton <jeton>`
+5. Lancer le workflow, puis §1 points 4 et 5.
+
+- Scripts de sauvegarde (§3, §4), depuis `E:\reporting-rh` : `docker compose run --rm -T sauvegarde sh /scripts/test-restauration.sh`. Pour restaurer : `docker compose stop api`, puis `docker compose run --rm -T -e CONFIRMER=oui sauvegarde sh /scripts/restauration.sh /backups/<fichier>` et `docker compose up -d --no-build`.
+- Après un redémarrage du serveur, l'application ne repart qu'au lancement de Docker Desktop (session ouverte).
+- Revenir à une version antérieure : la redemander dans le workflow. Si une migration les sépare, l'ancienne version ne démarre pas et la version en service est remise : restaurer d'abord la sauvegarde d'avant (§4).
+- GitHub Actions indisponible : copier un clone placé sur le tag, `docker login ghcr.io`, puis `scripts/deployer.ps1` avec les empreintes de la release (§5).

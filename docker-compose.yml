@@ -162,6 +162,52 @@ services:
       timeout: 5s
       retries: 5
 
+  # Une sauvegarde par jour dans BACKUP_DIR, sans cron sur la machine. Activé par COMPOSE_PROFILES (`sauvegarde`).
+  # Vérifié toutes les 10 minutes : un arrêt du serveur ou un échec est rattrapé au passage suivant.
+  sauvegarde:
+    <<: *commun
+    profiles: [sauvegarde]
+    image: postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf
+    read_only: true
+    mem_limit: 256m
+    cpus: 0.5
+    init: true
+    command:
+      - sh
+      - -c
+      - |
+        while :; do
+          sh /scripts/sauvegarde-recente.sh 1430 || sh /scripts/sauvegarde.sh || echo "Sauvegarde en échec" >&2
+          sleep 600
+        done
+    environment:
+      PG_EXEC: ""
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-reporting_rh}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-reporting_rh}
+      POSTGRES_USER: ${POSTGRES_USER:-reporting_rh}
+      POSTGRES_DB: ${POSTGRES_DB:-reporting_rh}
+      BACKUP_DIR: /backups
+      RETENTION_JOURS: ${RETENTION_JOURS:-30}
+      # `age` n'est pas dans cette image : une clé renseignée fait échouer la sauvegarde au lieu de l'écrire en clair.
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
+    volumes:
+      - ./scripts:/scripts:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [interne]
+    # En défaut si aucune sauvegarde n'a réussi depuis 26 heures.
+    healthcheck:
+      test: ["CMD", "sh", "/scripts/sauvegarde-recente.sh", "1560"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+      start_interval: 5s
+
 networks:
   interne:
     internal: true

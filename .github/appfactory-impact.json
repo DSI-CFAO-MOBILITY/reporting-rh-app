@@ -36,7 +36,7 @@
         "scripts/**",
         "frontend/e2e-recette/**",
         "frontend/e2e-guide/**",
-        ".github/workflows/{dast,release,scorecard}.yml"
+        ".github/workflows/{dast,deploiement,release,scorecard}.yml"
       ],
       "gates": ["sast"]
     },
