@@ -6,6 +6,7 @@ import {
   NB, NOM_AXE, TYPES_SITE, type Evo, abr, abrC, bas, coutParVente, ent, fp, ligne3, num, pcServeur, rangsActivite,
   rangsContrat, sa, sens, sensVar, signeEnt, top3, typeSite,
 } from '../../lib/charges'
+import { estSecret } from '../../lib/format'
 import { libelleTexte } from '../../lib/periode'
 import { ListeRangs, NotePartielle, SansDonnees, Sous, EvoCase } from './Petits'
 
@@ -73,19 +74,19 @@ export default function Cartes({ d, f, lib, search }: { d: Charges; f: FiltresPa
   })
   const types = TYPES_SITE.filter(([t]) => nbSite[t])
   const bulleSite = [
-    'Par type de site : ' + types.map(([t, u, p]) => `${nbSite[t]} ${aPlusieurs(nbSite[t], u, p)} ${t3site.mtU(somSite[t])}`).join(', '),
+    ls.some((x) => estSecret(x.m)) ? '' : 'Par type de site : ' + types.map(([t, u, p]) => `${nbSite[t]} ${aPlusieurs(nbSite[t], u, p)} ${t3site.mtU(somSite[t])}`).join(', '),
     'Clic : tous les sites, budget et personnes',
-  ].join('\n')
+  ].filter(Boolean).join('\n')
 
   /* Services */
   const lv = d.axes.service.lignes
   const t3serv = top3(lv.map(ligne3), T)
-  const cmp = lv.filter((x) => x.m1 != null).map((x) => num(x.var) ?? 0)
+  const cmp = lv.filter((x) => x.m1 != null && !estSecret(x.var)).map((x) => num(x.var) ?? 0)
   const hausses = cmp.filter((v) => v > 0)
   const baisses = cmp.filter((v) => v < 0)
   const som = (l: number[]) => l.reduce((a, v) => a + v, 0)
   const bulleServ = [
-    cmp.length ? `En hausse : +${t3serv.mtU(som(hausses))} ; en baisse : −${t3serv.mtU(Math.abs(som(baisses)))}` : '',
+    cmp.length && !lv.some((x) => estSecret(x.var)) ? `En hausse : +${t3serv.mtU(som(hausses))} ; en baisse : −${t3serv.mtU(Math.abs(som(baisses)))}` : '',
     'Clic : tous les services, budget et personnes',
   ].filter(Boolean).join('\n')
 

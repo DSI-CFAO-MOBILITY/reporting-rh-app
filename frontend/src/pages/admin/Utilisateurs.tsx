@@ -6,10 +6,12 @@ import {
   useComptes,
   useCreerCompte,
   useDebloquer,
+  useEnregistrerSeuil,
   useFermerSessions,
   useModifierCompte,
   usePerimetres,
   useReferentiel,
+  useSeuilSecret,
   useSupprimerCompte,
   type Compte,
   type ComptePatch,
@@ -520,6 +522,37 @@ function FicheCompte({
   )
 }
 
+/** Seuil du secret statistique, commun à tous les comptes sans droit nominatif. */
+function SeuilSecret() {
+  const q = useSeuilSecret()
+  const enreg = useEnregistrerSeuil()
+  const [saisie, setSaisie] = useState<string | null>(null)
+  if (typeof q.data?.valeur !== 'number') return null
+  const texte = saisie ?? String(q.data.valeur)
+  const valide = /^\d{1,2}$/.test(texte) && Number(texte) <= 50
+  const envoyer = (e: FormEvent) => {
+    e.preventDefault()
+    if (valide) enreg.mutate(Number(texte), { onSuccess: () => setSaisie(null) })
+  }
+  return (
+    <Panneau titre="Montants des petits groupes">
+      <form className="admin-form" aria-label="Montants des petits groupes" onSubmit={envoyer} noValidate>
+        <Champ label="Effectif minimal" erreur={valide ? null : 'Un nombre entier de 0 à 50.'}>
+          {(p) => (
+            <input {...p} type="text" inputMode="numeric" value={texte} onChange={(e) => { enreg.reset(); setSaisie(e.target.value.trim()) }} />
+          )}
+        </Champ>
+        <Bouton type="submit" disabled={enreg.isPending || !valide || Number(texte) === q.data.valeur}>Appliquer</Bouton>
+        <span role="status" className="note">{enreg.isError ? enreg.error.message : enreg.isSuccess ? 'Seuil enregistré.' : ''}</span>
+        <p className="note">
+          Sans le droit de voir les données nominatives, les montants d’un groupe de moins de salariés que ce nombre
+          s’affichent « secret ». 0 : aucun montant masqué.
+        </p>
+      </form>
+    </Panneau>
+  )
+}
+
 type Selection = number | 'nouveau' | null
 
 export default function Utilisateurs() {
@@ -640,7 +673,10 @@ export default function Utilisateurs() {
                 onModifie={setEnCours}
               />
             ) : (
-              <p className="note comptes-invite">Choisissez un compte dans la liste pour voir et modifier ses droits.</p>
+              <div>
+                <p className="note comptes-invite">Choisissez un compte dans la liste pour voir et modifier ses droits.</p>
+                {me?.permissions.includes('users:write') && <SeuilSecret />}
+              </div>
             )}
           </div>
         </>

@@ -169,6 +169,7 @@ def test_charges_periode_invalide_et_sans_donnee(charge):
     assert get(charge, "charges", du="2020-01", au="2020-02").status_code == 404
 
 
+@pytest.mark.usefixtures("sans_secret")
 def test_charges_perimetre_et_filtre(charge, make_client):
     equip = get(make_client(EQUIP), "charges", **JAN).json()
     assert D(equip["total"]["m"]) == D("1130.5")  # SAV PL seul : 1000.5 + 100 + 30 (Bonus hors total)
@@ -509,6 +510,7 @@ def test_budgets_masques_par_les_filtres(charge, db):
         get(charge, "charges", **JAN, type_contrat="CDI").json(), cle))
 
 
+@pytest.mark.usefixtures("sans_secret")
 def test_budgets_departement_et_perimetre(charge, make_client, db):
     budgeter(db, {BR: 5000}, {"SAV PL": 1500}, {"Douala": 1200})
     r = get(charge, "charges", **JAN, departement="Equipment").json()

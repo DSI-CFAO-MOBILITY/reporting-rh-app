@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import { ApiError, ErreurReseau } from '../api/client'
 import { abonnerConnexion, connexionPerdue } from '../lib/etatConnexion'
 
@@ -91,4 +91,21 @@ export function etatErreur(e: unknown): TypeEtat {
     if (e.status === 404) return '404'
   }
   return 'erreur'
+}
+
+/** Rapport refusé parce que la sélection compte trop peu de salariés : la raison et l'issue viennent du serveur. */
+export const etatRapport = (e: unknown): Pick<Props, 'type' | 'titre' | 'aide'> =>
+  e instanceof ApiError && e.info?.code === 'secret_statistique'
+    ? { type: '403', titre: 'Sélection trop petite', aide: e.message }
+    : { type: etatErreur(e) }
+
+/** Explique « secret (< 3) » sous un rapport qui contient au moins un montant masqué. */
+export function NoteSecret({ rapport }: { rapport: unknown }) {
+  const n = useMemo(() => JSON.stringify(rapport ?? null).match(/"secret \(< (\d+)\)"/)?.[1], [rapport])
+  return n ? (
+    <p className="note">
+      Secret : moins de {n} salariés dans ce groupe, ou montant qui permettrait de retrouver le leur. Les totaux restent
+      affichés ; un graphe laisse le point vide.
+    </p>
+  ) : null
 }

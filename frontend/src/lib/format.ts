@@ -20,10 +20,14 @@ export const matriculeAffiche = (m: string | null | undefined) => (m && !m.start
 /** Mois abrégés, partout où la place compte (calendrier, filtres, en-têtes, axes). */
 export const MOIS_COURTS = ['Janv.', 'Févr.', 'Mars', 'Avr.', 'Mai', 'Juin', 'Juil.', 'Août', 'Sept.', 'Oct.', 'Nov.', 'Déc.']
 
+/** Montant masqué par le serveur (groupe trop petit) : « secret (< 3) », affiché tel quel, jamais calculé. */
+export const estSecret = (v: unknown): v is `secret${string}` => typeof v === 'string' && v.startsWith('secret')
+
 /** Montant en FCFA. null (absent) et 'n/a' (non calculable) -> « — ». Number() sert à l'affichage seulement. */
 export function fcfa(v: Val | number | undefined): string {
   if (v === null || v === undefined) return '—'
   if (v === 'n/a') return '—'
+  if (estSecret(v)) return v
   return espacer(NF.format(Number(v)))
 }
 
@@ -31,6 +35,7 @@ export function fcfa(v: Val | number | undefined): string {
  *  est découpé, sans Number() ni arrondi ; seuls les zéros de fin sont retirés. */
 export function montantExact(v: Val | undefined): string {
   if (v === null || v === undefined || v === 'n/a') return '—'
+  if (estSecret(v)) return v
   const negatif = v.startsWith('-')
   const [entier, decimales = ''] = (negatif ? v.slice(1) : v).split('.')
   const fin = decimales.replace(/0+$/, '')
@@ -41,6 +46,7 @@ export function montantExact(v: Val | undefined): string {
  *  est découpé, sans Number(). La valeur gardée en base reste exacte. */
 export function montantEntier(v: Val | undefined): string {
   if (v === null || v === undefined || v === 'n/a') return '—'
+  if (estSecret(v)) return v
   const negatif = v.startsWith('-')
   const entier = (negatif ? v.slice(1) : v).split('.')[0].replace(/^0+(?=\d)/, '') || '0'
   return `${negatif && /[1-9]/.test(entier) ? '-' : ''}${entier.replace(/\B(?=(\d{3})+$)/g, SEP)}`
@@ -49,12 +55,14 @@ export function montantEntier(v: Val | undefined): string {
 /** Indice ou ratio d'activité (productivité, OR par productif) : deux décimales au plus. Number() sert à l'affichage seulement. */
 export function decimal2(v: Val | undefined): string {
   if (v === null || v === undefined || v === 'n/a') return '—'
+  if (estSecret(v)) return v
   return espacer(NF2.format(Number(v)))
 }
 
 /** Montant abrégé pour les indicateurs et les graphes : « 125,4 M », « 830 K » (une décimale) ; les tableaux gardent fcfa. */
 export function compact(v: Val | number | undefined): string {
   if (v === null || v === undefined || v === 'n/a') return '—'
+  if (estSecret(v)) return v
   const n = Number(v)
   const a = Math.abs(n)
   if (a < 1000) return espacer(NF.format(n))
@@ -75,6 +83,7 @@ export function valeurBrute(v: string | undefined): string {
 export function pct(v: Val | undefined): string {
   if (v === null || v === undefined) return '—'
   if (v === 'n/a') return '—'
+  if (estSecret(v)) return v
   return `${espacer(NF1.format(Number(v) * 100))}${SEP}%`
 }
 

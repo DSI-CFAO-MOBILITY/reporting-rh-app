@@ -82,6 +82,7 @@ def test_comparaison_choisie(charge):
     assert ex.status_code == 200 and ex.headers["content-type"] == XLSX
 
 
+@pytest.mark.usefixtures("sans_secret")
 def test_marge_visible_admin_et_drh_seulement(charge, make_client):
     for who, visible in ((ADMIN, True), (DRH, True), (EQUIP, False), (VN, False)):
         s = get(make_client(who), "mensuel", annee=2026, mois=1)
@@ -92,6 +93,7 @@ def test_marge_visible_admin_et_drh_seulement(charge, make_client):
         assert s.status_code == 200 and visible == ("marge" in s.json()["synthese"])
 
 
+@pytest.mark.usefixtures("sans_secret")
 def test_perimetre_filtre_cote_serveur(charge, make_client):
     equip = get(make_client(EQUIP), "mensuel", annee=2026, mois=1).json()
     assert D(equip["synthese"]["ms"]["m"]) == D("1000.5")  # SAV PL seul (pas Admin/Commerce VN)
@@ -111,6 +113,7 @@ def test_perimetre_filtre_cote_serveur(charge, make_client):
     (courriel("dc.pneumatique"), None),  # aucun salarié Pneumatique en janvier
     (courriel("resp.sav.engins"), None),
 ])
+@pytest.mark.usefixtures("sans_secret")
 def test_lecteurs_a_un_service(charge, make_client, email, ms):
     c = make_client(email)
     r = get(c, "mensuel", annee=2026, mois=1)
@@ -298,6 +301,7 @@ def test_filtres_et_salaries(charge, make_client):
     assert noms == sorted(noms) and "E1" in noms
 
 
+@pytest.mark.usefixtures("sans_secret")
 def test_annuel_serie_sans_marge_pour_perimetre(charge, make_client):
     equip = get(make_client(EQUIP), "annuel", annee=2026, mois=2).json()
     assert all("marge" not in x and "taux_marge" not in x for x in equip["serie_n"])
@@ -474,6 +478,7 @@ def test_individuel_colonnes_exclusions_et_deporte(make_client, db):
     assert get(c, "individuel/tous", annee=2025).json()["mois"][0]["deporte"] is True
 
 
+@pytest.mark.usefixtures("sans_secret")
 def test_filtre_departement(charge, make_client):
     # Les trois services de janvier sont dans Equipment ; Winpart n'a personne.
     r = get(charge, "mensuel", annee=2026, mois=1, departement="Equipment").json()

@@ -877,6 +877,11 @@ def annuel(
                 out[L.service] += pds[m].total(L)
         return out
 
+    def distincts(pds, mois_ok, pred) -> Decimal | None:
+        """Salariés distincts payés sur les mois retenus (secret statistique, kpi/secret.py)."""
+        return Decimal(len({L.salarie_id for m in mois_ok for L in pds[m].lignes if pred(L)})) \
+            if mois_ok else None
+
     ok1 = avec_donnees(n1, mois)
     s_n = ms_service(n, ok)
     s_n1 = ms_service(n1, ok1)
@@ -1015,15 +1020,20 @@ def annuel(
         "mad_fin": mad_fin,
         "mad_deportes_fin": avec_part(
             eff_fin(lambda L: L.contrat == "MAD" and L.type_site == "deporte"), mad_fin),
-        "ms_contrat": {ct: avec_part(cell(ms_contrat(n, ok, ct), ms_contrat(n1, ok1, ct)),
-                                     ms_total) for ct in refs.contrats},
+        "ms_contrat": {ct: {**avec_part(cell(ms_contrat(n, ok, ct), ms_contrat(n1, ok1, ct)),
+                                        ms_total),
+                            "effectif": cell(distincts(n, ok, lambda L, ct=ct: L.contrat == ct),
+                                             distincts(n1, ok1, lambda L, ct=ct: L.contrat == ct))}
+                       for ct in refs.contrats},
         "ca_par_effectif": cell(ratio(ca_ytd, eff["m"]), ratio(ca1, eff["m1"])),
         "cumul_annee_n1": complet1 if avec_donnees(n1_tout) else None,
         "par_service": [
             {"service": s, **cell(s_n.get(s, ZERO) if nb else None,
                                   s_n1.get(s, ZERO) if nb1 else None),
              "nb_mois": nb, "nb_mois_n1": nb1,
-             "moy_m": f.moyenne(s_n.get(s, ZERO), nb),
+             "effectif": cell(distincts(n, ok, lambda L, s=s: L.service == s),
+                              distincts(n1, ok1, lambda L, s=s: L.service == s)),
+             "moy_m":f.moyenne(s_n.get(s, ZERO), nb),
              "moy_m1": f.moyenne(s_n1.get(s, ZERO), nb1),
              "ecart_moy_pct": f.variation_pct(f.moyenne(s_n.get(s, ZERO), nb),
                                               f.moyenne(s_n1.get(s, ZERO), nb1))}
