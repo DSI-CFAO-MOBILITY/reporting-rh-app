@@ -8,6 +8,8 @@
 
 Application interne de reporting RH pour **CFAO Mobility**, qui remplace le classeur Excel REPORTING_RH_V5 : import mensuel de la paie, saisie des budgets, du CA et de la marge, budget réalisé, graphes d'évolution, répartition des charges, fiches individuelles et rapport PDF.
 
+![Aperçu : connexion, budget réalisé, graphes, répartition des charges, aide](docs/images/apercu.gif)
+
 Guide utilisateur : page **Aide** de l'application (`/aide`), ou en PDF dans [docs/guide-utilisateur.pdf](docs/guide-utilisateur.pdf).
 
 ## Stack

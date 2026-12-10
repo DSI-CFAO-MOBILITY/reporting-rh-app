@@ -26,6 +26,7 @@ async function entrer(page: Page, identifiant: string) {
 
 /** Pose une bulle numérotée sur le coin haut gauche de chaque élément (absent : numéro sauté, pour garder l'ordre du guide). */
 async function annoter(page: Page, cibles: Locator[]) {
+  await pret(page) // positions prises sur la page chargée, pas sur son squelette
   const boites = []
   for (const cible of cibles) {
     const c = cible.first()
@@ -50,7 +51,17 @@ async function annoter(page: Page, cibles: Locator[]) {
   }, boites)
 }
 
+/** Attend les valeurs : au premier chargement, les pages gardent leur forme sous un squelette (aria-busy).
+ *  Graphes : seul le premier est attendu, les suivants ne se tracent qu'en arrivant à l'écran. */
+async function pret(page: Page) {
+  await expect(page.locator('.page-ecran[aria-busy="true"], .graphes[aria-busy="true"]')).toHaveCount(0, { timeout: 90_000 })
+  if (await page.locator('figure.graphe').count()) {
+    await expect(page.locator('figure.graphe').first().locator('.recharts-surface').first()).toBeVisible({ timeout: 30_000 })
+  }
+}
+
 async function capturer(page: Page, nom: string, pleinePage = false) {
+  await pret(page)
   // Curseur et focus hors champ : rien ne clignote ni ne reste surligné sur l'image.
   await page.mouse.move(0, 0)
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.())
@@ -177,6 +188,8 @@ ecran('charges', async (page) => {
 ecran('rapport', async (page) => {
   await entrer(page, 'drh')
   await page.goto('resume')
+  await expect(page.locator('table tbody tr').first()).toBeVisible()
+  await pret(page)
   await page.getByRole('button', { name: 'Exporter en PDF' }).click()
   await expect(page.getByRole('group', { name: 'Parties à inclure, avec les filtres en cours' })).toBeVisible()
   await capturer(page, 'rapport')
@@ -186,6 +199,8 @@ ecran('individuel', async (page) => {
   await entrer(page, 'drh')
   await page.goto('individuel')
   await expect(page.getByRole('heading', { name: 'REPORTING INDIVIDUEL' })).toBeVisible()
+  // Les filtres n'apparaissent qu'une fois les périodes chargées.
+  await expect(page.getByLabel('Employé')).toBeVisible()
   await annoter(page, [
     page.getByLabel('Calendrier'),
     page.getByLabel('Employé'),
@@ -282,6 +297,31 @@ ecran('utilisateurs', async (page) => {
     page.getByRole('group', { name: 'Permissions' }),
   ])
   await capturer(page, 'utilisateurs', true)
+})
+
+// ── Aperçu animé du README : images sans bulles, assemblées par tools/gif_readme.py ──
+
+ecran('readme', async (page) => {
+  const dossier = resolve('test-results', 'readme')
+  let n = 0
+  const image = async (repere: Locator) => {
+    await expect(repere).toBeVisible({ timeout: 30_000 })
+    await pret(page)
+    await page.waitForTimeout(1500)
+    await page.mouse.move(0, 0)
+    await page.screenshot({ path: resolve(dossier, `${String(++n).padStart(2, '0')}.png`), animations: 'disabled', caret: 'hide' })
+  }
+  await page.goto('login')
+  await image(page.getByRole('group', { name: 'Connexion' }))
+  await entrer(page, 'drh')
+  await page.goto('resume')
+  await image(page.locator('table tbody tr').first())
+  await page.goto('graphes')
+  await image(page.getByText('Masse salariale mensuelle (FCFA)'))
+  await page.goto('charges')
+  await image(page.getByRole('region', { name: 'Indicateurs par groupe' }))
+  await page.goto('aide')
+  await image(page.getByRole('navigation', { name: 'Sommaire du guide' }))
 })
 
 // ── PDF complet (compte administrateur : toutes les sections) ──
