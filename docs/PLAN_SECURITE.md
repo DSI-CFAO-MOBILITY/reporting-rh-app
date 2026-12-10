@@ -277,6 +277,16 @@ Règles valables pour tous les lots :
   masquées. Si elle gêne la lecture, revoir le seuil avec le client.
 - **Tests** : un poste avec 1 salarié est masqué pour un lecteur de périmètre et visible avec `nominatif` ; masquage
   secondaire vérifié sur un total.
+- **Fait** : `kpi/secret.py`, branché dans `api/rapports.py` (mensuel, annuel, charges et leurs exports). Le serveur
+  renvoie le texte « secret (< 3) » et non `{"secret": true}` : écran et exports l'affichent sans le recalculer. Les
+  montants par rubrique sont masqués selon le nombre de bénéficiaires. Une sélection entière sous le seuil est refusée
+  (403) avec la raison ; une période comparée trop petite est retirée. Une note sous le rapport remplace l'infobulle
+  (lisible au clavier et au doigt). Seuil réglable dans Administration, Utilisateurs (0 à 50, tracé dans le journal).
+- **Limites** : le masquage protège chaque tableau pris seul. Un lecteur qui compare plusieurs demandes (périodes ou
+  filtres voisins, mensuel et annuel) ou croise deux tableaux de dimensions différentes peut encore approcher un
+  montant masqué. Les droits `saisie:write` et `import:read` donnent accès aux lignes de paie elles-mêmes : le secret
+  ne s'y applique pas, à confirmer avec le client (D-S3).
+- **Reste** : mesurer la part de cases masquées sur les données réelles avant la mise en production.
 
 ### 30-k Brouillons du navigateur
 - **Faire** : dans `frontend/src/pages/admin/saisie/brouillon.ts`, lier la clé du brouillon au compte, pour qu'un

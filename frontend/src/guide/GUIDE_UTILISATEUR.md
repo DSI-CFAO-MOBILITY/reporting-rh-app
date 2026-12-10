@@ -292,6 +292,8 @@ Le fichier de paie compte souvent plus de colonnes que l'application n'a de rubr
 
 Le mot de passe saisi à la création est provisoire : l'utilisateur le change à sa première connexion. Un compte décoché « Compte actif » ne peut plus se connecter mais reste dans l'historique ; « Supprimer ce compte » l'efface.
 
+Le panneau « Montants des petits groupes » règle l'effectif minimal sous lequel les montants sont masqués aux comptes qui ne voient pas les données nominatives. 0 : aucun montant masqué.
+
 > Gardez au moins deux comptes Administrateur RH actifs, pour ne pas perdre l'accès à l'administration en cas d'absence.
 
 ## Questions fréquentes
@@ -301,6 +303,9 @@ Ses données n'ont pas encore été importées ou rendues disponibles. Vous sere
 
 ### Un indicateur affiche « — »
 La donnée manque pour la période ou les filtres choisis. Élargissez la période ou réinitialisez les filtres.
+
+### Un montant affiche « secret (< 3) »
+Le groupe compte moins de 3 salariés : son montant désignerait une personne. Un second montant peut être masqué pour que le premier ne se retrouve pas par soustraction. Les totaux restent affichés. Si toute la sélection est trop petite, élargissez les filtres.
 
 ### Je ne vois pas un onglet ou un service
 Votre compte n'y a pas accès. Demandez à l'administrateur RH d'ajuster vos données visibles ou vos permissions.

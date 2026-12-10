@@ -423,6 +423,7 @@ def test_total_partiel_signale(make_client, db):
     assert D(cell["m"]) == 530 and "partiel" not in cell
 
 
+@pytest.mark.usefixtures("sans_secret")
 def test_export_ca_marge_et_partiel(make_client):
     c = make_client(ADMIN)
     charger(c, [lig(**{BR: 1000, CA_INDIVIDUEL: 500}),

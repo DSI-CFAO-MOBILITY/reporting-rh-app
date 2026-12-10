@@ -1,5 +1,6 @@
 /** Page « Répartition des charges » : formats d'affichage et règles de sélection des cartes (fonctions pures). */
 import type { Charges, ChargesPersonne, EffectifContrat, LigneActivite, LigneCharge, LigneChargeBase, Val } from '../api/types'
+import { estSecret } from './format'
 
 export const NB = ' '
 
@@ -238,6 +239,9 @@ export const PREMIER_LIBELLE: Record<'type' | 'site' | 'service' | 'eff', string
 
 export interface Noeud {
   nom: string
+  /** Texte du serveur à la place d'un montant masqué (groupe trop petit), période et période comparée. */
+  secret?: string
+  secret1?: string
   n: number
   n1: number | null
   variation: number | null
@@ -262,6 +266,8 @@ export function noeud(l: LigneChargeBase | LigneCharge): Noeud {
   const enfants = (l as LigneCharge).enfants
   return {
     nom: l.libelle,
+    secret: estSecret(l.m) ? l.m : undefined,
+    secret1: estSecret(l.m1) ? l.m1 : undefined,
     n: num(l.m) ?? 0,
     n1: num(l.m1),
     variation: num(l.var),

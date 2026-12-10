@@ -8,7 +8,7 @@ import Cartes from '../components/charges/Cartes'
 import FilAriane from '../components/charges/FilAriane'
 import TableauActivite from '../components/charges/TableauActivite'
 import VueAxe from '../components/charges/VueAxe'
-import Etat, { etatErreur } from '../components/Etat'
+import Etat, { etatErreur, etatRapport, NoteSecret } from '../components/Etat'
 import { TitreRapport } from '../components/ExportPdf'
 import FiltresPeriode, { libelleComparaison, libelleCourant } from '../components/FiltresPeriode'
 import { useAttente } from '../hooks/useAttente'
@@ -54,7 +54,7 @@ export default function Charges() {
         <FiltresPeriode avecMois={false} comparaison="annee" filtres={f.filtres} departements={f.departements} services={f.services} sites={f.sites} typesSite={f.typesSite} postes={f.postes} activites={f.activites} typesContrat={f.typesContrat} salaries={f.garderSalaries(salaries)} partage={f.partage} periode={f.periode} onChange={f.set} />
       )}
       {f.erreur ? <Etat type={etatErreur(f.erreur)} onRetry={f.relancer} /> : f.vide && <Etat type="vide" />}
-      {qc.error && !qc.isLoading && <Etat type={etatErreur(qc.error)} onRetry={() => qc.refetch()} />}
+      {qc.error && !qc.isLoading && <Etat {...etatRapport(qc.error)} onRetry={() => qc.refetch()} />}
       {qc.isLoading && !d && <Etat type="chargement" />}
       {d && lib && f.filtres && (
         <div id="contenu">
@@ -80,6 +80,7 @@ export default function Charges() {
               <Cartes d={d} f={f.filtres} lib={lib} search={search} />
             </>
           )}
+          <NoteSecret rapport={d} />
         </div>
       )}
     </section>

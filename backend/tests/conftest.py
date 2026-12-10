@@ -14,7 +14,7 @@ from sqlalchemy import select  # noqa: E402
 import app.models  # noqa: E402,F401
 from app.db.session import Base, SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
-from app.models.auth import Utilisateur  # noqa: E402
+from app.models.auth import ReglageGlobal, Utilisateur  # noqa: E402
 from app.seed import run  # noqa: E402
 from tests.identites import DOMAINE, courriel, mot_de_passe  # noqa: E402
 
@@ -39,6 +39,13 @@ def db():
     with SessionLocal() as session:
         run(session, courriel("admin"), PW, PW, mdp_provisoire=False, demo_domaine=DOMAINE)
         yield session
+
+
+@pytest.fixture()
+def sans_secret(db):
+    """Secret statistique coupé : jeux d'essai d'un ou deux salariés lus sans droit nominatif."""
+    db.add(ReglageGlobal(cle="secret_seuil", valeur=0))
+    db.commit()
 
 
 @pytest.fixture()

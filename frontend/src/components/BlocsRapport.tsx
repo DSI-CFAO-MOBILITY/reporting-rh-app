@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode, useState } from 'react'
 import type { Budget, Cell, CellPartiel, FrontBack, LigneActivite, Mensuel, Val } from '../api/types'
-import { cls, clsCharge, clsResultat, decimal2, entier, fcfa, pct } from '../lib/format'
+import { cls, clsCharge, clsResultat, decimal2, entier, estSecret, fcfa, pct } from '../lib/format'
 
 /** Blocs communs aux onglets MENSUEL et ANNUEL de l'Excel : mêmes tableaux, libellés de période différents. */
 export type Blocs = Pick<Mensuel, 'a_type_charge' | 'lignes_ca_marge' | 'frais_mission' | 'b_service_activite' | 'c_site' | 'c_site_total' | 'd_contrat'>
@@ -146,7 +146,7 @@ const formatActivite = (cle: string) => (RATIOS.has(cle) ? decimal2 : POURCENTAG
 /** Taux de réalisation de l'objectif, avec une jauge plafonnée à 100 % (atteint : vert).
  *  `cout` : un coût (masse salariale par vente) est atteint quand il reste à l'objectif ou en dessous. */
 const Realisation = ({ v, cout }: { v?: Val; cout?: boolean }) => {
-  if (v == null || v === 'n/a') return <>{pct(v ?? null)}</>
+  if (v == null || v === 'n/a' || estSecret(v)) return <>{pct(v ?? null)}</>
   const r = Number(v)
   return (
     <span className="realisation">

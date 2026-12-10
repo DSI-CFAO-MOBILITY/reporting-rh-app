@@ -6,13 +6,13 @@ import {
 import { exporterGraphes, getAnnuel } from '../api/rapports'
 import { Bouton } from '../components/Kit'
 import type { SerieMois } from '../api/types'
-import Etat, { etatErreur } from '../components/Etat'
+import Etat, { etatErreur, etatRapport, NoteSecret } from '../components/Etat'
 import FiltresPeriode from '../components/FiltresPeriode'
 import { useAttente } from '../hooks/useAttente'
 import { useMontageDiffere } from '../hooks/useMontageDiffere'
 import { useFiltres } from '../hooks/useFiltres'
 import { useSalaries } from '../hooks/useSalaries'
-import { compact, decimal2, entier, fcfa, MOIS_COURTS } from '../lib/format'
+import { compact, decimal2, entier, estSecret, fcfa, MOIS_COURTS } from '../lib/format'
 import { libelleExercicePeriode } from '../lib/periode'
 import { TitreRapport } from '../components/ExportPdf'
 import { useLocation } from 'react-router-dom'
@@ -77,7 +77,8 @@ const tiret = (f: (v: unknown) => string) => (v: unknown) => (v == null || v ===
 // Transition courte d'une valeur à l'autre (1,5 s par défaut pour une courbe : trop lent au changement de filtre).
 const ANIMATION = { animationDuration: 450, animationEasing: 'ease-out' } as const
 
-const num = (v: string | number | null | undefined) => (v == null ? null : Number(v))
+/** Montant masqué (groupe trop petit) : point vide, « — » dans la bulle. */
+const num = (v: string | number | null | undefined) => (v == null || estSecret(v) ? null : Number(v))
 
 /** Mode sélection de l'export « graphiques dynamiques » : graphes cochés, null hors de ce mode. */
 const Selection = createContext<{ coches: string[]; basculer: (id: string) => void } | null>(null)
@@ -458,7 +459,8 @@ export default function Graphes() {
           {!rapport && <> <button type="button" className="bouton bouton-lien" onClick={retablir}>Rétablir les groupes d’origine</button> <button type="button" className="bouton bouton-lien" onClick={() => setPersonnalise(true)}>Personnaliser…</button></>}
         </p>
       )}
-      {erreur && <Etat type={etatErreur(erreur)} onRetry={() => ann.refetch()} />}
+      {erreur && <Etat {...etatRapport(erreur)} onRetry={() => ann.refetch()} />}
+      {serie && <NoteSecret rapport={ann.data} />}
       {/* Au premier chargement les quatre cartes ont déjà leur taille définitive. */}
       {premier && (
         <div className={`graphes n${Math.max(1, titresSquelette.length)}`} aria-busy="true">

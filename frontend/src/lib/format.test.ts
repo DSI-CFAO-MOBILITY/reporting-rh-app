@@ -1,4 +1,4 @@
-import { budgetValide, cls, clsCharge, comparer, compact, ecartAbsolu, fcfa, montantEntier, montantExact, montantSigneValide, montantValide, moyenne, pct, signe, somme, valeurBrute } from './format'
+import { budgetValide, cls, clsCharge, clsResultat, comparer, compact, decimal2, ecartAbsolu, fcfa, montantEntier, montantExact, montantSigneValide, montantValide, moyenne, pct, signe, somme, valeurBrute } from './format'
 
 test('fcfa : séparateur, absent et n/a', () => {
   expect(fcfa('1234567')).toBe('1\u00a0234\u00a0567')
@@ -110,4 +110,10 @@ test('montantEntier : partie entière sans arrondi, texte du serveur découpé',
   expect(montantEntier('42')).toBe('42')
   expect(montantEntier(null)).toBe('—')
   expect(montantEntier('n/a')).toBe('—')
+})
+
+test('montant masqué : texte du serveur affiché tel quel, sans couleur', () => {
+  const s = 'secret (< 3)'
+  for (const f of [fcfa, montantExact, montantEntier, decimal2, compact, pct]) expect(f(s)).toBe(s)
+  for (const c of [cls, clsCharge, clsResultat]) expect(c(s)).toBe('num')
 })

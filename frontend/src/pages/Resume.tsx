@@ -5,13 +5,13 @@ import { BulleCases, useBulleCase } from '../components/BulleCases'
 import { getAnnuel } from '../api/rapports'
 import type { Annuel, Cell, Val } from '../api/types'
 import { usePeut } from '../auth/AuthContext'
-import Etat, { etatErreur } from '../components/Etat'
+import Etat, { etatErreur, etatRapport, NoteSecret } from '../components/Etat'
 import FiltresPeriode, { libelleComparaison, libelleCourant } from '../components/FiltresPeriode'
 import { Variation } from '../components/Tuile'
 import { useAttente } from '../hooks/useAttente'
 import { useGabarit } from '../lib/gabarit'
 import { useFiltres } from '../hooks/useFiltres'
-import { cls, compact, fcfa, MOIS, MOIS_COURTS, pct, SEP, valeurBrute } from '../lib/format'
+import { cls, compact, estSecret, fcfa, MOIS, MOIS_COURTS, pct, SEP, valeurBrute } from '../lib/format'
 import { ordreMois, type Calendrier } from '../lib/exercice'
 import { anneeDe, indice, lireMois, moisDe } from '../lib/periode'
 import { TitreRapport } from '../components/ExportPdf'
@@ -25,12 +25,13 @@ const vide = (v: Val | undefined): v is null | undefined | 'n/a' => v == null ||
 /** Montant exact de l'API (3 décimales au plus), sans passer par un flottant. */
 const exact = (v: Val | undefined) => {
   if (vide(v)) return v === 'n/a' ? NC : '—'
+  if (estSecret(v)) return v
   const [e, d] = v.split('.')
   return `${valeurBrute(d ? `${e}.${d.slice(0, 3)}` : e)}${SEP}FCFA`
 }
 /** Effectifs moyens et taux : affichage seulement, deux décimales. */
-const dec = (v: Val | undefined) => (vide(v) ? (v === 'n/a' ? NC : '—') : NF2.format(Number(v)).replace(/ /g, SEP))
-const taux = (v: Val | undefined) => (vide(v) ? (v === 'n/a' ? NC : '—') : `${dec(String(Number(v) * 100))}${SEP}%`)
+const dec = (v: Val | undefined) => (vide(v) ? (v === 'n/a' ? NC : '—') : estSecret(v) ? v : NF2.format(Number(v)).replace(/ /g, SEP))
+const taux = (v: Val | undefined) => (vide(v) ? (v === 'n/a' ? NC : '—') : estSecret(v) ? v : `${dec(String(Number(v) * 100))}${SEP}%`)
 const comparaison = (c: Cell | undefined, an: string, n1: string): Detail => [
   [an, exact(c?.m)],
   [n1, exact(c?.m1)],
@@ -70,7 +71,7 @@ function Case({
       </span>
       <strong>
         {valeur}
-        {devise && valeur !== '—' && <span className="devise"> FCFA</span>}
+        {devise && valeur !== '—' && !estSecret(valeur) && <span className="devise"> FCFA</span>}
       </strong>
       {libelle2 && <span className="second-libelle">{libelle2}</span>}
       {children}
@@ -168,7 +169,8 @@ export default function Resume() {
         <FiltresPeriode avecMois={false} comparaison="annee" filtres={f.filtres} departements={f.departements} services={f.services} sites={f.sites} typesSite={f.typesSite} activites={f.activites} typesContrat={f.typesContrat} partage={f.partage} periode={f.periode} onChange={f.set} />
       )}
       {f.erreur ? <Etat type={etatErreur(f.erreur)} onRetry={f.relancer} /> : f.vide && <Etat type="vide" />}
-      {erreur && <Etat type={etatErreur(erreur)} onRetry={() => ann.refetch()} />}
+      {erreur && <Etat {...etatRapport(erreur)} onRetry={() => ann.refetch()} />}
+      {a && <NoteSecret rapport={a} />}
       {a && (
         <>
           {/* Disposition du 16/10 : CA, commissions, masse salariale, MAD ; puis marge, primes,

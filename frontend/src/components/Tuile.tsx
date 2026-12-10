@@ -1,5 +1,5 @@
 import type { Cell } from '../api/types'
-import { isNeg, pct } from '../lib/format'
+import { estSecret, isNeg, pct } from '../lib/format'
 
 interface Props {
   titre: string
@@ -17,6 +17,7 @@ interface Props {
 export function Variation({ v, vs = '' }: { v: Cell['var_pct'] | undefined; vs?: string }) {
   if (v === null || v === undefined) return <span className="variation">— {vs}</span>
   if (v === 'n/a') return <span className="variation" title="Non calculable : la référence est nulle">— {vs}</span>
+  if (estSecret(v)) return <span className="variation">{v} {vs}</span>
   const n = Number(v)
   const etat = n === 0 ? 'stable' : isNeg(v) ? 'baisse' : 'hausse'
   const signe = n > 0 ? '+' : ''
