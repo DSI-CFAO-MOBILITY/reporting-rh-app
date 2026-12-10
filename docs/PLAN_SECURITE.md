@@ -313,8 +313,8 @@ Règles valables pour tous les lots :
 ### 30-r HTTPS interne
 - Application interne, sans proxy d'hébergeur : sans HTTPS, les cookies `Secure` empêchent toute connexion depuis un poste.
 - **Fait** : service `https` (Caddy) dans `docker-compose.yml`, activé par `COMPOSE_PROFILES=https` ; certificat de la DSI
-  ou autorité interne. Mise en service : RUNBOOK §1.
-- **Reste** : nom du serveur et choix du certificat avec la DSI.
+  ou autorité interne ; nom dédié, ou adresse et port (`HTTPS_PORT`) sur un serveur partagé. Mise en service : RUNBOOK §1.
+- **Reste** : adresse ou nom du serveur et choix du certificat avec la DSI.
 
 ## Ordre conseillé
 
