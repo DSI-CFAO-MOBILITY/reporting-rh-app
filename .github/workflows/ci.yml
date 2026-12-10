@@ -1,6 +1,8 @@
 name: ci
+# Une branche est testée par sa PR ; `push` sans filtre lancerait la CI deux fois.
 on:
   push:
+    branches: [main]
   pull_request:
 
 # Jeton en lecture seule par défaut ; un job n'élargit que ce dont il a besoin.
