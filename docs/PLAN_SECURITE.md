@@ -304,6 +304,11 @@ Règles valables pour tous les lots :
 - Remplir la checklist ASVS 5.0 L2, chapitres V1 à V16, et noter les exigences non applicables.
 - Test d'intrusion externe en boîte grise par un prestataire, avec un compte de chaque modèle (admin, global, périmètre).
   Le refaire une fois par an et à chaque évolution majeure.
+- **Fait** : statuts de l'audit ; checklist et cadrage du test d'intrusion dans [ASVS_L2.md](ASVS_L2.md). Écarts corrigés
+  au passage : cookies `__Host-` et `__Secure-`, session précédente du navigateur fermée à la connexion, usage unique des
+  liens garanti par un verrou, refus d'accès journalisés, écritures venant d'une autre origine refusées, CSP complétée,
+  réglages de sécurité de `.env` transmis à l'API (ils étaient ignorés par `docker-compose.yml`).
+- **Reste** : 30-i, écarts B-029 à B-036, contrôle du proxy en production, choix du prestataire du test d'intrusion.
 
 ## Ordre conseillé
 
