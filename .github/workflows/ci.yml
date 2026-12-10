@@ -4,19 +4,47 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Suite complète : failles publiées depuis le dernier changement de dépendances ou d'image.
+  schedule:
+    - cron: "41 3 * * 3"
+  workflow_dispatch:
 
 # Jeton en lecture seule par défaut ; un job n'élargit que ce dont il a besoin.
 permissions:
   contents: read
 
-# Un nouveau push sur une branche annule le run précédent de cette branche.
+# Un nouveau push sur une PR annule son run précédent. Jamais sur main : chaque run n'y teste que
+# son propre changement.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 # Actions épinglées par SHA complet (le commentaire donne la version) ; Dependabot les met à jour.
 jobs:
+  # Fichiers modifiés → jobs utiles, selon .github/appfactory-impact.json. Chemin inconnu, run
+  # hebdomadaire ou manuel : tous les jobs.
+  impact:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      gates: ${{ steps.impact.outputs.gates }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: EagleFox31/appfactory-project-automation
+          ref: bf245d35184b6a33311e270f04f8c6ca4562e3c6
+          path: .appfactory-impact
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22, package-manager-cache: false }
+      - id: impact
+        run: node .appfactory-impact/scripts/impact/analyze.mjs --verify-checkout true
+
   backend:
+    needs: impact
+    if: contains(fromJSON(needs.impact.outputs.gates), 'backend')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults: { run: { working-directory: backend } }
@@ -36,6 +64,8 @@ jobs:
       - run: pip-audit --require-hashes --disable-pip -r requirements.txt
 
   frontend:
+    needs: impact
+    if: contains(fromJSON(needs.impact.outputs.gates), 'frontend')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults: { run: { working-directory: frontend } }
@@ -50,6 +80,8 @@ jobs:
       - run: npm audit --audit-level=high
 
   e2e:
+    needs: impact
+    if: contains(fromJSON(needs.impact.outputs.gates), 'e2e')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -69,6 +101,8 @@ jobs:
         working-directory: frontend
 
   tools:
+    needs: impact
+    if: contains(fromJSON(needs.impact.outputs.gates), 'tools')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -83,6 +117,8 @@ jobs:
 
   # Analyse statique de sécurité (Python, TS/React, workflows) ; Bandit tourne dans le job backend.
   sast:
+    needs: impact
+    if: contains(fromJSON(needs.impact.outputs.gates), 'sast')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     container:
@@ -113,6 +149,8 @@ jobs:
 
   # Inventaire des composants (CycloneDX), dépendances d'exécution seulement.
   sbom:
+    needs: impact
+    if: contains(fromJSON(needs.impact.outputs.gates), 'sbom')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -143,6 +181,8 @@ jobs:
   # Images Docker : lint des Dockerfile, construction, failles des images (corrigibles, CRITICAL/HIGH
   # bloquantes) et SBOM de chaque image. La publication signée se fait sur tag (release.yml).
   image:
+    needs: impact
+    if: contains(fromJSON(needs.impact.outputs.gates), 'image')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -170,3 +210,23 @@ jobs:
           path: sbom-image-*.cdx.json
           if-no-files-found: error
           retention-days: 30
+
+  # Verdict unique : un job attendu mais ignoré, annulé ou en échec fait échouer la CI.
+  verdict:
+    if: always()
+    needs: [impact, backend, frontend, e2e, tools, sast, secrets, sbom, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: EagleFox31/appfactory-project-automation
+          ref: bf245d35184b6a33311e270f04f8c6ca4562e3c6
+          persist-credentials: false
+      - run: node scripts/impact/verify-terminal.mjs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          TERMINAL_POLICY: >-
+            {"impactJob": "impact", "alwaysJobs": ["secrets"], "gateJobs": {
+            "backend": ["backend"], "frontend": ["frontend"], "e2e": ["e2e"], "tools": ["tools"],
+            "sast": ["sast"], "sbom": ["sbom"], "image": ["image"]}}
