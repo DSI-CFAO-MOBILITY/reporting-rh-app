@@ -1,0 +1,73 @@
+name: deploiement
+# Met une version publiée (release.yml) en service sur le serveur : Actions > deploiement > Run workflow.
+# Retour à une version antérieure : la redemander, si aucune migration ne les sépare (docs/RUNBOOK.md §9).
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version publiée, ex. v1.1.0"
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: deploiement
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  # Seules les images signées par release.yml pour ce tag partent vers le serveur.
+  verifier:
+    # Pas de runner de production sur un dépôt public : la PR d'un inconnu pourrait le viser.
+    if: github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      api: ${{ steps.images.outputs.api }}
+      web: ${{ steps.images.outputs.web }}
+    env: { COSIGN_VERSION: 3.1.5 }
+    steps:
+      - name: cosign
+        run: |
+          curl -sSfL -o cosign "https://github.com/sigstore/cosign/releases/download/v${COSIGN_VERSION}/cosign-linux-amd64"
+          echo "912502def4baf810eaf36b210a4f51e1da214f9f6d664e2a9a2154cfc67ee0d6  cosign" | sha256sum -c -
+          chmod +x cosign && sudo mv cosign /usr/local/bin/
+      - name: Signature des images
+        id: images
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          gh release download "$VERSION" -R "$GITHUB_REPOSITORY" -p empreintes.txt
+          for i in api web; do
+            ref=$(grep -E "^ghcr\.io/${GITHUB_REPOSITORY,,}-$i@sha256:[0-9a-f]{64}$" empreintes.txt)
+            cosign verify "$ref" --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/.github/workflows/release.yml@refs/tags/$VERSION" >/dev/null
+            echo "$i=$ref" >> "$GITHUB_OUTPUT"
+          done
+
+  deployer:
+    needs: verifier
+    runs-on: [self-hosted, windows, reporting-rh-015]
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      # Le serveur n'a besoin que de ces fichiers ; .env, certificats et sauvegardes restent dans E:\reporting-rh.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.version }}
+          persist-credentials: false
+          sparse-checkout: scripts
+      - name: Mise en service
+        shell: powershell
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+          API_IMAGE: ${{ needs.verifier.outputs.api }}
+          WEB_IMAGE: ${{ needs.verifier.outputs.web }}
+        run: .\scripts\deployer.ps1 -Version $env:VERSION -ApiImage $env:API_IMAGE -WebImage $env:WEB_IMAGE
