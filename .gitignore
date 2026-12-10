@@ -29,3 +29,6 @@ tools/recette/mail-liens.local.html
 /import/
 
 .impeccable/
+
+# Certificat HTTPS et sa clé privée
+/certs/

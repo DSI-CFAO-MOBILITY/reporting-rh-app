@@ -13,3 +13,4 @@ services:
   db: *journaux
   api: *journaux
   web: *journaux
+  https: *journaux

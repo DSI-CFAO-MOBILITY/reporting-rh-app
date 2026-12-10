@@ -31,7 +31,7 @@ updates:
       - dependency-name: node
         update-types: [version-update:semver-major]
 
-  # Image postgres du docker-compose (épinglée par empreinte).
+  # Images postgres et caddy du docker-compose (épinglées par empreinte).
   - package-ecosystem: docker-compose
     directory: /
     schedule: { interval: weekly }
