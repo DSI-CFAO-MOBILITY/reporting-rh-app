@@ -52,7 +52,9 @@ def utiliser(db: Session, jeton: str) -> Utilisateur | None:
     Lève LienDejaUtilise si le lien a déjà servi."""
     if not jeton or len(jeton) > 200:
         return None
-    lien = db.scalar(select(LienConnexion).where(LienConnexion.empreinte == _empreinte(jeton)))
+    # Verrou : deux ouvertures simultanées du même lien ne donnent qu'une session.
+    lien = db.scalar(select(LienConnexion).where(LienConnexion.empreinte == _empreinte(jeton))
+                     .with_for_update())
     maintenant = datetime.now(UTC)
     if lien is None or lien.revoque_le is not None or _utc(lien.expire_le) <= maintenant:
         return None

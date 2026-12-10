@@ -22,7 +22,7 @@ from app.core.config import settings
 from app.db.session import SessionLocal
 from app.imports import dossier
 from app.security import audit
-from app.security.contexte import OrigineMiddleware
+from app.security.contexte import MemeOrigineMiddleware, OrigineMiddleware
 
 
 @asynccontextmanager
@@ -53,7 +53,8 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["Content-Type"],
 )
-app.add_middleware(OrigineMiddleware)
+app.add_middleware(MemeOrigineMiddleware)
+app.add_middleware(OrigineMiddleware)  # ajouté en dernier : s'exécute en premier
 app.include_router(health_router)
 app.include_router(auth_router, prefix=settings.API_PREFIX)
 app.include_router(admin_router, prefix=settings.API_PREFIX)
