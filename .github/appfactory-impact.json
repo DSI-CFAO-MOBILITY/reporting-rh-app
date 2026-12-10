@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "fallback": "all",
+  "ignorePaths": ["docs/**", "*.md", "frontend/*.md"],
+  "surfaces": {
+    "backend": {
+      "paths": ["backend/app/**", "backend/alembic/**", "backend/*"],
+      "gates": ["backend", "e2e", "tools", "sast"]
+    },
+    "backend-tests": {
+      "paths": ["backend/tests/**"],
+      "gates": ["backend", "sast"]
+    },
+    "donnees-tests": {
+      "paths": ["templates/**", "golden/**"],
+      "gates": ["backend"]
+    },
+    "frontend": {
+      "paths": ["frontend/src/**", "frontend/public/**", "frontend/*.{ts,json,html}"],
+      "gates": ["frontend", "e2e", "sast"]
+    },
+    "e2e": {
+      "paths": [
+        "frontend/e2e/**",
+        "tools/e2e_seed.py",
+        "backend/tests/{__init__,identites,test_import_regles,test_rapports_api}.py"
+      ],
+      "gates": ["e2e", "sast"]
+    },
+    "tools": {
+      "paths": ["tools/**"],
+      "gates": ["tools", "sast"]
+    },
+    "analyse-seule": {
+      "paths": [
+        "scripts/**",
+        "frontend/e2e-recette/**",
+        "frontend/e2e-guide/**",
+        ".github/workflows/{dast,release,scorecard}.yml"
+      ],
+      "gates": ["sast"]
+    },
+    "dependances": {
+      "paths": ["backend/requirements*", "frontend/package*.json", "tools/verifier_licences.py"],
+      "gates": ["sbom", "image"]
+    },
+    "images": {
+      "paths": [
+        "backend/{Dockerfile,.dockerignore,entrypoint.sh}",
+        "frontend/{Dockerfile,.dockerignore,nginx.conf,securite.conf}"
+      ],
+      "gates": ["image"]
+    }
+  }
+}
