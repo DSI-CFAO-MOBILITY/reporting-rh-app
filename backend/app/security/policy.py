@@ -1,6 +1,12 @@
+import logging
 from dataclasses import dataclass, field
+from typing import NoReturn
 
 from fastapi import HTTPException
+
+from app.security.contexte import origine
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -113,6 +119,13 @@ def is_allowed(principal: Principal, action: str, resource: Resource | None = No
     return False
 
 
+def refuser(principal: Principal, action: str) -> NoReturn:
+    """403, avec une trace de qui a tenté quoi (journaux du conteneur, ASVS 16.3.2)."""
+    log.warning("Accès refusé : utilisateur=%s action=%s ip=%s",
+                principal.user_id, action, origine()[0])
+    raise HTTPException(status_code=403, detail="Accès refusé")
+
+
 def authorize(principal: Principal, action: str, resource: Resource | None = None) -> None:
     if not is_allowed(principal, action, resource):
-        raise HTTPException(status_code=403, detail="Accès refusé")
+        refuser(principal, action)

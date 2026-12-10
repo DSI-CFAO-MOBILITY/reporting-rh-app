@@ -27,7 +27,7 @@ from app.models.referentiel import Rubrique
 from app.repos import saisies
 from app.repos.scope import Scope, scope_for
 from app.security.deps import current_principal
-from app.security.policy import Principal, authorize
+from app.security.policy import Principal, authorize, refuser
 
 router = APIRouter(prefix="/pilotage", tags=["pilotage"])
 
@@ -302,7 +302,7 @@ def _valider_saisies(ctx: saisies.Contexte, body: SaisiesIn) -> dict[nv.Cle, dic
     return out
 
 
-def _verifier_perimetre(ctx: saisies.Contexte, scope: Scope, groupe: str, niveau: str,
+def _verifier_perimetre(p: Principal, ctx: saisies.Contexte, scope: Scope, groupe: str, niveau: str,
                         valides: dict[nv.Cle, dict]) -> None:
     """403 si une case sort du périmètre ; changer de niveau ou saisir au niveau global exige un
     périmètre non restreint (avant toute écriture)."""
@@ -311,9 +311,9 @@ def _verifier_perimetre(ctx: saisies.Contexte, scope: Scope, groupe: str, niveau
     inds = nv.GROUPES[groupe]
     actuel = nv.niveau_des_lignes([(si, se) for (i, si, se) in ctx.lignes if i in inds])
     if niveau == "global" or (actuel is not None and actuel != niveau):
-        raise HTTPException(403, "Accès refusé")
+        refuser(p, "saisie:write")
     if any(not saisies.case_visible(ctx, scope, si, se) for si, se in valides):
-        raise HTTPException(403, "Accès refusé")
+        refuser(p, "saisie:write")
 
 
 @router.put("/saisies")
@@ -328,7 +328,7 @@ def saisir_saisies(
     scope = scope_for(db, p)
     ctx = saisies.contexte(db, saisies.periode_id(db, body.annee, body.mois))
     valides = _valider_saisies(ctx, body)  # 422 avant toute ouverture du mois
-    _verifier_perimetre(ctx, scope, body.groupe, body.niveau, valides)
+    _verifier_perimetre(p, ctx, scope, body.groupe, body.niveau, valides)
     if ctx.periode_id is None and all(v is None for vals in valides.values()
                                       for v in vals.values()):
         return _vue_saisies(db, scope, body.groupe, body.annee, body.mois)
@@ -361,7 +361,7 @@ def trancher_conflit(
     saisies.verrouiller_periodes(db, {pid} if pid else set())
     ctx = saisies.contexte(db, pid)
     if not saisies.case_visible(ctx, scope, body.site_id, body.service_id):
-        raise HTTPException(403, "Accès refusé")
+        refuser(p, "saisie:write")
     cle = (body.site_id, body.service_id)
     niveau = nv.niveau_de(*cle)
     cases = saisies.resolution(ctx, "ca_marge", niveau).cases
@@ -446,7 +446,7 @@ def repartir_objectif_annuel(
                    valeurs={i: _txt_opt(v[rg]) for i, v in vals.items()})
             for cle, vals in mensuels.items()])
         valides = _valider_saisies(ctx, corps)
-        _verifier_perimetre(ctx, scope, body.groupe, body.niveau, valides)
+        _verifier_perimetre(p, ctx, scope, body.groupe, body.niveau, valides)
         if ctx.periode_id is None and all(v is None for vals in valides.values()
                                           for v in vals.values()):
             continue  # rien à effacer dans un mois jamais ouvert

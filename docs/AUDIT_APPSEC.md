@@ -18,26 +18,29 @@ Méthode : revue de code manuelle et contrôle des 103 routes de l'API. Aucun te
 
 ## 2. Synthèse
 
+Ce texte décrit l'application au 9 décembre 2026, avant corrections. Le statut de chaque constat est dans le tableau, la
+vérification complète dans [ASVS_L2.md](ASVS_L2.md).
+
 L'application part d'une base saine. Le refus est la règle par défaut, le périmètre est filtré dans la couche dépôt, et
 toutes les routes métier passent par `authorize()`. Les cookies sont `HttpOnly`, `Secure` et `SameSite=Strict`, l'algorithme
 JWT est imposé, bcrypt est utilisé avec un hash factice pour l'égalité des temps de réponse, et l'API ne contient aucun SQL
 brut. Les écarts à corriger portent surtout sur trois points : l'authentification des comptes à privilèges (pas de MFA),
 la durée de vie des sessions, et l'injection de formules dans les exports Excel.
 
-| # | Constat | Gravité | Top 10:2025 | ASVS 5.0 |
-|---|---|---|---|---|
-| 1 | Injection de formules dans les exports XLSX | **Élevée** | A05 Injection | V1 Encodage |
-| 2 | Pas de MFA, même pour les comptes à privilèges | **Élevée** | A07 Authentification | V6 |
-| 3 | Sessions sans révocation serveur ni durée maximale absolue | Moyenne | A07 | V7, V9 |
-| 4 | Anti-force brute limité à l'adresse IP, et seulement dans nginx | Moyenne | A07 | V6 |
-| 5 | Politique de mot de passe sous les normes (8 caractères, pas de liste noire) | Moyenne | A07 | V6 |
-| 6 | Agrégats sur de très petits groupes : on peut en déduire un salaire individuel | Moyenne (à arbitrer) | A01 | V8, V14 |
-| 7 | Journal d'audit sans origine (IP), sans alerte, sans garantie d'intégrité | Moyenne | A09 | V16 |
-| 8 | Chaîne d'approvisionnement : dépendances non figées, pas de SAST ni de SBOM | Moyenne | A03 | V15 |
-| 9 | Fichiers XLSX importés : pas de plafond sur le volume décompressé | Faible | A10 / API4 | V5 |
-| 10 | En-têtes HTTP et cache des réponses de l'API | Faible | A02 | V3, V14 |
-| 11 | Configuration « dev » par défaut (risque de fail-open) | Faible | A02 | V13 |
-| 12 | Brouillons de saisie conservés dans le `localStorage` | Faible | A04 / RGPD | V14 |
+| # | Constat | Gravité | Top 10:2025 | ASVS 5.0 | Statut au 10/12/2026 |
+|---|---|---|---|---|---|
+| 1 | Injection de formules dans les exports XLSX | **Élevée** | A05 Injection | V1 Encodage | Corrigé (30-a2) |
+| 2 | Pas de MFA, même pour les comptes à privilèges | **Élevée** | A07 Authentification | V6 | **Ouvert** : 30-i, attend D-S1 |
+| 3 | Sessions sans révocation serveur ni durée maximale absolue | Moyenne | A07 | V7, V9 | Corrigé (30-c) |
+| 4 | Anti-force brute limité à l'adresse IP, et seulement dans nginx | Moyenne | A07 | V6 | Corrigé (30-d), en mode `observer` : passer à `appliquer` 2 semaines après la mise en production |
+| 5 | Politique de mot de passe sous les normes (8 caractères, pas de liste noire) | Moyenne | A07 | V6 | Corrigé (30-e) |
+| 6 | Agrégats sur de très petits groupes : on peut en déduire un salaire individuel | Moyenne (à arbitrer) | A01 | V8, V14 | Corrigé (30-j), limites connues dans le plan |
+| 7 | Journal d'audit sans origine (IP), sans alerte, sans garantie d'intégrité | Moyenne | A09 | V16 | Corrigé (30-g) |
+| 8 | Chaîne d'approvisionnement : dépendances non figées, pas de SAST ni de SBOM | Moyenne | A03 | V15 | Corrigé (30-h) |
+| 9 | Fichiers XLSX importés : pas de plafond sur le volume décompressé | Faible | A10 / API4 | V5 | Corrigé (30-f) |
+| 10 | En-têtes HTTP et cache des réponses de l'API | Faible | A02 | V3, V14 | Corrigé (30-b) ; HSTS à vérifier sur le proxy |
+| 11 | Configuration « dev » par défaut (risque de fail-open) | Faible | A02 | V13 | Corrigé (30-b) |
+| 12 | Brouillons de saisie conservés dans le `localStorage` | Faible | A04 / RGPD | V14 | Réduit (30-k) : brouillons gardés 7 jours au plus (B-033) |
 
 ## 3. Constats détaillés
 
@@ -158,10 +161,10 @@ la durée de vie des sessions, et l'injection de formules dans les exports Excel
   portée est vide ([policy.py:95](../backend/app/security/policy.py#L95)), le périmètre est filtré dans la couche dépôt,
   et la propriété est vérifiée sur les notifications et les préférences.
 - **Injection (A05)** : uniquement l'ORM SQLAlchemy et des requêtes paramétrées. Aucune source XSS côté React
-  (pas de `dangerouslySetInnerHTML`).
+  (seul `dangerouslySetInnerHTML` : le guide du dépôt, compilé au build, sans donnée saisie).
 - **Traversée de chemin** : [dossier.py:63-70](../backend/app/imports/dossier.py#L63-L70) refuse `..`, les séparateurs
   et les liens, puis contrôle le chemin avec `resolve()` et `is_relative_to`.
-- **Authentification** : bcrypt, hash factice contre l'énumération par mesure du temps, réponse identique pour le mot de
+- **Authentification** : bcrypt (Argon2id depuis 30-e), hash factice contre l'énumération par mesure du temps, réponse identique pour le mot de
   passe oublié, jeton de réinitialisation à usage unique (lié à l'empreinte du mot de passe) et transmis dans le fragment
   d'URL, sessions fermées après un changement de mot de passe, mot de passe provisoire à changer obligatoirement.
 - **Jetons** : algorithme imposé (`algorithms=[...]`), type de jeton vérifié, comparaison HMAC en temps constant.

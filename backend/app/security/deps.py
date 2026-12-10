@@ -2,11 +2,17 @@ from fastapi import Cookie, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.db.session import get_db
 from app.models.auth import SessionUtilisateur, Utilisateur
 from app.security import sessions
 from app.security.policy import Portee, Principal
 from app.security.tokens import empreinte, read_claims
+
+# Préfixes contrôlés par le navigateur (ASVS 3.3.1) : un sous-domaine ou une page en HTTP ne peut
+# pas poser ces cookies. Ils exigent `Secure` : sans HTTPS (tests, poste de dev), noms simples.
+COOKIE_ACCES = "__Host-access_token" if settings.COOKIE_SECURE else "access_token"
+COOKIE_RAFRAICHISSEMENT = "__Secure-refresh_token" if settings.COOKIE_SECURE else "refresh_token"
 
 
 def portee_de(user: Utilisateur) -> Portee:
@@ -38,7 +44,8 @@ def to_principal(user: Utilisateur, sid: str | None = None) -> Principal:
 
 
 def session_principal(
-    access_token: str | None = Cookie(default=None), db: Session = Depends(get_db)
+    access_token: str | None = Cookie(default=None, alias=COOKIE_ACCES),
+    db: Session = Depends(get_db),
 ) -> Principal:
     claims = read_claims(access_token, "access") if access_token else None
     uid = int(claims["sub"]) if claims and str(claims.get("sub", "")).isdigit() else None

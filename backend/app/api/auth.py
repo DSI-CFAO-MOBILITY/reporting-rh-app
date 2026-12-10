@@ -22,7 +22,13 @@ from app.core.config import settings
 from app.db.session import SessionLocal, get_db
 from app.models.auth import AuditEvent, PreferenceUtilisateur, SessionUtilisateur, Utilisateur
 from app.security import alertes, audit, liens, sessions, tentatives
-from app.security.deps import current_principal, session_principal, to_principal
+from app.security.deps import (
+    COOKIE_ACCES,
+    COOKIE_RAFRAICHISSEMENT,
+    current_principal,
+    session_principal,
+    to_principal,
+)
 from app.security.passwords import a_convertir, check_password, hash_password, verify_password
 from app.security.policy import ACTIONS, Principal, is_allowed
 from app.security.tokens import empreinte, make_token, read_claims
@@ -30,6 +36,7 @@ from app.security.tokens import empreinte, make_token, read_claims
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/auth", tags=["auth"])
 COOKIE_AUTH_PATH = f"{settings.COOKIE_PATH_PREFIX}{settings.API_PREFIX}/auth"
+OPTIONS_COOKIE = {"httponly": True, "secure": settings.COOKIE_SECURE, "samesite": "strict"}
 
 # Hash factice : la durée de vérification ne révèle pas si l'e-mail existe.
 _DUMMY_HASH = hash_password("dummy-password")
@@ -62,29 +69,30 @@ class ChangementIn(BaseModel):
 def _set_cookies(response: Response, user: Utilisateur, s: SessionUtilisateur) -> None:
     """Cookies de session (sans max_age) sans « se souvenir de moi »."""
     remember = s.se_souvenir
-    opts = {"httponly": True, "secure": settings.COOKIE_SECURE, "samesite": "strict"}
     pwd = empreinte(user.password_hash)
     response.set_cookie(
-        "access_token",
+        COOKIE_ACCES,
         make_token(user.id, "access", pwd=pwd, sid=s.id),
         max_age=settings.ACCESS_TOKEN_MINUTES * 60 if remember else None,
         path="/",
-        **opts,
+        **OPTIONS_COOKIE,
     )
     response.set_cookie(
-        "refresh_token",
+        COOKIE_RAFRAICHISSEMENT,
         make_token(user.id, "refresh", rem=remember, pwd=pwd, sid=s.id, jti=s.jti_courant),
         max_age=settings.REFRESH_TOKEN_DAYS * 86400 if remember else None,
         path=COOKIE_AUTH_PATH,
-        **opts,
+        **OPTIONS_COOKIE,
     )
 
 
 def _ouvrir(db: Session, request: Request, response: Response, user: Utilisateur,
             remember: bool) -> None:
-    """Nouvelle session (connexion ou lien), après purge des sessions terminées."""
+    """Nouvelle session (connexion ou lien), après purge des sessions terminées. La session que
+    ce navigateur avait déjà est fermée : ses cookies sont remplacés, plus rien ne la fermerait."""
     sessions.purger(db)
     tentatives.purger(db)
+    _fermer(db, request)
     s = sessions.creer(db, user, remember, request.client.host if request.client else None,
                        request.headers.get("user-agent"))
     db.commit()
@@ -93,6 +101,20 @@ def _ouvrir(db: Session, request: Request, response: Response, user: Utilisateur
 
 def _uid(claims: dict | None) -> int | None:
     return int(claims["sub"]) if claims and str(claims.get("sub", "")).isdigit() else None
+
+
+def _fermer(db: Session, request: Request) -> None:
+    """Révoque la session portée par les cookies de la requête (sans commit)."""
+    for nom, kind in ((COOKIE_RAFRAICHISSEMENT, "refresh"), (COOKIE_ACCES, "access")):
+        jeton = request.cookies.get(nom)
+        claims = read_claims(jeton, kind) if jeton else None
+        sid = claims.get("sid") if claims else None
+        s = db.get(SessionUtilisateur, sid) if isinstance(sid, str) else None
+        if s is not None and s.utilisateur_id == _uid(claims):
+            if s.revoquee_le is None:
+                sessions.revoquer(s)
+                audit.record(db, s.utilisateur_id, "logout", "utilisateur", s.utilisateur_id)
+            return
 
 
 def _me(p: Principal) -> dict:
@@ -149,7 +171,7 @@ def connexion_par_lien(body: LienIn, request: Request, response: Response,
 @router.post("/refresh")
 def refresh(
     response: Response,
-    refresh_token: str | None = Cookie(default=None),
+    refresh_token: str | None = Cookie(default=None, alias=COOKIE_RAFRAICHISSEMENT),
     db: Session = Depends(get_db),
 ) -> dict:
     """Rotation : chaque jeton de rafraîchissement ne sert qu'une fois. Un jeton déjà tourné
@@ -235,7 +257,8 @@ def _traiter_oubli(email: str) -> None:
 def reinitialiser(body: ReinitIn, db: Session = Depends(get_db)) -> dict:
     claims = read_claims(body.jeton, "reset")
     uid = _uid(claims)
-    user = db.get(Utilisateur, uid) if uid else None
+    # Verrou : deux envois simultanés du même lien, un seul change le mot de passe.
+    user = db.get(Utilisateur, uid, with_for_update=True) if uid else None
     if user is None or not user.actif or claims.get("pwd") != empreinte(user.password_hash):
         raise HTTPException(status_code=400, detail="Lien invalide ou expiré")
     check_password(body.password, user.email, user.nom)
@@ -284,25 +307,13 @@ def changer_mot_de_passe(
 
 
 @router.post("/logout")
-def logout(
-    response: Response,
-    access_token: str | None = Cookie(default=None),
-    refresh_token: str | None = Cookie(default=None),
-    db: Session = Depends(get_db),
-) -> dict:
+def logout(request: Request, response: Response, db: Session = Depends(get_db)) -> dict:
     """Ferme la session côté serveur : ses jetons, même copiés, ne servent plus."""
-    for jeton, kind in ((refresh_token, "refresh"), (access_token, "access")):
-        claims = read_claims(jeton, kind) if jeton else None
-        sid = claims.get("sid") if claims else None
-        s = db.get(SessionUtilisateur, sid) if isinstance(sid, str) else None
-        if s is not None and s.utilisateur_id == _uid(claims):
-            if s.revoquee_le is None:
-                sessions.revoquer(s)
-                audit.record(db, s.utilisateur_id, "logout", "utilisateur", s.utilisateur_id)
-                db.commit()
-            break
-    response.delete_cookie("access_token", path="/")
-    response.delete_cookie("refresh_token", path=COOKIE_AUTH_PATH)
+    _fermer(db, request)
+    db.commit()
+    # Mêmes options qu'à la pose : sans `Secure`, le navigateur garde un cookie préfixé.
+    response.delete_cookie(COOKIE_ACCES, path="/", **OPTIONS_COOKIE)
+    response.delete_cookie(COOKIE_RAFRAICHISSEMENT, path=COOKIE_AUTH_PATH, **OPTIONS_COOKIE)
     return {"status": "ok"}
 
 
