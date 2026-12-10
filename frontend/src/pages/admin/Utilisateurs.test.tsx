@@ -292,3 +292,26 @@ test('fiche : débloquer la connexion après plusieurs échecs', async () => {
   expect(await f.findByText('Connexion débloquée.')).toBeInTheDocument()
   expect(ecritures(appels).map((a) => `${a.method} ${a.url}`)).toEqual([expect.stringMatching(/POST .*\/users\/2\/debloquer$/)])
 })
+
+test('seuil des petits groupes : lu, contrôlé puis enregistré', async () => {
+  let valeur = 3
+  const appels = monter(page, PERMS, (a) => {
+    if (!a.url.endsWith('/reglages/secret_seuil')) return servir(a)
+    if (a.method === 'PUT') valeur = (a.body as unknown as { valeur: number }).valeur
+    return { valeur }
+  })
+  const champ = await screen.findByLabelText('Effectif minimal')
+  expect(champ).toHaveValue('3')
+  fireEvent.change(champ, { target: { value: '51' } })
+  expect(screen.getByRole('button', { name: 'Appliquer' })).toBeDisabled()
+  fireEvent.change(champ, { target: { value: '0' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Appliquer' }))
+  expect(await screen.findByText('Seuil enregistré.')).toBeInTheDocument()
+  expect(ecritures(appels).map((a) => a.body)).toEqual([{ valeur: 0 }])
+})
+
+test('seuil des petits groupes : absent sans le droit de gérer les comptes', async () => {
+  monter(page, ['users:read'], (a) => (a.url.endsWith('/reglages/secret_seuil') ? { valeur: 3 } : servir(a)))
+  await liste()
+  expect(screen.queryByLabelText('Effectif minimal')).toBeNull()
+})

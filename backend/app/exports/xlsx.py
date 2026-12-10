@@ -53,7 +53,8 @@ def _val(v):
 
 def _non_nul(v) -> bool:
     """Règle de l'écran (BlocsRapport.nonNul) : ligne à zéro des deux côtés masquée."""
-    return v is not None and Decimal(str(v)) != 0
+    v = _val(v)
+    return v is not None and (isinstance(v, str) or v != 0)  # texte (« secret (< 3) ») : gardé
 
 
 def _feuille(wb: Workbook, titre: str, entetes: list[str], lignes: list[list]):

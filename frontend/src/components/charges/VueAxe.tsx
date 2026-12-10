@@ -6,6 +6,7 @@ import {
   NB, NOM_AXE, PREMIER_LIBELLE, type Noeud, abr, bas, chemin, ent, mt, noeud, num, partR, pcServeur, signeEnt,
 } from '../../lib/charges'
 import type { AxeVue } from '../../lib/charges'
+import { estSecret } from '../../lib/format'
 import { libelleTexte } from '../../lib/periode'
 import { CBud, CEff, CVar } from './Cellules'
 import type { Libelles } from './Cartes'
@@ -71,8 +72,8 @@ function Ligne({ x, niveau, ouverte, ouvrable, eff, onBascule }: LigneProps) {
         </>
       ) : (
         <>
-          <td className="num">{x.n1 == null ? '—' : mt(x.n1)}</td>
-          <td className="num">{mt(x.n)}</td>
+          <td className="num">{x.secret1 ?? (x.n1 == null ? '—' : mt(x.n1))}</td>
+          <td className="num">{x.secret ?? mt(x.n)}</td>
           <CVar n1={x.n1} variation={x.variation} e={x.e} />
           {part}
           <CEff eff={x.eff} ecart={x.effVar} />
@@ -163,12 +164,12 @@ export default function VueAxe({ d, axe, filtres, lib, peutNominatif }: Props) {
   }
 
   const raison = raisonDe(d, axe)
-  const hors = num(d.hors_total.montant) ?? 0
+  const hors = estSecret(d.hors_total.montant) ? `${d.hors_total.montant} :` : `${abr(num(d.hors_total.montant) ?? 0)} FCFA`
   const notes = [
     eff ? 'Effectif : personnes payées sur la période. Entrée = absente de la période comparée ; sortie = absente de la période choisie.' : '',
     !eff && raison ? raison : '',
     axe === 'type' && d.hors_total.nb_rubriques
-      ? `+ ${abr(hors)} FCFA non compris dans le total (${d.hors_total.nb_rubriques} rubriques).`
+      ? `+ ${hors} non compris dans le total (${d.hors_total.nb_rubriques} rubriques).`
       : '',
     axe === 'type' && d.cmp_primes_du
       ? `Primes : comparées à ${bas(libelleTexte(d.cmp_primes_du, d.cmp_primes_au ?? undefined))}, le même mois un an plus tôt.`

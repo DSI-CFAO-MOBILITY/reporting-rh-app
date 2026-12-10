@@ -1,5 +1,6 @@
 from decimal import Decimal as D
 
+import pytest
 from sqlalchemy import select
 
 from app.models.auth import AuditEvent
@@ -50,6 +51,7 @@ def test_refus(charge, make_client, db):
     assert put(charge, 9999, [ligne]).status_code == 404
 
 
+@pytest.mark.usefixtures("sans_secret")
 def test_rapport_ecarts_et_perimetre(charge, make_client, db):
     pid, sav, vn, yde, brut, _ = ids(db)
     put(charge, pid, [{"axe": "rubrique", "cible_id": brut, "valeur": "5000"},

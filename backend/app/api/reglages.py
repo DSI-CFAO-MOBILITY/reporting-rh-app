@@ -1,11 +1,14 @@
-"""Réglages communs à tous les utilisateurs (ex. noms des groupes de graphiques).
+"""Réglages communs à tous les utilisateurs (ex. noms des groupes de graphiques, seuil du secret
+statistique).
 
 Lecture ouverte à qui consulte les rapports ; écriture réservée à l'administration, tracée."""
 
 import re
+from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, field_validator
+from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi.exceptions import RequestValidationError
+from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -18,6 +21,8 @@ from app.security.policy import Principal, authorize
 router = APIRouter(tags=["reglages"])
 
 CLE_NOMS = "noms_groupes"
+CLE_SECRET = "secret_seuil"
+SEUIL_SECRET_DEFAUT = 3  # D-S3 : effectif sous lequel les montants sont masqués ; 0 = désactivé
 _ID = re.compile(r"^[a-z_]{1,30}$")
 
 
@@ -40,37 +45,59 @@ class NomsGroupes(BaseModel):
         return res
 
 
-def _verifier_cle(cle: str) -> None:
-    if cle != CLE_NOMS:
+class SeuilSecret(BaseModel):
+    valeur: int = Field(ge=0, le=50)
+
+
+# clé -> (modèle du corps, permission d'écriture, valeur quand rien n'est enregistré)
+REGLAGES: dict[str, tuple[type[BaseModel], str, Any]] = {
+    CLE_NOMS: (NomsGroupes, "referentiel:write", {}),
+    CLE_SECRET: (SeuilSecret, "users:write", SEUIL_SECRET_DEFAUT),
+}
+
+
+def _verifier_cle(cle: str) -> tuple[type[BaseModel], str, Any]:
+    if cle not in REGLAGES:
         raise HTTPException(404, "Réglage inconnu")
+    return REGLAGES[cle]
 
 
 def _ligne(db: Session, cle: str) -> ReglageGlobal | None:
     return db.scalar(select(ReglageGlobal).where(ReglageGlobal.cle == cle))
 
 
+def seuil_secret(db: Session) -> int:
+    """Seuil du secret statistique (D-S3) ; la valeur par défaut tant que rien n'est réglé."""
+    ligne = _ligne(db, CLE_SECRET)
+    return int(ligne.valeur) if ligne else SEUIL_SECRET_DEFAUT
+
+
 @router.get("/reglages/{cle}")
 def lire_reglage(cle: str, p: Principal = Depends(current_principal),
                  db: Session = Depends(get_db)):
     authorize(p, "report:read")
-    _verifier_cle(cle)
+    defaut = _verifier_cle(cle)[2]
     ligne = _ligne(db, cle)
-    return {"valeur": ligne.valeur if ligne else {}}
+    return {"valeur": ligne.valeur if ligne else defaut}
 
 
 @router.put("/reglages/{cle}")
-def ecrire_reglage(cle: str, body: NomsGroupes, p: Principal = Depends(current_principal),
-                   db: Session = Depends(get_db)):
-    authorize(p, "referentiel:write")
-    _verifier_cle(cle)
+def ecrire_reglage(cle: str, body: dict[str, Any] = Body(...),
+                   p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    modele, permission, _ = _verifier_cle(cle)
+    authorize(p, permission)
+    try:
+        valeur = modele.model_validate(body).valeur  # type: ignore[attr-defined]
+    except ValidationError as e:
+        raise RequestValidationError(e.errors()) from None
     ligne = _ligne(db, cle)
     avant = {"valeur": ligne.valeur} if ligne else None
     if ligne:
-        ligne.valeur = body.valeur
+        ligne.valeur = valeur
     else:
-        ligne = ReglageGlobal(cle=cle, valeur=body.valeur)
+        ligne = ReglageGlobal(cle=cle, valeur=valeur)
         db.add(ligne)
     db.flush()
-    audit.record(db, p.user_id, "update", "reglage", cle, avant, {"valeur": body.valeur})
+    audit.record(db, p.user_id, "update", "reglage", cle, avant, {"valeur": valeur})
     db.commit()
-    return {"valeur": body.valeur}
+    return {"valeur": valeur}

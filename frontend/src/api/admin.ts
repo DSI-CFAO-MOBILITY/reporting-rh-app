@@ -158,6 +158,12 @@ export const useFermerSessions = () =>
 export const useDebloquer = () =>
   useMutation({ mutationFn: (id: number) => api<{ debloque: boolean }>(`/users/${id}/debloquer`, { method: 'POST' }) })
 
+/** Effectif sous lequel les montants sont masqués sans le droit nominatif ; 0 : désactivé. */
+export const useSeuilSecret = () =>
+  useQuery({ queryKey: ['admin', 'secret_seuil'], queryFn: () => api<{ valeur: number }>('/reglages/secret_seuil'), retry: queryRetry })
+export const useEnregistrerSeuil = () =>
+  useEcriture((valeur: number) => api<{ valeur: number }>('/reglages/secret_seuil', json('PUT', { valeur })))
+
 // ---- correspondance de la paie : colonnes du fichier de paie additionnées dans chaque rubrique ----
 export interface LigneCorrespondance {
   id: number
