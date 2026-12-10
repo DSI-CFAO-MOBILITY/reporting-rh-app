@@ -1,9 +1,9 @@
 name: dast
-# Analyse dynamique (OWASP ZAP baseline, passive) de la pile docker-compose complète, chaque nuit.
+# Analyse dynamique (OWASP ZAP baseline, passive) de la pile docker-compose complète, chaque lundi.
 # Non bloquante : le rapport (HTML + JSON) est gardé 14 jours ; une règle passe en échec via .zap/regles.tsv.
 on:
   schedule:
-    - cron: "17 3 * * *"
+    - cron: "17 3 * * 1"
   workflow_dispatch:
 
 permissions:

@@ -25,5 +25,5 @@ Seule la dernière version publiée (tag `vX.Y.Z`, voir les releases) reçoit le
 
 ## Ce que fait la chaîne d'intégration
 SAST (Semgrep, Bandit), secrets (gitleaks), failles des dépendances (pip-audit, npm audit, Dependabot),
-failles des images (Trivy), SBOM CycloneDX, contrôle des licences, ZAP baseline chaque nuit,
+failles des images (Trivy), SBOM CycloneDX, contrôle des licences, ZAP baseline chaque semaine,
 images signées (cosign) à chaque version. Détail : [docs/RUNBOOK.md](docs/RUNBOOK.md).
