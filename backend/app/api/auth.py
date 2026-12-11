@@ -66,6 +66,13 @@ class ChangementIn(BaseModel):
     nouveau: str
 
 
+class FermetureIn(BaseModel):
+    """`session` nulle : toutes les autres sessions du compte."""
+
+    mot_de_passe: str
+    session: str | None = None
+
+
 def _set_cookies(response: Response, user: Utilisateur, s: SessionUtilisateur) -> None:
     """Cookies de session (sans max_age) sans « se souvenir de moi »."""
     remember = s.se_souvenir
@@ -282,15 +289,9 @@ def changer_mot_de_passe(
     principal: Principal = Depends(session_principal),
     db: Session = Depends(get_db),
 ) -> dict:
-    """Le nouveau hachage ferme les autres sessions ; celle-ci reçoit de nouveaux cookies.
-    Mot de passe actuel faux : 400 et non 401, la session reste valable."""
-    user = db.get(Utilisateur, principal.user_id)
-    tentatives.verifier(db, user.email)
-    if not verify_password(body.actuel, user.password_hash):
-        tentatives.echec(db, user.email, user.id)
-        audit.record(db, user.id, "changement_mdp_echec", "utilisateur", user.id)
-        db.commit()
-        raise HTTPException(400, "Mot de passe actuel incorrect")
+    """Le nouveau hachage ferme les autres sessions ; celle-ci reçoit de nouveaux cookies."""
+    user = tentatives.confirmer_mot_de_passe(
+        db, principal.user_id, body.actuel, "changement_mdp_echec")
     check_password(body.nouveau, user.email, user.nom)
     if verify_password(body.nouveau, user.password_hash):
         audit.record(db, user.id, "changement_mdp_refuse", "utilisateur", user.id)
@@ -320,6 +321,37 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)) 
 @router.get("/me")
 def me(principal: Principal = Depends(session_principal)) -> dict:
     return _me(principal)
+
+
+@router.get("/sessions")
+def mes_sessions(p: Principal = Depends(current_principal), db: Session = Depends(get_db)) -> list:
+    """Sessions encore utilisables du compte connecté, la plus récente d'abord."""
+    return [
+        {"id": s.id, "courante": s.id == p.sid, "ouverte_le": sessions._utc(s.cree_le),
+         "derniere_activite": sessions._utc(s.derniere_activite), "ip": s.ip, "agent": s.agent}
+        for s in db.scalars(
+            select(SessionUtilisateur).where(SessionUtilisateur.utilisateur_id == p.user_id)
+            .order_by(SessionUtilisateur.derniere_activite.desc()))
+        if sessions.ouverte(s) and not sessions.inactive(s)
+    ]
+
+
+@router.post("/sessions/fermer")
+def fermer_mes_sessions(body: FermetureIn, p: Principal = Depends(current_principal),
+                        db: Session = Depends(get_db)) -> dict:
+    """Ferme une session de son propre compte, ou toutes sauf celle-ci."""
+    tentatives.confirmer_mot_de_passe(db, p.user_id, body.mot_de_passe, "sessions_fermees_echec")
+    if body.session is None:
+        n = sessions.revoquer_toutes(db, p.user_id, sauf=p.sid)
+    else:
+        s = db.get(SessionUtilisateur, body.session)
+        if s is None or s.utilisateur_id != p.user_id or not sessions.ouverte(s):
+            raise HTTPException(404, "Session introuvable ou déjà fermée")
+        sessions.revoquer(s)
+        n = 1
+    audit.record(db, p.user_id, "sessions_fermees", "utilisateur", p.user_id, apres={"nombre": n})
+    db.commit()
+    return {"fermees": n}
 
 
 # Réglages d'affichage de l'utilisateur connecté (chacun ne voit que les siens).

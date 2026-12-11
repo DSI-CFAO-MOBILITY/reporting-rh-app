@@ -45,7 +45,8 @@ export function useStructure() {
     placeholderData: () => lireCache<Structure>('donnees-structure'),
   })
   useEffect(() => {
-    if (!q.isPlaceholderData && q.data) ecrireCache('donnees-structure', q.data)
+    // Sans les employés : aucun nom ni matricule ne reste dans le navigateur.
+    if (!q.isPlaceholderData && q.data) ecrireCache('donnees-structure', { ...q.data, filtres: { ...q.data.filtres, salaries: [] } })
   }, [q.data, q.isPlaceholderData])
   return q
 }

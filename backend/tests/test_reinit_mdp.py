@@ -49,7 +49,8 @@ def admin_change_mdp(make_client):
     def _go(email=DRH, mdp=NOUVEAU):
         admin, user = make_client(ADMIN), make_client(email)
         uid = user.get(f"{API}/auth/me").json()["id"]
-        assert admin.put(f"{API}/users/{uid}", json={"password": mdp}).status_code == 200
+        assert admin.put(f"{API}/users/{uid}", json={
+            "password": mdp, "mot_de_passe_actuel": PW}).status_code == 200
         return user
 
     return _go

@@ -44,7 +44,8 @@ export function modifierPartage(patch: Patch) {
   if (!change) return
   etat = suivant
   try {
-    sessionStorage.setItem(STOCKAGE, JSON.stringify(etat))
+    // L'employé choisi reste en mémoire et dans l'adresse de la page, jamais dans le stockage.
+    sessionStorage.setItem(STOCKAGE, JSON.stringify({ ...etat, matricule: undefined }))
   } catch {
     /* stockage indisponible : le partage vaut pour l'onglet courant */
   }

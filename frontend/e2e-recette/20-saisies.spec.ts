@@ -297,7 +297,12 @@ test.describe.serial('saisies de pilotage', () => {
     const champ = () => grille.getByRole('textbox', { name: /^Crédit téléphonique, / }).first()
     await champ().fill('4321')
     await expect(champ()).toHaveValue('4321')
-    await expect.poll(() => page.evaluate(() => localStorage.getItem('saisie:2026-09'))).not.toBeNull()
+    const { id } = await lireJson<{ id: number }>(page.request, 'auth/me')
+    const cle = `saisie:${id}:2026-09`
+    const brouillon = () => page.evaluate((c) => localStorage.getItem(c), cle)
+    await expect.poll(brouillon).not.toBeNull()
+    // Chiffré sur le poste : le montant saisi n'y est pas lisible.
+    expect(await brouillon()).not.toContain('4321')
 
     await page.reload()
     await ouvrirMois(page, 'Septembre')
@@ -313,6 +318,6 @@ test.describe.serial('saisies de pilotage', () => {
     await page.getByRole('button', { name: 'Retour : Employés concernés' }).click()
     await page.getByRole('button', { name: 'L’abandonner' }).click()
     await expect(page.getByText(/Une saisie non enregistrée existe pour ce mois/)).toHaveCount(0)
-    expect(await page.evaluate(() => localStorage.getItem('saisie:2026-09'))).toBeNull()
+    expect(await brouillon()).toBeNull()
   })
 })

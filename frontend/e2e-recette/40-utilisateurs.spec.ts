@@ -1,5 +1,5 @@
 import { expect, type APIRequestContext, type Browser, type Page, test } from '@playwright/test'
-import { ADMIN, compte, connecter, courriel, lireJson, motDePasse } from './outils'
+import { ADMIN, compte, connecter, courriel, lireJson, mdpDe, motDePasse } from './outils'
 
 // Gestion des utilisateurs : pas d'écran, tout passe par l'API d'administration ; on contrôle ensuite ce que
 // voit chaque nouveau compte dans l'application.
@@ -245,12 +245,15 @@ test.describe.serial('gestion des utilisateurs', () => {
     expect(await utilisateur(page.request, courriel('mdp.faible'))).toBeUndefined()
 
     const u = (await utilisateur(page.request, EMAIL.anonyme))!
-    expect((await modifier(page.request, u.id, { password: 'court' })).status()).toBe(422)
+    // Changer un mot de passe redemande celui de l'administrateur connecté.
+    expect((await modifier(page.request, u.id, { password: motDePasse() })).status()).toBe(400)
+    const confirme = { mot_de_passe_actuel: mdpDe(ADMIN) }
+    expect((await modifier(page.request, u.id, { password: 'court', ...confirme })).status()).toBe(422)
     const s = await session(browser, baseURL, EMAIL.anonyme)
     await s.context.close()
 
     const NOUVEAU = motDePasse()
-    expect((await modifier(page.request, u.id, { password: NOUVEAU })).status()).toBe(200)
+    expect((await modifier(page.request, u.id, { password: NOUVEAU, ...confirme })).status()).toBe(200)
     const ancien = await browser.newContext({ baseURL })
     const refus = await ancien.request.post('api/v1/auth/login', { data: { email: EMAIL.anonyme, password: MDP } })
     expect(refus.status()).toBe(401)

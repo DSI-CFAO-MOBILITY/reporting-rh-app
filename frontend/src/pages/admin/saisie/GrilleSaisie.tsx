@@ -105,14 +105,16 @@ interface Props {
   prepa: Preparation
   lignesInitiales: Ligne[]
   brouillonId: string
+  /** Clé du compte pour chiffrer le brouillon ; null : pas de brouillon. */
+  chiffrement: CryptoKey | null
   /** Compte connecté : le brouillon lui est lié. */
   compte: number
-  onRetour: () => void
-  onLot: (lot: Lot) => void
+  onRetour: (lignes: Ligne[]) => void
+  onLot: (lot: Lot, lignes: Ligne[]) => void
   onImporter: (f: File) => void
 }
 
-export default function GrilleSaisie({ prepa, lignesInitiales, brouillonId, compte, onRetour, onLot, onImporter }: Props) {
+export default function GrilleSaisie({ prepa, lignesInitiales, brouillonId, chiffrement, compte, onRetour, onLot, onImporter }: Props) {
   const { annee, mois } = prepa
   const [lignes, setLignes] = useState<Ligne[]>(lignesInitiales)
   const [verif, setVerif] = useState<{ ids: string[]; v: Verification } | null>(null)
@@ -179,9 +181,9 @@ export default function GrilleSaisie({ prepa, lignesInitiales, brouillonId, comp
   // Brouillon local : survit à un rechargement, effacé une fois la saisie enregistrée.
   useEffect(() => {
     const cle = cleBrouillon(compte, annee, mois)
-    if (aSaisie(lignes)) ecrireBrouillon(cle, { id: brouillonId, lignes })
+    if (aSaisie(lignes)) void ecrireBrouillon(chiffrement, cle, { id: brouillonId, lignes })
     else effacerBrouillon(cle)
-  }, [compte, annee, mois, brouillonId, lignes])
+  }, [chiffrement, compte, annee, mois, brouillonId, lignes])
 
   // Vérification serveur 600 ms après la dernière frappe : anomalies par cellule et TOTAL de chaque ligne.
   const envoyees = useMemo(() => lignes.filter(aMontant), [lignes])
@@ -387,7 +389,7 @@ export default function GrilleSaisie({ prepa, lignesInitiales, brouillonId, comp
     setEnvoiEnCours(true)
     try {
       const lot = await creerLotSaisie(brouillonId, annee, mois, envoyees.map((l) => versApi(l, rubriques)))
-      if (lot.statut === 'pret') return onLot(lot)
+      if (lot.statut === 'pret') return onLot(lot, lignes)
       setEnvoi('La saisie contient des erreurs : corrigez les cellules en rouge.')
     } catch (err) {
       setEnvoi(err instanceof Error ? err.message : 'Enregistrement impossible.')
@@ -403,7 +405,7 @@ export default function GrilleSaisie({ prepa, lignesInitiales, brouillonId, comp
 
   return (
     <section className="page-ecran rapport-excel donnees-excel saisie-excel">
-      <BarreParcours libelle="Employés concernés" onRetour={onRetour}>
+      <BarreParcours libelle="Employés concernés" onRetour={() => onRetour(lignes)}>
         <Etapes parcours="grille" actuelle={2} />
       </BarreParcours>
       <h2 className="bandeau-titre">SAISIE DES MONTANTS — {MOIS[mois - 1].toUpperCase()} {annee}</h2>

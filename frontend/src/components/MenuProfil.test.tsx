@@ -9,6 +9,7 @@ import MenuProfil from './MenuProfil'
 
 const lignes = [{ _id: 'a', matricule: 'E1', nom: 'Ann', 'r:Brut Réel': '100' }] as unknown as Ligne[]
 let deconnexions = 0
+const cle = () => crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt'])
 
 function Reprise() {
   const st = useLocation().state as { reprendre?: number[] } | null
@@ -52,7 +53,7 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 test('sans saisie en cours : déconnexion directe', async () => {
-  ecrireBrouillon(cleBrouillon(2, 2026, 2), { id: 'b', lignes }) // brouillon d'un autre compte : ignoré
+  await ecrireBrouillon(await cle(), cleBrouillon(2, 2026, 2), { id: 'b', lignes }) // brouillon d'un autre compte : ignoré
   rendu()
   await deconnecter()
   expect(await screen.findByText('page de connexion')).toBeInTheDocument()
@@ -61,7 +62,7 @@ test('sans saisie en cours : déconnexion directe', async () => {
 })
 
 test('saisie non enregistrée : annuler garde la session et le brouillon', async () => {
-  ecrireBrouillon(cleBrouillon(1, 2026, 2), { id: 'b', lignes })
+  await ecrireBrouillon(await cle(), cleBrouillon(1, 2026, 2), { id: 'b', lignes })
   rendu()
   await deconnecter()
   expect(await screen.findByText(/Saisie en cours pour Février 2026/)).toBeInTheDocument()
@@ -71,7 +72,7 @@ test('saisie non enregistrée : annuler garde la session et le brouillon', async
 })
 
 test('saisie non enregistrée : « les enregistrer » rouvre le mois, sans déconnexion', async () => {
-  ecrireBrouillon(cleBrouillon(1, 2026, 2), { id: 'b', lignes })
+  await ecrireBrouillon(await cle(), cleBrouillon(1, 2026, 2), { id: 'b', lignes })
   rendu()
   await deconnecter()
   fireEvent.click(await screen.findByRole('button', { name: 'Les enregistrer' }))
@@ -80,7 +81,7 @@ test('saisie non enregistrée : « les enregistrer » rouvre le mois, sans déco
 })
 
 test('saisie non enregistrée : « les abandonner » efface le brouillon puis déconnecte', async () => {
-  ecrireBrouillon(cleBrouillon(1, 2026, 2), { id: 'b', lignes })
+  await ecrireBrouillon(await cle(), cleBrouillon(1, 2026, 2), { id: 'b', lignes })
   rendu()
   await deconnecter()
   fireEvent.click(await screen.findByRole('button', { name: 'Les abandonner et me déconnecter' }))

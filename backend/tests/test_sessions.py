@@ -115,12 +115,9 @@ def test_fermer_toutes_les_sessions(db, make_client):
     assert r.status_code == 200 and r.json() == {"fermees": 2}
     for c in (drh1, drh2):
         assert c.get(f"{API}/auth/me").status_code == 401
-    # Pour son propre compte : les autres appareils seulement.
-    autre = make_client(ADMIN)
+    # Pour son propre compte : « Mes sessions », qui redemande le mot de passe.
     moi = admin.get(f"{API}/auth/me").json()["id"]
-    assert admin.post(f"{API}/users/{moi}/sessions/fermer").json() == {"fermees": 1}
-    assert admin.get(f"{API}/auth/me").status_code == 200
-    assert autre.get(f"{API}/auth/me").status_code == 401
+    assert admin.post(f"{API}/users/{moi}/sessions/fermer").status_code == 422
 
 
 def test_fermer_les_sessions_reserve_a_la_gestion_des_comptes(db, make_client):
@@ -158,3 +155,43 @@ def test_jeton_sans_session_refuse(db, make_client):
     u = db.scalar(select(Utilisateur).where(Utilisateur.email == ADMIN))
     vieux = make_token(u.id, "access", pwd=empreinte(u.password_hash))
     assert _avec({"access_token": vieux}).get(f"{API}/auth/me").status_code == 401
+
+
+def _fermer(c: TestClient, session: str | None = None, mdp: str = PW):
+    return c.post(f"{API}/auth/sessions/fermer", json={"mot_de_passe": mdp, "session": session})
+
+
+def test_mes_sessions_voir_puis_fermer_une_ou_toutes_les_autres(db, make_client):
+    ici, tel, pc, admin = (make_client(DRH), make_client(DRH), make_client(DRH), make_client(ADMIN))
+    liste = ici.get(f"{API}/auth/sessions").json()
+    assert len(liste) == 3 and [s["courante"] for s in liste].count(True) == 1
+    du_tel = next(s["id"] for s in tel.get(f"{API}/auth/sessions").json() if s["courante"])
+    # Mot de passe faux : rien n'est fermé, la session reste ouverte, l'essai est journalisé.
+    assert _fermer(ici, du_tel, "faux").status_code == 400
+    assert tel.get(f"{API}/auth/me").status_code == 200
+    assert db.scalar(select(AuditEvent.id).where(
+        AuditEvent.action == "sessions_fermees_echec")) is not None
+    # La session d'un autre compte n'existe pas pour lui, même avec son identifiant.
+    assert _fermer(admin, du_tel).status_code == 404
+    assert _fermer(ici, du_tel).json() == {"fermees": 1}
+    assert tel.get(f"{API}/auth/me").status_code == 401
+    assert pc.get(f"{API}/auth/me").status_code == 200
+    assert _fermer(ici).json() == {"fermees": 1}
+    assert pc.get(f"{API}/auth/me").status_code == 401
+    assert admin.get(f"{API}/auth/me").status_code == 200
+    assert [s["courante"] for s in ici.get(f"{API}/auth/sessions").json()] == [True]
+
+
+def test_mes_sessions_sans_les_inactives(db, make_client):
+    c = make_client(DRH)
+    make_client(DRH)
+    s = _session(db, DRH)
+    s.derniere_activite -= timedelta(days=2)
+    db.commit()
+    assert len(c.get(f"{API}/auth/sessions").json()) == 1
+
+
+def test_confirmation_du_mot_de_passe_limitee_par_minute(db, make_client):
+    c = make_client(DRH)
+    codes = [_fermer(c, mdp="faux").status_code for _ in range(11)]
+    assert codes == [400] * 10 + [429]

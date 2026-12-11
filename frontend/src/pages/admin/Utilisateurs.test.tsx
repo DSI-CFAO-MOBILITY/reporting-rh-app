@@ -105,10 +105,16 @@ test('fiche : espaces seuls = pas de modification ; après enregistrement, mot d
   fireEvent.change(f.getByLabelText('Nom'), { target: { value: 'Chef Sav ' } })
   expect(f.queryByRole('button', { name: 'Enregistrer' })).toBeNull()
   fireEvent.change(f.getByLabelText('Nouveau mot de passe'), { target: { value: MDP } })
+  // Changer un mot de passe redemande celui de l'administrateur.
+  enregistrer()
+  expect(await f.findByText('Saisissez votre mot de passe pour confirmer')).toBeInTheDocument()
+  expect(ecritures(appels)).toHaveLength(0)
+  fireEvent.change(f.getByLabelText('Votre mot de passe'), { target: { value: 'le mien' } })
   enregistrer()
   await waitFor(() => expect(ecritures(appels)).toHaveLength(1))
-  expect(ecritures(appels)[0].body).toEqual({ password: MDP })
+  expect(ecritures(appels)[0].body).toEqual({ password: MDP, mot_de_passe_actuel: 'le mien' })
   await waitFor(() => expect(f.getByLabelText('Nouveau mot de passe')).toHaveValue(''))
+  expect(f.queryByLabelText('Votre mot de passe')).toBeNull()
   expect(f.queryByRole('button', { name: 'Enregistrer' })).toBeNull()
 })
 
@@ -273,14 +279,16 @@ test('suppression après confirmation', async () => {
   expect(await screen.findByText('Compte de Chef Sav supprimé.')).toBeInTheDocument()
 })
 
-test('fiche : fermer toutes les sessions d’un compte, ou ses autres sessions pour soi', async () => {
+test('fiche : fermer toutes les sessions d’un compte ; pour soi, lien vers « Mes sessions »', async () => {
   const appels = monter(page, PERMS, (a) => (a.url.endsWith('/sessions/fermer') ? { fermees: 2 } : servir(a)))
   const f = await ouvrir('Chef Sav')
   fireEvent.click(f.getByRole('button', { name: 'Fermer toutes les sessions' }))
   expect(await f.findByText('2 sessions fermées.')).toBeInTheDocument()
   expect(ecritures(appels).map((a) => `${a.method} ${a.url}`)).toEqual([expect.stringMatching(/POST .*\/users\/2\/sessions\/fermer$/)])
   const moi = await ouvrir('Admin RH')
-  expect(moi.getByRole('button', { name: 'Fermer mes autres sessions' })).toBeInTheDocument()
+  // Pour soi : la page « Mes sessions », qui redemande le mot de passe.
+  expect(moi.getByRole('link', { name: 'Mes sessions' })).toHaveAttribute('href', '/mes-sessions')
+  expect(moi.queryByRole('button', { name: /sessions/ })).toBeNull()
   expect(moi.queryByRole('button', { name: 'Supprimer ce compte' })).toBeNull()
   expect(moi.queryByRole('button', { name: 'Débloquer la connexion' })).toBeNull()
 })

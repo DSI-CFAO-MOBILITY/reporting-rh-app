@@ -1,6 +1,6 @@
-import { CircleHelp, CircleUserRound, LogOut } from 'lucide-react'
+import { CircleHelp, CircleUserRound, LogOut, MonitorSmartphone } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useChangerPreferenceMail, usePreferencesMail } from '../api/notifications'
 import { useAuth } from '../auth/AuthContext'
 import { MOIS } from '../lib/format'
@@ -95,6 +95,10 @@ export default function MenuProfil() {
             Me prévenir aussi par e-mail
           </label>
           {changerPreference.isError && <p className="champ-erreur" role="alert">Préférence non enregistrée. Réessayez.</p>}
+          <Link className="btn-link profil-sortie" to="/mes-sessions" onClick={() => setOuvert(false)}>
+            <MonitorSmartphone aria-hidden="true" size={15} />
+            Mes sessions
+          </Link>
           <button
             type="button"
             className="btn-link profil-sortie"

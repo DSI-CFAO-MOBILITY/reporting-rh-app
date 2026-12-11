@@ -1,3 +1,6 @@
+from sqlalchemy import select
+
+from app.models.auth import Utilisateur
 from app.security.policy import ACCORDABLES
 from tests.conftest import PW, mot_de_passe_choisi
 from tests.identites import DOMAINE, courriel
@@ -53,10 +56,12 @@ def test_creation_email_invalide_refusee(db, make_client):
 def test_modification_email(db, make_client):
     c = make_client(ADMIN)
     uid = second_admin(c)
-    r = c.put(f"{API}/users/{uid}", json={"email": f" Nouveau@{DOMAINE.upper()} "})
+    r = c.put(f"{API}/users/{uid}", json={
+        "email": f" Nouveau@{DOMAINE.upper()} ", "mot_de_passe_actuel": PW})
     assert r.status_code == 200 and r.json()["email"] == courriel("nouveau")
     assert c.put(f"{API}/users/{uid}", json={"email": "a@b"}).status_code == 422
-    assert c.put(f"{API}/users/{uid}", json={"email": ADMIN}).status_code == 409
+    assert c.put(f"{API}/users/{uid}", json={
+        "email": ADMIN, "mot_de_passe_actuel": PW}).status_code == 409
     # le changement d'adresse ne touche pas le reste du compte
     assert c.put(f"{API}/users/{uid}", json={"nom": "B"}).json()["email"] == courriel("nouveau")
 
@@ -154,3 +159,21 @@ def test_gestionnaire_de_comptes_liste_services_et_sites(db, make_client):
     assert lecteur.status_code == 201
     mot_de_passe_choisi(db, courriel("l"))
     assert make_client(courriel("l")).get(f"{API}/referentiels/site").status_code == 403
+
+
+def test_adresse_ou_mot_de_passe_exigent_le_mot_de_passe_de_l_administrateur(db, make_client):
+    c = make_client(ADMIN)
+    uid = db.scalar(select(Utilisateur.id).where(Utilisateur.email == courriel("drh")))
+    nouvelle = courriel("ailleurs")
+    for corps in ({"email": nouvelle}, {"password": "une phrase assez longue"}):
+        assert c.put(f"{API}/users/{uid}", json=corps).status_code == 400
+        assert c.put(f"{API}/users/{uid}",
+                     json={**corps, "mot_de_passe_actuel": "faux"}).status_code == 400
+    db.expire_all()
+    u = db.get(Utilisateur, uid)
+    assert u.email == courriel("drh") and not u.doit_changer_mdp
+    # Adresse renvoyée sans changement : rien à confirmer.
+    assert c.put(f"{API}/users/{uid}", json={"email": courriel("drh")}).status_code == 200
+    r = c.put(f"{API}/users/{uid}", json={"email": nouvelle, "mot_de_passe_actuel": PW})
+    assert r.status_code == 200 and r.json()["email"] == nouvelle
+    assert "mot_de_passe" not in str(r.json())
