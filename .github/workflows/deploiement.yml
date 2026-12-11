@@ -30,6 +30,7 @@ jobs:
     outputs:
       api: ${{ steps.images.outputs.api }}
       web: ${{ steps.images.outputs.web }}
+      https: ${{ steps.images.outputs.https }}
     env: { COSIGN_VERSION: 3.1.5 }
     steps:
       - name: cosign
@@ -43,7 +44,7 @@ jobs:
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           gh release download "$VERSION" -R "$GITHUB_REPOSITORY" -p empreintes.txt
-          for i in api web; do
+          for i in api web https; do
             ref=$(grep -E "^ghcr\.io/${GITHUB_REPOSITORY,,}-$i@sha256:[0-9a-f]{64}$" empreintes.txt)
             cosign verify "$ref" --certificate-oidc-issuer https://token.actions.githubusercontent.com \
               --certificate-identity "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/.github/workflows/release.yml@refs/tags/$VERSION" >/dev/null
@@ -70,4 +71,5 @@ jobs:
           GHCR_TOKEN: ${{ github.token }}
           API_IMAGE: ${{ needs.verifier.outputs.api }}
           WEB_IMAGE: ${{ needs.verifier.outputs.web }}
-        run: .\scripts\deployer.ps1 -Version $env:VERSION -ApiImage $env:API_IMAGE -WebImage $env:WEB_IMAGE
+          HTTPS_IMAGE: ${{ needs.verifier.outputs.https }}
+        run: .\scripts\deployer.ps1 -Version $env:VERSION -ApiImage $env:API_IMAGE -WebImage $env:WEB_IMAGE -HttpsImage $env:HTTPS_IMAGE

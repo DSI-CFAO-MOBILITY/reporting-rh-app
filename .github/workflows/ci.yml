@@ -192,18 +192,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - run: |
-          for f in backend/Dockerfile frontend/Dockerfile; do docker run --rm -i "$HADOLINT" < "$f"; done
+          for f in backend/Dockerfile frontend/Dockerfile caddy/Dockerfile; do docker run --rm -i "$HADOLINT" < "$f"; done
       - run: |
           docker build -t rh-api:ci backend
           docker build -t rh-web:ci frontend
+          docker build -t rh-https:ci caddy
       - run: |
           trivy() {
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$HOME/.cache/trivy:/root/.cache"               -v "$PWD:/out" "$TRIVY" image --quiet --timeout 15m "$@"
           }
-          for i in api web; do
-            trivy --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 "rh-$i:ci"
+          for i in api web https; do
+            ign=(); [ "$i" = https ] && ign=(--ignorefile /out/caddy/.trivyignore)
+            trivy --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 "${ign[@]}" "rh-$i:ci"
             trivy --format cyclonedx --output "/out/sbom-image-$i.cdx.json" "rh-$i:ci"
           done
+          # Image PostgreSQL reprise telle quelle. gosu (Go) ne sert qu'au démarrage, pour quitter root :
+          # il n'ouvre aucune connexion, les failles réseau de sa bibliothèque Go ne sont pas atteignables.
+          trivy --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --skip-files usr/local/bin/gosu             "$(grep -m1 -oE 'postgres:[^ ]+@sha256:[0-9a-f]{64}' docker-compose.yml)"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sbom-images

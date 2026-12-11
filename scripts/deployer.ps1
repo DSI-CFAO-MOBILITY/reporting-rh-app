@@ -1,12 +1,13 @@
 ﻿# Met une version publiée en service sur un serveur Windows (Docker Desktop).
 # Lancé par .github/workflows/deploiement.yml ; à la main, depuis un clone placé sur le tag voulu :
-#   .\scripts\deployer.ps1 -Version v1.1.0 -ApiImage ghcr.io/...-api@sha256:... -WebImage ghcr.io/...-web@sha256:...
+#   .\scripts\deployer.ps1 -Version v1.1.0 -ApiImage ghcr.io/...-api@sha256:... -WebImage ghcr.io/...-web@sha256:... -HttpsImage ghcr.io/...-https@sha256:...
 # L'application est arrêtée, la base sauvegardée, puis la nouvelle version démarrée et vérifiée. En cas d'échec,
 # la version précédente est remise, avec la base d'avant si une migration est passée. Voir docs/RUNBOOK.md §9.
 param(
     [Parameter(Mandatory = $true)][ValidatePattern('^v\d+\.\d+\.\d+$')][string]$Version,
     [Parameter(Mandatory = $true)][ValidatePattern('^\S+@sha256:[0-9a-f]{64}$')][string]$ApiImage,
     [Parameter(Mandatory = $true)][ValidatePattern('^\S+@sha256:[0-9a-f]{64}$')][string]$WebImage,
+    [Parameter(Mandatory = $true)][ValidatePattern('^\S+@sha256:[0-9a-f]{64}$')][string]$HttpsImage,
     [string]$Dossier = 'E:\reporting-rh'
 )
 # Docker écrit sa progression sur stderr : seules les commandes PowerShell s'arrêtent d'elles-mêmes,
@@ -38,6 +39,7 @@ function Get-Images {
     if (-not $env:GHCR_TOKEN) {
         Invoke-Docker pull --quiet $ApiImage
         Invoke-Docker pull --quiet $WebImage
+        Invoke-Docker pull --quiet $HttpsImage
         return
     }
     $hote = Invoke-Docker context inspect --format '{{.Endpoints.docker.Host}}'
@@ -48,6 +50,7 @@ function Get-Images {
         [IO.File]::WriteAllText("$config\config.json", '{"auths":{"ghcr.io":{"auth":"' + $acces + '"}}}')
         Invoke-Docker --config $config --host $hote pull --quiet $ApiImage
         Invoke-Docker --config $config --host $hote pull --quiet $WebImage
+        Invoke-Docker --config $config --host $hote pull --quiet $HttpsImage
     } finally { Remove-Item $config -Recurse -Force }
 }
 
@@ -71,7 +74,7 @@ try {
 
     # Tout est téléchargé avant l'arrêt : la coupure se limite à la sauvegarde et au démarrage.
     Get-Images
-    Invoke-Docker compose -f "$source\docker-compose.yml" --env-file "$Dossier\.env" pull --quiet db https sauvegarde
+    Invoke-Docker compose -f "$source\docker-compose.yml" --env-file "$Dossier\.env" pull --quiet db sauvegarde
 
     if ($actuelle) {
         New-Item -ItemType Directory -Force $precedent | Out-Null
@@ -83,7 +86,7 @@ try {
         Copy-Version $source $Dossier
         # Lu d'office par toute commande `docker compose` lancée dans ce dossier.
         [IO.File]::WriteAllText("$Dossier\docker-compose.override.yml",
-            "services:`n  api:`n    image: $ApiImage`n  web:`n    image: $WebImage`n")
+            "services:`n  api:`n    image: $ApiImage`n  web:`n    image: $WebImage`n  https:`n    image: $HttpsImage`n")
         if ($actuelle) {
             $avant = Get-Migration
             $sauvegarde = Invoke-Docker compose run --rm -T sauvegarde sh /scripts/sauvegarde.sh | Select-Object -Last 1
