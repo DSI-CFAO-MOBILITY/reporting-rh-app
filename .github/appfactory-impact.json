@@ -47,7 +47,8 @@
     "images": {
       "paths": [
         "backend/{Dockerfile,.dockerignore,entrypoint.sh}",
-        "frontend/{Dockerfile,.dockerignore,nginx.conf,securite.conf}"
+        "frontend/{Dockerfile,.dockerignore,nginx.conf,securite.conf}",
+        "caddy/**"
       ],
       "gates": ["image"]
     }

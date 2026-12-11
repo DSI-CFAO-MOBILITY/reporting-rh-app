@@ -59,10 +59,10 @@ Projet autonome (API, page web, base) ; seuls la page web (sur la machine) et le
 Avant toute mise à jour : `scripts/sauvegarde.sh`, puis noter le commit en cours (`git rev-parse --short HEAD`).
 1. `git pull`, `docker compose up -d --build`.
    Mise à niveau d'une base existante vers la migration 0022 : les comptes déjà créés ne sont pas concernés par le changement obligatoire. Pour l'imposer à un compte : `$C exiger-changement EMAIL`. Descendre puis remonter 0022 efface ces drapeaux.
-   Images publiées (recommandé) : chaque tag `v*` publie `ghcr.io/dsi-cfao-mobility/reporting-rh-app-api` et `-web`, signées (cosign), avec SBOM et provenance ; les digests figurent dans `empreintes.txt` de la release GitHub. Vérifier la signature puis déployer par digest :
-   - `cosign verify ghcr.io/dsi-cfao-mobility/reporting-rh-app-api@sha256:… --certificate-identity-regexp '^https://github.com/DSI-CFAO-MOBILITY/reporting-rh-app/' --certificate-oidc-issuer https://token.actions.githubusercontent.com` (idem pour `-web`) ;
-   - dans `.env` : `API_IMAGE=ghcr.io/…-api@sha256:…`, `WEB_IMAGE=ghcr.io/…-web@sha256:…` ;
-   - `docker login ghcr.io` (jeton en lecture des paquets), `git checkout <tag>`, `docker compose pull api web && docker compose up -d --no-build`.
+   Images publiées (recommandé) : chaque tag `v*` publie `ghcr.io/dsi-cfao-mobility/reporting-rh-app-api`, `-web` et `-https` (Caddy avec les correctifs Alpine du jour), signées (cosign), avec SBOM et provenance ; les digests figurent dans `empreintes.txt` de la release GitHub. Vérifier la signature puis déployer par digest :
+   - `cosign verify ghcr.io/dsi-cfao-mobility/reporting-rh-app-api@sha256:… --certificate-identity-regexp '^https://github.com/DSI-CFAO-MOBILITY/reporting-rh-app/' --certificate-oidc-issuer https://token.actions.githubusercontent.com` (idem pour `-web` et `-https`) ;
+   - dans `.env` : `API_IMAGE=ghcr.io/…-api@sha256:…`, `WEB_IMAGE=ghcr.io/…-web@sha256:…`, `HTTPS_IMAGE=ghcr.io/…-https@sha256:…` ;
+   - `docker login ghcr.io` (jeton en lecture des paquets), `git checkout <tag>`, `docker compose pull api web https && docker compose up -d --no-build`.
 2. Échec ou régression : `git checkout <commit noté>` (images publiées : remettre les digests précédents dans `.env`), puis
    - sans migration dans la mise à jour : `up -d --build` (ou `up -d --no-build`) suffit ;
    - avec migration : restaurer la sauvegarde d'avant (section 4) avant de relancer l'ancienne version. Ne pas faire de `alembic downgrade` sur des données réelles sans sauvegarde fraîche.
