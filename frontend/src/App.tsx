@@ -17,6 +17,7 @@ import Employes from './pages/admin/Employes'
 import Referentiels from './pages/admin/Referentiels'
 import Saisie from './pages/admin/Saisie'
 import Utilisateurs from './pages/admin/Utilisateurs'
+import MesSessions from './pages/MesSessions'
 import Resume from './pages/Resume'
 import { chargerGraphes, chargerRapport } from './lib/pagesDifferees'
 
@@ -54,6 +55,7 @@ export default function App() {
         <Route path="/resume" element={<Resume />} />
         <Route path="/budget-realise" element={<Resume />} />
         <Route path="/charges" element={<Charges />} />
+        <Route path="/mes-sessions" element={<MesSessions />} />
         <Route
           path="/aide"
           element={

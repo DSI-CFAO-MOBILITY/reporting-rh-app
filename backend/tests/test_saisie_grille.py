@@ -1,3 +1,6 @@
+from app.security.policy import ACCORDABLES
+from tests.conftest import PW, mot_de_passe_choisi
+from tests.identites import courriel
 from tests.test_donnees_api import ADMIN, API, BR, DRH, charger
 from tests.test_import_regles import ligne
 
@@ -167,3 +170,17 @@ def test_anomalies_nommees_doublon_unique_et_detail_ligne(make_client):
     d = c.get(f"{API}/imports/{lot_id}/lignes/4").json()
     assert d["matricule"] == "EMP002" and d["site"] is None and d["service"] == "SAV PL"
     assert c.get(f"{API}/imports/{lot_id}/lignes/99").status_code == 404
+
+
+def test_cle_de_brouillon_propre_au_compte(db, make_client):
+    c, url = make_client(ADMIN), f"{API}/donnees/cle-brouillon"
+    cle = c.get(url).json()["cle"]
+    assert len(bytes.fromhex(cle)) == 32
+    # La même à la session suivante, sinon la saisie en cours serait perdue.
+    assert make_client(ADMIN).get(url).json()["cle"] == cle
+    second = {"email": courriel("a2"), "nom": "A2", "password": PW,
+              "permissions": list(ACCORDABLES), "portee": {"tout": True}}
+    assert c.post(f"{API}/users", json=second).status_code == 201
+    mot_de_passe_choisi(db, courriel("a2"))
+    assert make_client(courriel("a2")).get(url).json()["cle"] != cle
+    assert make_client(DRH).get(url).status_code == 403

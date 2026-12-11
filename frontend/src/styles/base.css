@@ -1426,7 +1426,7 @@ table.points td.cellule-ok.cellule-cible::after { border-color: #147a41; }
 [aria-busy='true'] :is(.val, .sk-texte, .case > strong, .case > .note, .case > .variation, .case > .second)::after { top: 20%; left: 0; width: 100%; height: 60%; }
 [aria-busy='true'] .val { display: inline-block; min-width: 6em; }
 [aria-busy='true'] :is(.case > strong, .case > .variation, .case > .second) { min-width: 6em; }
-/* Premier chargement sur le gabarit de la page (lib/gabarit) : ses « — » sont masqués d'emblée, seules les barres
+/* Premier chargement sur une réponse vide : ses « — » sont masqués d'emblée, seules les barres
    attendent le délai ; une mise à jour garde au contraire ses anciennes valeurs pendant le délai. */
 .chargement[aria-busy='true'] :is(tbody td.num, tfoot td.num, tbody .var, .val, .sk-texte, .case > strong, .case > .note, .case > .variation, .case > .second),
 .chargement[aria-busy='true'] :is(tbody td.num, tfoot td.num, tbody .var, .val, .sk-texte, .case > strong, .case > .note, .case > .variation, .case > .second) > * { animation-delay: 0s; }

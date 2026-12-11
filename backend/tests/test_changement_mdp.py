@@ -181,7 +181,8 @@ def test_admin_pose_un_mot_de_passe_provisoire_mais_pas_sur_son_compte(db, make_
     assert c.put(f"/api/v1/users/{u.id}", json={"nom": "N2"}).status_code == 200
     db.refresh(u)
     assert u.doit_changer_mdp is False
-    assert c.put(f"/api/v1/users/{u.id}", json={"password": NOUVEAU}).status_code == 200
+    assert c.put(f"/api/v1/users/{u.id}", json={
+        "password": NOUVEAU, "mot_de_passe_actuel": PW}).status_code == 200
     db.refresh(u)
     assert u.doit_changer_mdp is True
     moi = db.scalar(select(Utilisateur).where(Utilisateur.email == ADMIN))

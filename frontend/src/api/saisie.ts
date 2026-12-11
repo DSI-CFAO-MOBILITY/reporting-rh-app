@@ -3,6 +3,20 @@ import { api, BASE, queryRetry, telecharger } from './client'
 import { qs } from './rapports'
 import type { Mensuel } from './types'
 
+/** Clé du compte pour chiffrer les brouillons, en mémoire seulement ; null : navigateur sans chiffrement (HTTP simple). */
+export const importerCleBrouillon = (hex: string): Promise<CryptoKey> =>
+  crypto.subtle.importKey('raw', Uint8Array.from(hex.match(/../g)!, (o) => parseInt(o, 16)), 'AES-GCM', false, ['encrypt', 'decrypt'])
+
+export const useCleBrouillon = (compte: number, actif: boolean) =>
+  useQuery({
+    queryKey: ['cle-brouillon', compte],
+    queryFn: async () =>
+      globalThis.crypto?.subtle ? importerCleBrouillon((await api<{ cle: string }>('/donnees/cle-brouillon')).cle) : null,
+    enabled: actif,
+    staleTime: Infinity,
+    retry: queryRetry,
+  })
+
 export const ATTRIBUTS = ['poste', 'type_contrat', 'activite', 'site', 'service'] as const
 export type Attribut = (typeof ATTRIBUTS)[number]
 

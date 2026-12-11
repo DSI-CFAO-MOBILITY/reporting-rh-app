@@ -1,6 +1,6 @@
 # Checklist OWASP ASVS 5.0, niveau L2
 
-Date : 10 décembre 2026 (lot 30-l). Méthode : revue du code et de la configuration du dépôt, tests automatiques.
+Date : 10 décembre 2026 (lot 30-l, mis à jour au lot 42). Méthode : revue du code et de la configuration du dépôt, tests automatiques.
 Service HTTPS ajouté et testé en conteneurs au lot 30-r ; la production n'a pas été contrôlée. Constats d'origine : [AUDIT_APPSEC.md](AUDIT_APPSEC.md).
 
 À revoir à chaque évolution de l'authentification, des droits, des imports ou du déploiement, et au moins une fois par an.
@@ -11,9 +11,9 @@ Service HTTPS ajouté et testé en conteneurs au lot 30-r ; la production n'a pa
 
 | Statut | Sens | Exigences |
 |---|---|---|
-| **C** | Conforme | 159 |
-| **P** | Partiel : la mesure existe mais ne couvre pas tout | 8 |
-| **N** | Non conforme | 9 |
+| **C** | Conforme | 163 |
+| **P** | Partiel : la mesure existe mais ne couvre pas tout | 7 |
+| **N** | Non conforme | 6 |
 | **V** | À vérifier en production (dépend de l'hébergement) | 5 |
 | **SO** | Sans objet | 72 |
 | | **Total L1 et L2** | **253** |
@@ -24,13 +24,11 @@ Service HTTPS ajouté et testé en conteneurs au lot 30-r ; la production n'a pa
 |---|---|---|
 | 6.3.3 | Pas de deuxième facteur | Lot 30-i, bloqué par D-S1 |
 | 6.3.1 | Délai après échecs en mode `observer` : rien n'est encore bloqué par compte | Passer à `appliquer` 2 semaines après la mise en production (RUNBOOK §2) |
-| 7.5.1, 7.5.2 | Pas de nouvelle saisie du mot de passe avant de changer un e-mail ; l'utilisateur ne voit pas ses sessions | B-029 |
 | 13.2.1 | Mot de passe du compte propriétaire PostgreSQL (migrations, sauvegardes) fixe, dans `.env` | B-031 |
 | 12.3.1, 12.3.3, 13.2.4, 13.2.5, 13.3.1 | Trafic interne en clair entre conteneurs du même hôte, sorties réseau non filtrées, secrets dans `.env` | B-031, avec l'hébergeur |
 | 4.1.2 | Un appel `/api` en HTTP est redirigé au lieu d'être refusé | Accepté : seule la page web appelle l'API, toujours en HTTPS |
 | 14.2.4 | Chiffrement du disque du serveur non vérifié | Avec l'hébergeur (B-031) |
 | 14.2.1 | Matricule et texte recherché encore dans l'URL ; ils ne sont plus écrits dans les journaux | B-032 |
-| 14.3.1, 14.3.3 | Montants gardés dans le navigateur (gabarits de page, brouillons de 7 jours) | B-033 |
 | 5.4.3 | Pas d'antivirus sur les fichiers importés | B-035 |
 
 ### Écart assumé
@@ -141,8 +139,8 @@ Service HTTPS ajouté et testé en conteneurs au lot 30-r ; la production n'a pa
 | 7.4.1, 7.4.2, 7.4.3 | C | Révocation en base : déconnexion, compte désactivé, changement de mot de passe |
 | 7.4.4 | C | Déconnexion dans le menu du compte |
 | 7.4.5 | C | « Fermer toutes les sessions » par compte ; pour tous, changer `SECRET_KEY` |
-| 7.5.1 | N | Un administrateur change un e-mail sans ressaisir son mot de passe |
-| 7.5.2 | N | L'utilisateur ne voit pas ses sessions ; changer son mot de passe ferme les autres |
+| 7.5.1 | C | Changer l'adresse ou le mot de passe d'un compte redemande le mot de passe de la personne connectée (`tentatives.confirmer_mot_de_passe`, essais comptés et journalisés) |
+| 7.5.2 | C | Page « Mes sessions » : appareils connectés, fermeture d'une session ou de toutes les autres après saisie du mot de passe (`/auth/sessions`) |
 
 ### V8 Autorisation
 | Exigences | Statut | Preuve |
@@ -208,8 +206,8 @@ Service HTTPS ajouté et testé en conteneurs au lot 30-r ; la production n'a pa
 | 14.2.2, 14.3.2 | C | `Cache-Control: no-store` sur toute l'API |
 | 14.2.3 | C | Aucun service tiers ; `connect-src 'self'` |
 | 14.2.4 | P | Mesures du §3.5 en place, sauf le chiffrement du disque, à vérifier chez l'hébergeur |
-| 14.3.1 | P | Caches vidés à la fin de session ; les brouillons de saisie restent 7 jours au plus |
-| 14.3.3 | N | Montants dans `sessionStorage` (gabarits) et `localStorage` (brouillons) |
+| 14.3.1 | C | Caches vidés à la fin de session. Brouillons de saisie chiffrés (AES-GCM) avec une clé propre au compte, donnée par le serveur à une session ouverte et jamais stockée : illisibles une fois la session fermée, supprimés après 7 jours |
+| 14.3.3 | C | Aucun montant, matricule ni nom en clair dans le stockage du navigateur : gabarits de page retirés, structure des tableaux sans employés, brouillons chiffrés, employé filtré gardé en mémoire seulement |
 
 ### V15 Code et architecture
 | Exigences | Statut | Preuve |

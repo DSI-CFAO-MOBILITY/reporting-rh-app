@@ -54,7 +54,7 @@ L'administrateur RH peut vous inviter par un e-mail contenant un bouton « Se co
 | Onglets du haut | Budget réalisé, Graphes, Répartition des charges, puis selon vos droits Individuel et Administration. |
 | Point d'interrogation | Ce guide. |
 | Cloche | Notifications, par exemple quand les données d'un mois sont disponibles. « Tout marquer comme lu » vide le compteur. |
-| Profil | Votre nom, votre fonction, la case « Me prévenir aussi par e-mail » et « Déconnexion ». |
+| Profil | Votre nom, votre fonction, la case « Me prévenir aussi par e-mail », « Mes sessions » et « Déconnexion ». |
 
 Sur téléphone, les onglets sont regroupés derrière le bouton « Menu ».
 
@@ -68,6 +68,12 @@ Pour ne plus recevoir ces e-mails, deux façons :
 
 - décochez la case dans le menu Profil ;
 - ou cliquez le lien de désabonnement en bas d'un e-mail, puis « Me désabonner ». La cloche reste active, et vous pouvez recocher la case à tout moment.
+
+### Mes sessions
+
+Menu Profil, puis « Mes sessions » : la liste des appareils connectés avec votre compte (navigateur, adresse, date de connexion, dernière activité). « Cette session » désigne l'appareil que vous utilisez.
+
+Si vous ne reconnaissez pas un appareil, cliquez « Fermer » sur sa ligne, ou « Fermer toutes les autres », puis saisissez votre mot de passe pour confirmer. Changez ensuite votre mot de passe.
 
 ### Se déconnecter
 
@@ -225,7 +231,7 @@ Une fois le fichier accepté, l'écran « Vérification avant enregistrement » 
 3. Remplissez la grille. Le bandeau compte les lignes à enregistrer et les erreurs à corriger ; « Aller à la première » mène à la première erreur.
 4. Cliquez « Enregistrer… », relisez la vérification, puis confirmez.
 
-> Une saisie commencée est conservée sur cet ordinateur, dans ce navigateur, pendant 7 jours. En revenant sur le même mois, « Reprendre cette saisie » la recharge, « L'abandonner » l'efface.
+> Une saisie commencée est conservée sur cet ordinateur, dans ce navigateur, pendant 7 jours, sous une forme illisible sans votre session. Si la session expire pendant la saisie, reconnectez-vous et revenez sur le même mois : rien n'est perdu. En revenant sur le même mois, « Reprendre cette saisie » la recharge, « L'abandonner » l'efface.
 
 ### Résultats, objectifs et budgets du mois
 
@@ -290,7 +296,7 @@ Le fichier de paie compte souvent plus de colonnes que l'application n'a de rubr
 | Lecteur global | Tout, avec les noms | Consulter, voir les fiches individuelles, le CA et la marge |
 | Administrateur RH | Tout | Tout, y compris importer, paramétrer et gérer les comptes |
 
-Le mot de passe saisi à la création est provisoire : l'utilisateur le change à sa première connexion. Un compte décoché « Compte actif » ne peut plus se connecter mais reste dans l'historique ; « Supprimer ce compte » l'efface.
+Le mot de passe saisi à la création est provisoire : l'utilisateur le change à sa première connexion. Pour changer l'adresse e-mail ou le mot de passe d'un compte existant, l'application vous demande votre propre mot de passe (« Votre mot de passe »). Un compte décoché « Compte actif » ne peut plus se connecter mais reste dans l'historique ; « Supprimer ce compte » l'efface.
 
 Le panneau « Montants des petits groupes » règle l'effectif minimal sous lequel les montants sont masqués aux comptes qui ne voient pas les données nominatives. 0 : aucun montant masqué.
 

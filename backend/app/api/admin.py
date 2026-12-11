@@ -71,6 +71,8 @@ class UserPatch(BaseModel):
     fonction: str | None = None
     permissions: list[Code] | None = None
     portee: PorteeIn | None = None
+    # Celui de la personne connectée, exigé pour changer une adresse ou un mot de passe.
+    mot_de_passe_actuel: str | None = None
 
     _email = field_validator("email")(_email_valide)
 
@@ -235,6 +237,10 @@ def update_user(
         raise HTTPException(404, "Utilisateur introuvable")
     if body.password is not None and u.id == p.user_id:
         raise HTTPException(422, "Pour votre propre compte, utilisez le changement de mot de passe")
+    email = body.email.strip().lower() if body.email is not None else u.email
+    if email != u.email or body.password is not None:
+        tentatives.confirmer_mot_de_passe(
+            db, p.user_id, body.mot_de_passe_actuel, "modification_compte_echec")
     avant = _user_dict(u)
     if body.permissions is not None or body.portee is not None:
         _check_droits(
@@ -244,8 +250,7 @@ def update_user(
         )
     etait_admin = _est_admin_actif(u)
     # La session porte l'id du compte : changer l'adresse ne déconnecte personne.
-    if body.email is not None:
-        u.email = body.email.strip().lower()
+    u.email = email
     if body.nom is not None:
         u.nom = body.nom
     if body.fonction is not None:
@@ -276,11 +281,13 @@ def update_user(
 def fermer_sessions(
     user_id: int, p: Principal = Depends(current_principal), db: Session = Depends(get_db)
 ) -> dict:
-    """Déconnecte le compte partout (appareil perdu, départ). Pour soi : sauf cette session."""
+    """Déconnecte le compte partout (appareil perdu, départ)."""
     authorize(p, "users:write")
     if db.get(Utilisateur, user_id) is None:
         raise HTTPException(404, "Utilisateur introuvable")
-    n = sessions.revoquer_toutes(db, user_id, sauf=p.sid if user_id == p.user_id else None)
+    if user_id == p.user_id:  # le mot de passe y est redemandé
+        raise HTTPException(422, "Pour votre propre compte, utilisez « Mes sessions »")
+    n = sessions.revoquer_toutes(db, user_id)
     audit.record(db, p.user_id, "sessions_fermees", "utilisateur", user_id, apres={"nombre": n})
     _commit(db)
     return {"fermees": n}

@@ -1,4 +1,5 @@
 import hashlib
+import hmac
 import json
 import uuid
 from decimal import Decimal
@@ -10,6 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.db.session import get_db
 from app.imports import modeles, service
 from app.imports.lecture import Feuille
@@ -306,6 +308,15 @@ def derniere_periode(p: Principal = Depends(current_principal), db: Session = De
                      .group_by(Periode.annee, Periode.mois)
                      .order_by(Periode.annee.desc(), Periode.mois.desc()).limit(1)).first()
     return None if row is None else {"annee": row[0], "mois": row[1], "lignes": row[2]}
+
+
+@router.get("/cle-brouillon")
+def cle_brouillon(p: Principal = Depends(current_principal)) -> dict:
+    """Clé AES-256 des brouillons de saisie du compte : sur le poste, ils ne se lisent qu'avec une
+    session ouverte. Jamais stockée ; changer SECRET_KEY rend les brouillons illisibles."""
+    authorize(p, "saisie:write")
+    return {"cle": hmac.new(settings.SECRET_KEY.encode(), f"brouillon:{p.user_id}".encode(),
+                            hashlib.sha256).hexdigest()}
 
 
 @router.get("/preparation")

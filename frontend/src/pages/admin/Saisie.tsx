@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthContext'
 import { apresImport, usePilotage, type Groupe } from '../../api/pilotage'
-import { urlModele, useDernierePeriode, usePreparation, type Lot } from '../../api/saisie'
+import { urlModele, useCleBrouillon, useDernierePeriode, usePreparation, type Lot } from '../../api/saisie'
 import Etat, { etatErreur } from '../../components/Etat'
 import { Bouton, Carte, ChoixFichier, Confirmer } from '../../components/Kit'
 import { MOIS } from '../../lib/format'
@@ -14,7 +14,7 @@ import BarreParcours from './saisie/BarreParcours'
 import CartesMois from './saisie/CartesMois'
 import SaisieBudgets from './saisie/SaisieBudgets'
 import SaisieDonnees from './saisie/SaisieDonnees'
-import { cleBrouillon, effacerBrouillon, lireBrouillon, nouveauBrouillonId } from './saisie/brouillon'
+import { aSaisie, cleBrouillon, effacerBrouillon, lireBrouillon, nouveauBrouillonId, type Brouillon } from './saisie/brouillon'
 import ChoixEmployes, { selectionDefaut } from './saisie/ChoixEmployes'
 import type { Enregistrement } from './saisie/Enregistre'
 import GrilleSaisie, { lignesSelection } from './saisie/GrilleSaisie'
@@ -66,14 +66,23 @@ export default function Saisie() {
   const periode = `${MOIS[mois - 1]} ${annee}`
   const compte = me?.id ?? 0
   const cle = cleBrouillon(compte, annee, mois)
-  const [brouillon, setBrouillon] = useState(() => lireBrouillon(cle))
+  const chiffrement = useCleBrouillon(compte, etape.e === 'choix' || etape.e === 'grille')
+  // undefined : pas encore lu pour ce mois.
+  const [brouillon, setBrouillon] = useState<Brouillon | null>()
+  const aLire = etape.e === 'choix' && brouillon === undefined
+  useEffect(() => {
+    if (!aLire || chiffrement.data === undefined) return
+    let perime = false
+    void lireBrouillon(chiffrement.data, cle).then((b) => !perime && setBrouillon(b))
+    return () => { perime = true }
+  }, [aLire, chiffrement.data, cle])
   // Même demande alors que la page est déjà ouverte : la grille en cours, déjà gardée en brouillon, reste ouverte.
   const reprise = reprendre?.join('-')
   useEffect(() => {
     if (!reprendre || etape.e === 'grille') return
     setChoixPeriode(reprendre)
     setSelection(null)
-    setBrouillon(lireBrouillon(cleBrouillon(compte, reprendre[0], reprendre[1])))
+    setBrouillon(undefined)
     setEtape({ e: 'choix' })
   }, [lieu.key, reprise])
 
@@ -128,7 +137,7 @@ export default function Saisie() {
                 <p className="note">Choisissez un mois précis pour saisir dans l’application.</p>
               ) : (
                 /* Mois figé : un rafraîchissement du « dernier mois saisi » ne doit plus le déplacer. */
-                <Bouton onClick={() => garde(() => { setChoixPeriode([annee, mois]); setSelection(null); setBrouillon(lireBrouillon(cle)); setEtape({ e: 'choix' }) })}>
+                <Bouton onClick={() => garde(() => { setChoixPeriode([annee, mois]); setSelection(null); setBrouillon(undefined); setEtape({ e: 'choix' }) })}>
                   Étape 1 : choisir les employés de {periode} →
                 </Bouton>
               )}
@@ -232,9 +241,12 @@ export default function Saisie() {
 
   if (prepa.isLoading) return <Etat type="chargement" />
   if (prepa.isError || !prepa.data) return <Etat type={etatErreur(prepa.error)} onRetry={() => prepa.refetch()} />
+  if (chiffrement.isError) return <Etat type={etatErreur(chiffrement.error)} onRetry={() => chiffrement.refetch()} />
+  if (chiffrement.data === undefined) return <Etat type="chargement" />
   const p = prepa.data
 
   if (etape.e === 'choix') {
+    if (brouillon === undefined) return <Etat type="chargement" />
     return (
       <ChoixEmployes
         prepa={p}
@@ -260,11 +272,12 @@ export default function Saisie() {
       prepa={p}
       lignesInitiales={etape.lignes}
       brouillonId={etape.brouillonId}
+      chiffrement={chiffrement.data}
       compte={compte}
       onImporter={choisirFichier}
-      onRetour={() => { setBrouillon(lireBrouillon(cle)); setEtape({ e: 'choix' }) }}
-      onLot={(lot) => {
-        grille.current = { lignes: lireBrouillon(cle)?.lignes ?? etape.lignes, brouillonId: etape.brouillonId }
+      onRetour={(lignes) => { setBrouillon(aSaisie(lignes) ? { id: etape.brouillonId, lignes } : null); setEtape({ e: 'choix' }) }}
+      onLot={(lot, lignes) => {
+        grille.current = { lignes, brouillonId: etape.brouillonId }
         surLot(lot)
       }}
     />

@@ -139,7 +139,7 @@ export interface Perimetre {
   regles: { dimension: 'service' | 'site'; valeur: string }[]
 }
 export type CompteIn = Pick<Compte, 'email' | 'nom' | 'fonction' | 'permissions' | 'portee'> & { password: string }
-export type ComptePatch = { id: number } & Partial<Omit<Compte, 'id'> & { password: string }>
+export type ComptePatch = { id: number } & Partial<Omit<Compte, 'id'> & { password: string; mot_de_passe_actuel: string }>
 
 export const useComptes = () =>
   useQuery({ queryKey: ['admin', 'users'], queryFn: () => api<Compte[]>('/users'), retry: queryRetry })
@@ -150,7 +150,7 @@ export const useModifierCompte = () =>
   useEcriture(({ id, ...b }: ComptePatch) => api<Compte>(`/users/${id}`, json('PUT', b)))
 export const useSupprimerCompte = () =>
   useEcriture((id: number) => api(`/users/${id}`, { method: 'DELETE' }))
-/** Déconnecte le compte partout ; pour son propre compte, sauf la session en cours. */
+/** Déconnecte le compte d'une autre personne partout (le sien : page « Mes sessions »). */
 export const useFermerSessions = () =>
   useMutation({ mutationFn: (id: number) => api<{ fermees: number }>(`/users/${id}/sessions/fermer`, { method: 'POST' }) })
 

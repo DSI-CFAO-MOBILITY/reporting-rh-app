@@ -228,14 +228,14 @@ function useValeurs(dim: 'service' | 'site' | 'departement', choisis: string[]):
   return { options: [...actifs, ...restes], actifs: actifs.map((a) => a.valeur), erreur: q.isError }
 }
 
-/** Appareil perdu, départ : déconnecte le compte partout (soi : les autres appareils). */
-function FermerSessions({ id, soi }: { id: number; soi: boolean }) {
+/** Appareil perdu, départ : déconnecte le compte partout. */
+function FermerSessions({ id }: { id: number }) {
   const fermer = useFermerSessions()
   const n = fermer.data?.fermees
   return (
     <>
       <Bouton variante="secondaire" disabled={fermer.isPending} onClick={() => fermer.mutate(id)}>
-        {soi ? 'Fermer mes autres sessions' : 'Fermer toutes les sessions'}
+        Fermer toutes les sessions
       </Bouton>
       <span role="status" className="note">
         {fermer.isError
@@ -295,6 +295,7 @@ function FicheCompte({
   const qc = useQueryClient()
   const [initiale, setInitiale] = useState<Fiche>(() => ficheDe(compte))
   const [fiche, setFiche] = useState<Fiche>(initiale)
+  const [mdpActuel, setMdpActuel] = useState('')
   const [erreurs, setErreurs] = useState<Record<string, string>>({})
   const [erreurApi, setErreurApi] = useState<string | null>(null)
   const services = useValeurs('service', fiche.services)
@@ -311,6 +312,9 @@ function FicheCompte({
   const patch = patchDe(fiche, initiale)
   // Comparé sur ce qui partirait : une espace en fin de nom ne compte pas comme une modification.
   const modifie = nouveau ? !memes(fiche, initiale) : Object.keys(patch).length > 0
+
+  // Adresse ou mot de passe d'un compte existant : l'administrateur confirme avec son propre mot de passe.
+  const aConfirmer = !nouveau && (patch.email !== undefined || patch.password !== undefined)
 
   useEffect(() => {
     onModifie(modifie)
@@ -335,6 +339,7 @@ function FicheCompte({
     if (!fiche.nom.trim()) err.nom = 'Nom obligatoire'
     if (!EMAIL_RE.test(fiche.email.trim())) err.email = 'Adresse e-mail invalide'
     if ((nouveau || fiche.password) && fiche.password.length < MDP_MIN) err.password = `${MDP_MIN} caractères minimum`
+    if (aConfirmer && !mdpActuel) err.mdpActuel = 'Saisissez votre mot de passe pour confirmer'
     setErreurs(err)
     setErreurApi(null)
     if (Object.keys(err).length) return
@@ -346,10 +351,11 @@ function FicheCompte({
         .then(onCree, onError)
       return
     }
-    modifier.mutateAsync({ id: compte.id, ...patch }).then((c) => {
+    modifier.mutateAsync({ id: compte.id, ...patch, ...(aConfirmer && { mot_de_passe_actuel: mdpActuel }) }).then((c) => {
       // La fiche repart de la réponse du serveur (mot de passe vidé, valeurs normalisées).
       setInitiale(ficheDe(c))
       setFiche(ficheDe(c))
+      setMdpActuel('')
       if (soi) qc.invalidateQueries({ queryKey: ['me'] }) // nom et fonction du menu profil
       onEnregistre()
     }, onError)
@@ -406,6 +412,16 @@ function FicheCompte({
                   <>
                     <input {...p} type="password" autoComplete="new-password" value={fiche.password} onChange={(e) => maj('password', e.target.value)} />
                     <p className="note">{nouveau ? 'Provisoire : à changer par l’utilisateur.' : 'Vide : inchangé. Sinon provisoire : à changer par l’utilisateur.'}</p>
+                  </>
+                )}
+              </Champ>
+            )}
+            {aConfirmer && (
+              <Champ label="Votre mot de passe" erreur={erreurs.mdpActuel}>
+                {(p) => (
+                  <>
+                    <input {...p} type="password" autoComplete="current-password" value={mdpActuel} onChange={(e) => setMdpActuel(e.target.value)} />
+                    <p className="note">Demandé pour changer une adresse ou un mot de passe.</p>
                   </>
                 )}
               </Champ>
@@ -512,7 +528,7 @@ function FicheCompte({
         )}
         {!nouveau && !modifie && (
           <div className="fiche-barre fiche-barre-discrete">
-            <FermerSessions id={compte.id} soi={soi} />
+            {soi ? <Link className="btn-link" to="/mes-sessions">Mes sessions</Link> : <FermerSessions id={compte.id} />}
             {!soi && <Debloquer id={compte.id} />}
             {!soi && <Bouton onClick={() => onSupprimer(compte)}>Supprimer ce compte</Bouton>}
           </div>

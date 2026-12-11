@@ -9,7 +9,6 @@ import Etat, { etatErreur, etatRapport, NoteSecret } from '../components/Etat'
 import FiltresPeriode, { libelleComparaison, libelleCourant } from '../components/FiltresPeriode'
 import { Variation } from '../components/Tuile'
 import { useAttente } from '../hooks/useAttente'
-import { useGabarit } from '../lib/gabarit'
 import { useFiltres } from '../hooks/useFiltres'
 import { cls, compact, estSecret, fcfa, MOIS, MOIS_COURTS, pct, SEP, valeurBrute } from '../lib/format'
 import { ordreMois, type Calendrier } from '../lib/exercice'
@@ -79,7 +78,7 @@ function Case({
   )
 }
 
-/** Réponse sans valeurs, dessinée par le rendu normal au tout premier chargement (pas encore de gabarit) :
+/** Réponse sans valeurs, dessinée par le rendu normal au premier chargement :
  *  mêmes cases, libellés, mois et ligne TOTAL que la page chargée. CA et marge selon le droit « marge:read ». */
 function reponseVide(avecCa: boolean, calendrier: Calendrier | undefined): Annuel {
   const cell = { m: null, m1: null, var: null, var_pct: null }
@@ -119,13 +118,12 @@ export default function Resume() {
   })
   const [premier, relais] = useAttente(ann.isLoading)
   const [maj, relaisMaj] = useAttente(ann.isPlaceholderData)
-  const gab = useGabarit('annuel', ann.data, !ann.isPlaceholderData)
   const an = f.filtres ? libelleCourant(f.filtres) : ''
   const n1 = f.filtres ? libelleComparaison(f.filtres, 'annee') : ''
   const erreur = premier ? null : ann.error
   const peutCa = usePeut('marge:read')
-  // Premier chargement : la page à la forme de la dernière réponse (sinon d'une réponse vide), valeurs en squelette.
-  const a = premier ? (gab ?? (f.filtres ? reponseVide(peutCa, f.filtres.calendrier) : undefined)) : ann.data
+  // Premier chargement : la page à la forme d'une réponse vide, valeurs en squelette.
+  const a = premier ? (f.filtres ? reponseVide(peutCa, f.filtres.calendrier) : undefined) : ann.data
   // Clés absentes de la réponse sans le droit « marge » ; présentes mais null quand le filtre n'a pas de CA.
   const droitCa = a !== undefined && 'ca_ytd' in a
   const aCa = droitCa && a.serie_n.length > 0 && 'ca' in a.serie_n[0] && (!filtre || premier || a.ca_ytd != null || a.serie_n.some((m) => m.ca != null))

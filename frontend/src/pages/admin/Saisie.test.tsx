@@ -82,6 +82,7 @@ function rendu(perms = ['import:read', 'marge:read']) {
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (u, init) => {
     const url = String(u)
     appels.push({ url, corps: init?.body ? JSON.parse(String(init.body)) : undefined })
+    if (url.includes('/donnees/cle-brouillon')) return new Response(JSON.stringify({ cle: 'ab'.repeat(32) }))
     if (url.includes('/derniere-periode')) return new Response(JSON.stringify({ annee: 2026, mois: 1, lignes: 3 }))
     if (url.includes('/preparation')) return new Response(JSON.stringify(PREPA))
     if (url.includes('/verifier')) {
@@ -170,6 +171,9 @@ test('mois proposé, cases, grille avec collage Excel, aperçu et choix « garde
   await waitFor(() => expect(enregistrer).toBeEnabled(), { timeout: 3000 })
   const verif = appels.filter((a) => a.url.includes('/verifier')).at(-1)!.corps as { lignes: { matricule: string; montants: Record<string, string | null> }[] }
   expect(verif.lignes.map((l) => [l.matricule, l.montants['Brut Réel']])).toEqual([['E1', '1 000'], ['E2', '600']])
+  // Brouillon gardé sur le poste, chiffré : ni montant, ni matricule, ni nom lisible.
+  await waitFor(() => expect(localStorage.getItem('saisie:1:2026-02')).not.toBeNull())
+  for (const mot of ['600', 'E2', 'Bob']) expect(localStorage.getItem('saisie:1:2026-02')).not.toContain(mot)
   fireEvent.click(enregistrer)
 
   // Aperçu : synthèse employés / absents, puis la ligne existante de Bob est gardée telle quelle.

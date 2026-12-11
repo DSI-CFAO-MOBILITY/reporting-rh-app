@@ -14,8 +14,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.models.auth import TentativeConnexion
-from app.security import alertes, audit
+from app.models.auth import TentativeConnexion, Utilisateur
+from app.security import alertes, audit, debit
+from app.security.passwords import verify_password
 from app.security.sessions import _utc, maintenant
 
 # Sans nouvel échec pendant 24 h, le compteur repart de zéro.
@@ -86,6 +87,23 @@ def echec(db: Session, email: str, user_id: int | None = None, now: datetime | N
             "mode": settings.LIMITE_TENTATIVES_MODE})
     if user_id is not None:
         alertes.echecs_connexion(db, user_id, t.echecs)
+
+
+def confirmer_mot_de_passe(db: Session, user_id: int, saisi: str | None,
+                           action: str) -> Utilisateur:
+    """Mot de passe redemandé avant une action sensible (ASVS 7.5) : une session laissée ouverte ou
+    volée n'y suffit pas. Faux : 400 et non 401, la session reste valable ; l'essai est compté."""
+    user = db.get(Utilisateur, user_id)
+    if not saisi:
+        raise HTTPException(400, "Saisissez votre mot de passe pour confirmer")
+    debit.compter("mot_de_passe", user.id, 10)
+    verifier(db, user.email)
+    if not verify_password(saisi, user.password_hash):
+        echec(db, user.email, user.id)
+        audit.record(db, user.id, action, "utilisateur", user.id)
+        db.commit()
+        raise HTTPException(400, "Mot de passe actuel incorrect")
+    return user
 
 
 def effacer(db: Session, email: str) -> int:
