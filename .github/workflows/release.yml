@@ -59,10 +59,18 @@ jobs:
           done < empreintes.txt
       - name: Signature et attestation SBOM
         run: |
+          # Rekor (journal public de Sigstore) renvoie parfois une erreur 500 passagère : 5 essais espacés.
+          reessayer() {
+            for n in 1 2 3 4 5; do
+              "$@" && return 0
+              echo "Essai $n échoué, nouvel essai dans $((n * 30)) s" >&2; sleep $((n * 30))
+            done
+            return 1
+          }
           while read -r ref; do
             i=${ref##*-}; i=${i%%@*}
-            cosign sign --yes "$ref"
-            cosign attest --yes --type cyclonedx --predicate "sbom-image-$i.cdx.json" "$ref"
+            reessayer cosign sign --yes "$ref"
+            reessayer cosign attest --yes --type cyclonedx --predicate "sbom-image-$i.cdx.json" "$ref"
           done < empreintes.txt
       - name: Release
         env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
