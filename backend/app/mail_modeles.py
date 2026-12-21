@@ -66,7 +66,7 @@ GABARIT = """\
 
         <tr><td style="padding:28px 32px 8px">
           <h1 style="font-size:20px;line-height:1.3;font-weight:700;color:{marine};margin:0 0 14px">{titre}</h1>
-          <p style="font-size:14px;line-height:1.6;color:{encre};margin:0 0 12px">Bonjour,</p>
+          <p style="font-size:14px;line-height:1.6;color:{encre};margin:0 0 12px">{salut}</p>
           {paragraphes}
         </td></tr>
 
@@ -121,12 +121,22 @@ def _etapes(lignes: list[str]) -> str:
     return f'<table role="presentation" cellpadding="0" cellspacing="0">{rangs}</table>'
 
 
+def prenom_de(nom: str) -> str:
+    """Premier mot qui n'est pas tout en majuscules (« Abigael NZINKOU » ou « NZINKOU Abigael »)."""
+    mots = nom.split()
+    return next((m for m in mots if not m.isupper()), mots[0] if mots else "")
+
+
+def _salut(prenom: str) -> str:
+    return f"Bonjour {escape(prenom)}," if prenom else "Bonjour,"
+
+
 def _composer(*, sujet: str, bandeau: str, titre: str, paragraphes: list[str], bouton: str,
-              url: str, bloc: str, securite: str, apercu: str) -> str:
+              url: str, bloc: str, securite: str, apercu: str, prenom: str = "") -> str:
     """Les textes passés sont déjà échappés ; seule l'URL l'est ici."""
     return GABARIT.format(
         sujet=escape(sujet), apercu=apercu, cid=LOGO_CID, appli=escape(settings.APP_NAME),
-        bandeau=bandeau, titre=titre, paragraphes="".join(_p(x) for x in paragraphes),
+        bandeau=bandeau, titre=titre, salut=_salut(prenom), paragraphes="".join(_p(x) for x in paragraphes),
         bouton=bouton, url=escape(url, quote=True), url_lisible=escape(url), bloc=bloc,
         securite=securite, **COULEURS,
     )
@@ -152,12 +162,12 @@ def reinitialisation(lien: str, minutes: int) -> Courriel:
     return Courriel(sujet, texte, html)
 
 
-def invitation(adresse: str, email: str, jours: int) -> Courriel:
+def invitation(adresse: str, email: str, jours: int, prenom: str = "") -> Courriel:
     """Explique l'usage unique du lien, pour éviter « ça ne marche plus » au 2e clic."""
     pluriel = "s" if jours > 1 else ""
     sujet = f"Votre accès à {settings.APP_NAME}"
     texte = "\n".join([
-        "Bonjour,",
+        f"Bonjour {prenom}," if prenom else "Bonjour,",
         "",
         f"Un accès à l'application {settings.APP_NAME} vous a été ouvert.",
         "",
@@ -190,7 +200,7 @@ def invitation(adresse: str, email: str, jours: int) -> Courriel:
                      "Trois étapes pour commencer :"],
         bouton="Activer mon accès", url=adresse, bloc=etapes + '<div style="height:8px;font-size:0;line-height:0">&nbsp;</div>' + aide,
         securite="Ne transférez pas ce message : le lien ouvre votre compte.",
-        apercu=f"Votre lien personnel, valable {jours} jour{pluriel}.",
+        apercu=f"Votre lien personnel, valable {jours} jour{pluriel}.", prenom=prenom,
     )
     return Courriel(sujet, texte, html)
 
