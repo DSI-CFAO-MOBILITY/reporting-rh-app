@@ -13,6 +13,7 @@ import argparse
 import getpass
 import json
 import os
+import secrets
 import sys
 
 from fastapi import HTTPException
@@ -131,11 +132,12 @@ def creer(db: Session, args: argparse.Namespace) -> None:
     if db.scalar(select(Utilisateur).where(Utilisateur.email == email)):
         raise Erreur(f"Le compte {email} existe déjà")
     fonction, perms, portee = _droits(db, args)
+    pw = secrets.token_urlsafe(24) if args.sans_mot_de_passe else _mot_de_passe()
     u = Utilisateur(
         email=email,
         nom=args.nom,
         fonction=fonction,
-        password_hash=hash_password(_mot_de_passe()),
+        password_hash=hash_password(pw),
         doit_changer_mdp=True,
     )
     _poser_droits(u, perms, portee)
@@ -235,6 +237,8 @@ def _parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("creer", help="nouveau compte (mot de passe demandé)")
     sp.add_argument("email")
     sp.add_argument("--nom", required=True)
+    sp.add_argument("--sans-mot-de-passe", action="store_true",
+                    help="mot de passe aléatoire ; la personne le choisit via `lien`")
     avec_droits(sp)
     sp.set_defaults(fn=creer)
 
