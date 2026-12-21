@@ -1,0 +1,3 @@
+# busybox wget (FTP) de l'image PostgreSQL : l'image officielle n'a pas encore reçu busybox 1.38.0-r12.
+# Non atteignable : PostgreSQL n'appelle ni wget ni ssl_client. L'échéance force à revoir la liste.
+CVE-2026-124747 exp:2027-01-31
