@@ -162,6 +162,18 @@ def reinitialisation(lien: str, minutes: int) -> Courriel:
     return Courriel(sujet, texte, html)
 
 
+def alerte(titre: str, texte: str, lien: str) -> Courriel:
+    sujet = f"Alerte de sécurité : {titre}"
+    html = _composer(
+        sujet=sujet, bandeau="Sécurité", titre=escape(titre), paragraphes=[escape(texte)],
+        bouton="Ouvrir les utilisateurs", url=lien,
+        bloc=_encadre("Ce message est envoyé aux administrateurs qui gèrent les comptes."),
+        securite="Un doute sur cette alerte ? Vérifiez la liste des utilisateurs avant d'agir.",
+        apercu=escape(texte),
+    )
+    return Courriel(sujet, f"{texte}\n\n{lien}\n", html)
+
+
 def invitation(adresse: str, email: str, jours: int, prenom: str = "") -> Courriel:
     """Explique l'usage unique du lien, pour éviter « ça ne marche plus » au 2e clic."""
     pluriel = "s" if jours > 1 else ""

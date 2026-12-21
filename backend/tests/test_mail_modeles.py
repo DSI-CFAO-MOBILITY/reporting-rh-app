@@ -40,3 +40,9 @@ def test_invitation_salue_par_le_prenom():
     c = mail_modeles.invitation("https://x/l", "a@b.c", 3, "Abigael")
     assert c.texte.startswith("Bonjour Abigael,") and "Bonjour Abigael," in c.html
     assert mail_modeles.invitation("https://x/l", "a@b.c", 3).texte.startswith("Bonjour,")
+
+
+def test_alerte_mise_en_forme_et_echappee():
+    c = mail_modeles.alerte("Droits <b>", "Le compte a@b.c a été créé.", "https://x/admin/utilisateurs")
+    assert c.texte.startswith("Le compte a@b.c") and "https://x/admin/utilisateurs" in c.texte
+    assert "<table" in c.html and "Ouvrir les utilisateurs" in c.html and "Droits &lt;b&gt;" in c.html

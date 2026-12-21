@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import mail, notifications
+from app import mail, mail_modeles, notifications
 from app.core.config import settings
 from app.models.auth import AuditEvent, Utilisateur
 from app.security import audit
@@ -43,9 +43,10 @@ def alerter(db: Session, type: str, cible_id: int, titre: str, texte: str) -> bo
     notifications.notifier(db, [u.id for u in dest], "alerte_securite", titre, texte, LIEN)
     if settings.SMTP_HOST:
         lien = f"{settings.APP_URL.rstrip('/')}{LIEN}"
+        c = mail_modeles.alerte(titre, texte, lien)
         for u in dest:
             try:
-                mail.envoyer(u.email, f"Alerte de sécurité : {titre}", f"{texte}\n\n{lien}\n")
+                mail.envoyer(u.email, c.sujet, c.texte, html=c.html)
             except Exception:  # l'alerte reste dans la cloche et au journal
                 LOG.exception("Envoi de l'alerte de sécurité impossible (utilisateur %s)", u.id)
     return True

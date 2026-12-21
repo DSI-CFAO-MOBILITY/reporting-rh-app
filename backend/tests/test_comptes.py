@@ -93,3 +93,12 @@ def test_exiger_changement_et_affichage(db, capsys):
     assert main(["lister"], db) == 0
     ligne = next(x for x in capsys.readouterr().out.splitlines() if x.startswith(courriel("drh")))
     assert "provisoire" in ligne
+
+
+def test_creer_sans_mot_de_passe_ne_demande_rien(db, monkeypatch):
+    monkeypatch.delenv("MOT_DE_PASSE", raising=False)
+    monkeypatch.setattr("getpass.getpass", lambda *_: 1 / 0)
+    assert main(["creer", courriel("sans"), "--nom", "Sans Mdp", "--modele", "global",
+                 "--sans-mot-de-passe"], db) == 0
+    u = db.scalar(select(Utilisateur).where(Utilisateur.email == courriel("sans")))
+    assert u.doit_changer_mdp and u.password_hash
