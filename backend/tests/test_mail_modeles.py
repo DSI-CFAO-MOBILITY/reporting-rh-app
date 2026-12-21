@@ -33,3 +33,10 @@ def test_message_html_avec_logo_lie_et_texte(monkeypatch):
 def test_message_texte_seul_sans_html():
     msg = mail._message("a@b.c", "s", "t", None)
     assert msg.get_content_type() == "text/plain"
+
+
+def test_invitation_salue_par_le_prenom():
+    assert mail_modeles.prenom_de("Abigael NZINKOU") == mail_modeles.prenom_de("NZINKOU Abigael") == "Abigael"
+    c = mail_modeles.invitation("https://x/l", "a@b.c", 3, "Abigael")
+    assert c.texte.startswith("Bonjour Abigael,") and "Bonjour Abigael," in c.html
+    assert mail_modeles.invitation("https://x/l", "a@b.c", 3).texte.startswith("Bonjour,")

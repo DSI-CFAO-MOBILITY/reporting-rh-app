@@ -185,7 +185,7 @@ def lien(db: Session, args: argparse.Namespace) -> None:
     adresse = liens.url(args.base or settings.APP_URL, jeton)
     print(adresse)
     if args.envoyer:
-        c = mail_modeles.invitation(adresse, u.email, args.jours)
+        c = mail_modeles.invitation(adresse, u.email, args.jours, mail_modeles.prenom_de(u.nom))
         envoye = mail.envoyer(u.email, c.sujet, c.texte, html=c.html)
         print(f"Mail envoyé à {u.email}" if envoye else "Mail non envoyé : SMTP_HOST non réglé")
 
