@@ -84,14 +84,14 @@ test('1re connexion : accueil ; « Plus tard » le reporte sur le serveur et ref
   expect(screen.getByText(/Visite : Budget réalisé, Graphes, Répartition des charges · 11 étapes · environ 2 minutes/)).toBeInTheDocument()
   expect(document.querySelector('.app')).toHaveProperty('inert', true)
   fireEvent.click(screen.getByRole('button', { name: 'Plus tard' }))
-  await waitFor(() => expect(envois).toContainEqual({ etat: 'reporte', v: 2 }))
+  await waitFor(() => expect(envois).toContainEqual({ etat: 'reporte', v: 3 }))
   expect(couche().classList.contains('vu')).toBe(false)
   expect(document.querySelector('.app')).toHaveProperty('inert', false)
   await waitFor(() => expect(couche().hidden).toBe(true))
 })
 
 test("visite déjà faite, ou ?sansguide : pas d'accueil", async () => {
-  serveur = { etat: 'fait', date: '15 déc. 2026', v: 2 }
+  serveur = { etat: 'fait', date: '15 déc. 2026', v: 3 }
   const { unmount } = monter()
   await waitFor(() => expect(screen.getByTestId('etat')).toHaveTextContent('fait 15 déc. 2026'))
   expect(couche().hidden).toBe(true)
@@ -106,7 +106,7 @@ test("visite déjà faite, ou ?sansguide : pas d'accueil", async () => {
 })
 
 test('guide de la page : étapes du chapitre, filtres repliés montrés, flèches, Échap rend le focus à Aide', async () => {
-  serveur = { etat: 'reporte', v: 2 }
+  serveur = { etat: 'reporte', v: 3 }
   monter()
   await waitFor(() => expect(screen.getByTestId('etat')).toHaveTextContent('à faire'))
   fireEvent.click(screen.getByText('Guide de cette page'))
@@ -139,7 +139,7 @@ test('guide de la page : étapes du chapitre, filtres repliés montrés, flèche
 })
 
 test('visite complète : passe sur Graphes puis Répartition, saute une cible absente, enregistre la visite faite', async () => {
-  serveur = { etat: 'reporte', v: 2 }
+  serveur = { etat: 'reporte', v: 3 }
   monter()
   await waitFor(() => expect(screen.getByTestId('etat')).toHaveTextContent('à faire'))
   fireEvent.click(screen.getByText('Guide complet'))
@@ -170,14 +170,15 @@ test('visite complète : passe sur Graphes puis Répartition, saute une cible ab
   fireEvent.click(screen.getByRole('button', { name: 'Terminer' }))
   await waitFor(() => expect(titre()).toBe('Visite terminée'))
   expect(screen.getByText('Budget réalisé, Graphes et Répartition des charges')).toBeInTheDocument()
-  await waitFor(() => expect(envois.at(-1)).toMatchObject({ etat: 'fait', v: 2 }))
+  await waitFor(() => expect(envois.at(-1)).toMatchObject({ etat: 'fait', v: 3 }))
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'C’est parti' })))
   expect(couche().classList.contains('vu')).toBe(false)
   expect(screen.getByTestId('etat').textContent).toMatch(/^fait /)
 })
 
-test('chapitre Individuel seulement avec le droit nominatif, comme son onglet', () => {
-  expect(chapitres(etapesVisite(false, false))).toEqual(['Budget réalisé', 'Graphes', 'Répartition des charges'])
-  expect(chapitres(etapesVisite(false, true))).toEqual(['Budget réalisé', 'Graphes', 'Répartition des charges', 'Individuel'])
-  expect(etapesVisite(true, true).some((e) => e.bureau)).toBe(false)
+test('chapitres Individuel et Administration seulement avec leur droit, comme leurs onglets', () => {
+  expect(chapitres(etapesVisite(false, false, false))).toEqual(['Budget réalisé', 'Graphes', 'Répartition des charges'])
+  expect(chapitres(etapesVisite(false, true, false))).toEqual(['Budget réalisé', 'Graphes', 'Répartition des charges', 'Individuel'])
+  expect(chapitres(etapesVisite(false, true, true))).toEqual(['Budget réalisé', 'Graphes', 'Répartition des charges', 'Individuel', 'Administration'])
+  expect(etapesVisite(true, true, true).some((e) => e.bureau)).toBe(false)
 })

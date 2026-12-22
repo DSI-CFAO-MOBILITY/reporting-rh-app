@@ -1,5 +1,5 @@
 /* Contenu du guide (docs/etude-guide-utilisateur.md §10 ; maquette refonte-interface, CH_BUDGET, CH_GRAPHES l.3149-3169).
-   Une page = un chapitre ; seules les pages déjà refondues ont le leur (Administration l'aura avec son écran).
+   Une page = un chapitre ; seules les pages déjà refondues ont le leur (Administration : profil administrateur seulement).
    Les exemples de la maquette citaient ses chiffres fictifs : ici, ils restent vrais quelles que soient les données. */
 
 export type Profil = 'admin' | 'lecteur'
@@ -25,7 +25,7 @@ export interface Etape {
   ouvrir?: boolean
 }
 
-export type CleEcran = 'budget' | 'graphes' | 'charges' | 'individuel'
+export type CleEcran = 'budget' | 'graphes' | 'charges' | 'individuel' | 'admin'
 
 /** Écrans de la visite : chemin d'arrivée et chemins reconnus (mêmes motifs que les onglets de la barre). */
 export const ECRANS: Record<CleEcran, { chemin: string; actif: RegExp }> = {
@@ -33,6 +33,7 @@ export const ECRANS: Record<CleEcran, { chemin: string; actif: RegExp }> = {
   graphes: { chemin: '/graphes', actif: /^\/graphes\/?$/ },
   charges: { chemin: '/charges', actif: /^\/(charges|mensuel|annuel)\/?$/ },
   individuel: { chemin: '/individuel', actif: /^\/individuel\/?$/ },
+  admin: { chemin: '/admin', actif: /^\/admin\/?$/ },
 }
 
 type Chapitre = { chap: string; ecran: CleEcran; scenario: string; etapes: Omit<Etape, 'ecran' | 'chap' | 'scenario'>[] }
@@ -136,16 +137,39 @@ const CH_INDIVIDUEL: Chapitre = {
   ],
 }
 
+const CH_ADMIN: Chapitre = {
+  chap: 'Administration',
+  ecran: 'admin',
+  scenario: 'vous faites le point sur ce qui reste à faire avant de valider les mois.',
+  etapes: [
+    {
+      cible: '.admin-cartes',
+      titre: 'Voyez ce qui reste à faire',
+      texte: 'Une carte par tâche : données des mois, employés, comptes ; ce qui attend une action y est signalé. <b>Cliquez sur une carte</b> pour ouvrir sa page.',
+    },
+    {
+      cible: '.bande-structure',
+      titre: 'Tenez la structure à jour',
+      texte: 'Sites, services, postes, rubriques et correspondance de la paie : les filtres et les répartitions en dépendent. Ce qui attend une action est signalé à côté du nombre, par exemple « 1 à classer ».',
+    },
+    {
+      cible: '.t-mois',
+      titre: 'Suivez chaque mois',
+      texte: 'Une ligne par mois, une colonne par source de données, puis l’<b>état</b> du mois. <b>Cliquez sur un mois</b> pour compléter ses données.',
+    },
+  ],
+}
+
 const chapitre = (c: Chapitre): Etape[] => c.etapes.map((e) => ({ ecran: c.ecran, chap: c.chap, scenario: c.scenario, ...e }))
-const VISITE: Etape[] = [CH_BUDGET, CH_GRAPHES, CH_CHARGES, CH_INDIVIDUEL].flatMap(chapitre)
+const VISITE: Etape[] = [CH_BUDGET, CH_GRAPHES, CH_CHARGES, CH_INDIVIDUEL, CH_ADMIN].flatMap(chapitre)
 
 /** Version du contenu : la changer repropose la visite (point rouge sur Aide). */
-export const GUIDE_V = 2
+export const GUIDE_V = 3
 
 /** Étapes de la visite ; l'étape propre au bureau est retirée d'avance en mobile, le chapitre Individuel
- *  sans le droit nominatif (comme son onglet). */
-export const etapesVisite = (mobile: boolean, nominatif: boolean): Etape[] =>
-  VISITE.filter((e) => !(mobile && e.bureau) && (nominatif || e.ecran !== 'individuel'))
+ *  sans le droit nominatif, Administration sans accès à l'administration (comme leurs onglets). */
+export const etapesVisite = (mobile: boolean, nominatif: boolean, admin: boolean): Etape[] =>
+  VISITE.filter((e) => !(mobile && e.bureau) && (nominatif || e.ecran !== 'individuel') && (admin || e.ecran !== 'admin'))
 
 export const ACCUEIL: Record<Profil, string> = {
   admin: 'Vous préparez les données de chaque mois et lisez les rapports.',
@@ -160,6 +184,18 @@ export const ECRAN_AIDE: { actif: RegExp; texte: string }[] = [
   { actif: /^\/(charges|mensuel|annuel)\/?$/, texte: 'Les charges de personnel ; chaque carte ouvre sa répartition par site, service ou poste.' },
   { actif: /^\/charges\/[^/]+\/?$/, texte: 'Une charge répartie ligne par ligne ; une ligne s’ouvre sur la suivante.' },
   { actif: /^\/individuel\/?$/, texte: 'Les charges rubrique par rubrique, pour un groupe ou un salarié.' },
+  { actif: /^\/admin\/?$/, texte: 'Ce qui reste à faire : mois à compléter, employés, comptes et structure.' },
+  { actif: /^\/admin\/saisie\/?$/, texte: 'L’état des données d’un mois et ce qu’il reste à renseigner.' },
+  { actif: /^\/admin\/saisie\/donnees\/?$/, texte: 'La saisie des résultats ou des objectifs du mois, par site ou par service.' },
+  { actif: /^\/admin\/saisie\/paie\/?$/, texte: 'Les anomalies et points à vérifier du fichier de paie, réglés un par un avant la publication.' },
+  { actif: /^\/admin\/donnees\/?$/, texte: 'Toutes les lignes importées et saisies, mois par mois.' },
+  { actif: /^\/admin\/employes\/?$/, texte: 'Les salariés venus de la paie et leur rattachement : site, service et poste. Ceux à classer sont signalés.' },
+  { actif: /^\/admin\/sites\/?$/, texte: 'Les sites de l’entreprise ; chaque ligne de paie se rattache à un site.' },
+  { actif: /^\/admin\/services\/?$/, texte: 'Les services et leur site ; ils servent aux filtres et aux répartitions.' },
+  { actif: /^\/admin\/postes\/?$/, texte: 'Les postes des salariés ; ils servent à la répartition par poste.' },
+  { actif: /^\/admin\/rubriques\/?$/, texte: 'Les rubriques de paie et la charge à laquelle chacune se rattache.' },
+  { actif: /^\/admin\/correspondance\/?$/, texte: 'La correspondance entre les codes du fichier de paie et les rubriques de l’appli.' },
+  { actif: /^\/admin\/utilisateurs\/?$/, texte: 'Les comptes : modèle (administrateur ou lecteur) et données visibles de chacun.' },
 ]
 export const aideEcran = (chemin: string) => ECRAN_AIDE.find((x) => x.actif.test(chemin))?.texte
 

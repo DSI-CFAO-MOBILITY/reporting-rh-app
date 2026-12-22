@@ -124,7 +124,7 @@ export default function BarreApp() {
   })
   const ici = encodeURIComponent(pathname + search)
   const phrase = aideEcran(pathname)
-  const toutes = etapesVisite(window.innerWidth <= 720, can('nominatif:read'))
+  const toutes = etapesVisite(window.innerWidth <= 720, can('nominatif:read'), !!admin)
   const page = chapitreEcran(pathname, toutes)
   const aPointer = guide.lue && !guide.faite
   const lancer = (e: ClicReact, f: () => void) => {

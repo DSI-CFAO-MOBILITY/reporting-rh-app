@@ -94,6 +94,7 @@ export function chapitreEcran(chemin: string, toutes: Etape[]) {
 export function GuideProvider({ children }: { children: ReactNode }) {
   const { can } = useAuth()
   const nominatif = can('nominatif:read')
+  const admin = !!accesAdmin(can)
   const navigate = useNavigate()
   const [mem, setMem, lue] = usePreference<EtatGuide | null>('guide.visite', lireEtatGuide, null)
   const memRef = useRef(mem)
@@ -288,12 +289,12 @@ export function GuideProvider({ children }: { children: ReactNode }) {
 
   const lancerVisite = useCallback(() => {
     setVue((v) => (v?.type === 'accueil' ? v : null))
-    lancer(etapesVisite(estMobile(), nominatif), 'visite')
-  }, [lancer, nominatif])
+    lancer(etapesVisite(estMobile(), nominatif, admin), 'visite')
+  }, [lancer, nominatif, admin])
   const lancerPage = useCallback((chap: string) => {
     setVue(null)
-    lancer(etapesVisite(estMobile(), nominatif).filter((e) => e.chap === chap), 'chapitre')
-  }, [lancer, nominatif])
+    lancer(etapesVisite(estMobile(), nominatif, admin).filter((e) => e.chap === chap), 'chapitre')
+  }, [lancer, nominatif, admin])
 
   // 1re connexion (rien d'enregistré pour ce compte) : accueil, une fois la mémoire lue.
   const accueilFait = useRef(false)
@@ -392,7 +393,7 @@ export function GuideProvider({ children }: { children: ReactNode }) {
 const html = (h: string) => ({ __html: h }) // textes fixes du contenu du guide (gras), jamais de donnée saisie
 
 function Accueil({ profil, mobile, nominatif, plusTard, commencer }: { profil: 'admin' | 'lecteur'; mobile: boolean; nominatif: boolean; plusTard: () => void; commencer: () => void }) {
-  const l = etapesVisite(mobile, nominatif)
+  const l = etapesVisite(mobile, nominatif, profil === 'admin')
   return (
     <div className="gb-corps">
       <h2 id="gb-titre" tabIndex={-1} aria-describedby="gb-texte">Bienvenue dans Reporting RH</h2>
