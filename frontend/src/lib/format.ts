@@ -23,6 +23,8 @@ export const paieDe = (mois: string | null | undefined) =>
 /** Même texte en début de phrase : « La paie d’août 2026 ». */
 export const PaieDe = (mois: string | null | undefined) => `L${paieDe(mois).slice(1)}`
 
+/** « de juillet », « d’octobre » : préposition élidée devant une voyelle ou un h. */
+export const de = (mot: string) => `${/^[aeiouyàâéèêh]/i.test(mot) ? 'd’' : 'de '}${mot}`
 /** Nom du mois en minuscules, dans une phrase (« de novembre »). */
 export const moisMin = (m: number) => MOIS[m - 1].toLowerCase()
 /** Date courte « 4 déc. 2026 » ; une date seule (AAAA-MM-JJ) est lue en heure locale. */

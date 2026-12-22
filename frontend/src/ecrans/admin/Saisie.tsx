@@ -222,7 +222,7 @@ function lignePaie(e: EtatCase, venir: boolean, p: Periode, c: ContexteImport): 
 
 /** Une ligne de pilotage : « n valeurs sur N » d'après les totaux du mois (serveur). */
 function useLignePilotage(p: (typeof PILOTAGE)[number], annee: number, mois: number, venir: boolean): { ligne: Ligne; charge: boolean } {
-  const q = useSaisies(p.groupe, annee, mois, !venir)
+  const q = useSaisies(p.groupe, annee, mois, !venir, true)
   const base = { cle: p.groupe, lib: p.lib }
   if (venir) return { ligne: { ...base, statut: A_VENIR, detail: '' }, charge: true }
   const vue = q.data

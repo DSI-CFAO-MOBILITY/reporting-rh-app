@@ -1,0 +1,50 @@
+/* Saisie du pilotage en arbre (maquette docs/maquettes/pilotage-arbre/arbre.css). */
+.arbre-defile { overflow-x: visible; }
+@media (max-width: 1300px) { .arbre-defile { overflow-x: auto; } }
+
+table.t-arbre { table-layout: fixed; width: 100%; min-width: 1000px; }
+table.t-arbre col.c-m { width: 112px; } table.t-arbre col.c-n { width: 68px; } table.t-arbre col.c-d { width: 94px; } table.t-arbre col.c-pc { width: 64px; }
+table.t-arbre thead tr:first-child th { top: var(--barre-h); height: 32px; box-sizing: border-box; padding-block: 4px; z-index: 3; }
+table.t-arbre thead tr + tr th { top: calc(var(--barre-h) + 32px); height: 28px; box-sizing: border-box; padding-block: 2px; font-size: var(--fs-xs); font-weight: 500; z-index: 3; }
+@media (max-width: 1300px) { table.t-arbre thead th { top: 0 !important; } table.t-arbre thead tr + tr th { top: 32px !important; } }
+table.t-arbre thead th.perimetre { text-align: left; vertical-align: bottom; }
+table.t-arbre thead th.ind { text-align: center; border-left: 1px solid rgba(255,255,255,.25); }
+table.t-arbre thead th.role.debut { border-left: 1px solid rgba(255,255,255,.25); }
+table.t-arbre thead th.fam-act.ind:first-of-type { border-left-width: 2px; }
+
+table.t-arbre th[scope="row"] { position: sticky; left: 0; z-index: 1; background: var(--paper); box-shadow: inset -1px 0 0 var(--rule); white-space: nowrap; }
+table.t-arbre tbody td { padding: 3px 4px; vertical-align: top; position: relative; }
+table.t-arbre .case-n { min-width: 0; width: 100%; min-height: 30px; padding: 0 6px; }
+table.t-arbre td.calc { color: var(--navy-2); padding-top: 9px; white-space: nowrap; }
+
+/* Niveaux : Total en tête (fond de total), sites en gras, services en retrait. */
+table.t-arbre tr.niv-1 > * { background: var(--rapport-total, #e6eefc); }
+table.t-arbre tr.niv-1 th .lib { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .05em; font-weight: 600; color: var(--navy); }
+table.t-arbre tr.niv-2 > * { border-top: 1px solid var(--rule-strong); }
+table.t-arbre tr.niv-2 th .pli { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 4px 0 12px; border: 0; background: none; font: inherit; font-weight: 600; color: var(--navy); cursor: pointer; }
+table.t-arbre tr.niv-2 th .pli:hover { text-decoration: underline; text-underline-offset: 3px; }
+table.t-arbre .pli .chevron { width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s; margin-right: 2px; }
+table.t-arbre .pli[aria-expanded="true"] .chevron { transform: rotate(45deg); }
+@media (prefers-reduced-motion: reduce) { table.t-arbre .pli .chevron { transition: none; } }
+table.t-arbre .nb-svc { font-weight: 400; font-size: var(--fs-xs); }
+table.t-arbre tr.niv-3 th .lib { display: inline-block; padding: 6px 0 0 40px; font-weight: 400; color: var(--navy-2); }
+table.t-arbre tr.niv-1 th .lib { padding: 6px 0 0 4px; display: inline-block; }
+table.t-arbre th [tabindex]:focus-visible { outline: 2px solid var(--navy); outline-offset: 1px; }
+
+/* Case calculée : chiffre gris en italique (placeholder) ; saisie au-dessus garde le style normal. */
+table.t-arbre .case-n.calcule::placeholder { color: var(--ink-3, #6b7080); font-style: italic; opacity: 1; }
+table.t-arbre span.calcule { color: var(--ink-3, #6b7080); font-style: italic; }
+table.t-arbre .case-n[aria-invalid="true"] { border-color: var(--danger, #c0392b); }
+table.t-arbre .note { display: block; margin-top: 2px; font-size: 11px; line-height: 1.2; text-align: right; white-space: normal; }
+table.t-arbre .note.non-reparti { color: var(--warn-ink, #8a5a00); }
+table.t-arbre .note.erreur { color: var(--danger, #c0392b); font-weight: 600; }
+
+/* Écart avec la paie. */
+table.t-arbre td.a-conflit .case-n { border-color: var(--warn, #d68a00); box-shadow: inset 3px 0 0 var(--warn, #d68a00); }
+table.t-arbre td.a-conflit .case-n { padding-left: 18px; }
+table.t-arbre .marque-conflit { position: absolute; top: 10px; left: 7px; width: 16px; height: 16px; border: 0; border-radius: 0; background: var(--warn, #d68a00); color: #fff; font-size: 11px; font-weight: 700; line-height: 16px; cursor: pointer; }
+
+.barre-arbre { margin-top: 4px; }
+.niveaux-deduits { margin: 12px 0 0; font-size: var(--fs-sm); text-align: right; }
+.garde-arbre { margin-top: 12px; }
+table.t-arbre tr.niv-2 th .lib-site { padding: 6px 0 0 12px; font-weight: 600; color: var(--navy); }
