@@ -49,13 +49,12 @@ def periode_ou_ouvrir(db: Session, p: Principal, annee: int, mois: int) -> Perio
 
 def ecrire_ca_global(db: Session, p: Principal, per: Periode, ca: Decimal | None) -> None:
     """CA global du mois (None = effacé, la marge globale avec lui), sans toucher à la marge sinon.
-    409 si le CA du mois est saisi par site ou service. Pas de commit."""
+    409 si du CA ou de la marge du mois est saisi par site ou par case. Pas de commit."""
     ctx = saisies.contexte(db, per.id)
-    niveau, defaut = saisies.niveau_groupe(ctx, "ca_marge")
-    if not defaut and niveau != "global":
+    if any(i in ("ca", "marge") and (si, se) != (None, None) for i, si, se in ctx.lignes):
         raise HTTPException(409, "Le CA de ce mois est saisi par site ou service")
     marge = ctx.lignes.get(("marge", None, None))
-    saisies.ecrire(db, p.user_id, per.id, "ca_marge", "global",
+    saisies.ecrire(db, p.user_id, per.id, "ca_marge",
                    {(None, None): {"ca": ca, "marge": marge if ca is not None else None}})
 
 

@@ -1,6 +1,6 @@
 """Pilotage manuel du mois (feuilles RÉSUMÉ et MENSUEL de l'Excel) : budgets, et saisie du CA,
-de la marge et de l'activité (OR, devis, factures) à un niveau par mois et par groupe : global,
-site, service ou case site x service.
+de la marge et de l'activité (OR, devis, factures) en arbre : Total, sites et cases
+site x service, chaque chiffre gardé au niveau où il est saisi.
 
 La lecture ne crée jamais de période ; une écriture ouvre le mois s'il ne l'est pas encore.
 """
@@ -165,70 +165,43 @@ def _taux_txt(ca: Decimal | None, marge: Decimal | None) -> str | None:
     return taux if isinstance(taux, str) or taux is None else str(taux)
 
 
-def _vue_saisies(db: Session, scope: Scope, groupe: str, annee: int, mois: int,
-                 niveau: str | None = None) -> dict:
-    """`niveau` : niveau à afficher (par défaut celui en base, sinon celui du dernier mois saisi,
-    sinon celui des employés). Si l'affiché diffère de celui en base, chaque case porte
-    `propose` (anciennes valeurs d'un niveau plus fin, additionnées) ; ce qui ne se range pas
-    dans une case est dans `a_repartir`."""
+def _vue_saisies(db: Session, scope: Scope, groupe: str, annee: int, mois: int) -> dict:
+    """Arbre du groupe (Total, sites, cases site x service) réduit au périmètre : une entrée par
+    ligne visible, dans l'ordre de l'arbre, chaque chiffre à son niveau de saisie."""
     pid = saisies.periode_id(db, annee, mois)
     ctx = saisies.contexte(db, pid)
-
-    def vu(c: nv.CaseResolue) -> bool:
-        return saisies.case_visible(ctx, scope, c.site_id, c.service_id)
-
-    en_base, defaut = saisies.niveau_groupe(ctx, groupe)
-    enregistre = None if defaut else en_base
-    if niveau is None:
-        niveau = enregistre or saisies.niveau_precedent(db, annee, mois, groupe) or en_base
-    res = saisies.resolution(ctx, groupe, niveau)
-    cases = [c for c in res.cases if vu(c)]
+    a = saisies.arbre(ctx, groupe)
+    vues = saisies.visibles(ctx, scope, a)
     inds = nv.GROUPES[groupe]
-    totaux = nv.totaliser(cases, inds)
-    proposes: dict[nv.Cle, dict[str, Decimal]] = {}
-    a_repartir: dict[str, Decimal] = {}
-    if enregistre is not None and enregistre != niveau:
-        source = [c for c in saisies.resolution(ctx, groupe, enregistre).cases if vu(c)]
-        if nv.plus_fin(enregistre, niveau):
-            proposes = nv.projeter(source, niveau, inds)
-            cibles = {c.cle for c in cases}
-            for k in [k for k in proposes if k not in cibles]:
-                for ind, v in proposes.pop(k).items():
-                    a_repartir[ind] = a_repartir.get(ind, Decimal(0)) + v
-        else:
-            for ind, t in nv.totaliser(source, inds).items():
-                if t.valeur is not None and any(c.valeurs[ind].origine == "saisi" for c in source):
-                    a_repartir[ind] = t.valeur
-        for ind in nv.MOYENNE:  # une moyenne ne se répartit pas : pas de reste à répartir
-            a_repartir.pop(ind, None)
-    vus_sites = {c.site_id for c in cases}
-    vus_services = {c.service_id for c in cases}
+    totaux = saisies.totaux(a, vues)
+    vus_sites = {si for si, _se in vues}
+    vus_services = {se for _si, se in vues}
     out = {
         "annee": annee, "mois": mois, "groupe": groupe, "periode_id": pid,
-        "indicateurs": list(inds), "niveau": niveau, "niveau_par_defaut": defaut,
-        "niveau_enregistre": enregistre,
+        "indicateurs": list(inds),
         "sites": [{"id": i, "libelle": r.libelle} for i, r in ctx.sites.items()
                   if (r.actif or i in vus_sites) and _libelle_permis(scope, "site", r.libelle)],
         "services": [{"id": i, "libelle": r.libelle, "productif": r.productif}
                      for i, r in ctx.services.items()
                      if (r.actif or i in vus_services)
                      and _libelle_permis(scope, "service", r.libelle)],
-        "cases": [{"site_id": c.site_id, "service_id": c.service_id,
+        "cases": [{"site_id": k[0], "service_id": k[1], "niveau": nv.niveau_de(*k),
                    "valeurs": {i: {"saisi": _txt_opt(v.saisi), "employes": _txt_opt(v.employes),
                                    "valeur": _txt_opt(v.valeur), "origine": v.origine,
                                    "ecart": _txt_opt(v.ecart), "conflit": v.conflit,
-                                   "propose": _txt_opt(proposes.get(c.cle, {}).get(i))}
-                               for i, v in c.valeurs.items()}}
-                  for c in cases],
+                                   "exces": _txt_opt(v.exces), "complet": v.complet,
+                                   "saisie_dessous": v.saisie_dessous}
+                               for i, v in a.noeuds[k].valeurs.items()}}
+                  for k in vues],
         "totaux": {i: {"valeur": _txt_opt(t.valeur), "partiel": t.partiel,
                        "renseignes": t.renseignes, "attendus": t.attendus}
                    for i, t in totaux.items()},
-        "a_repartir": {i: format(v, "f") for i, v in a_repartir.items()},
     }
     if groupe == "ca_marge":
         out["taux_marge"] = _taux_txt(totaux["ca"].valeur, totaux["marge"].valeur)
-        for c, sortie in zip(cases, out["cases"], strict=True):
-            sortie["taux_marge"] = _taux_txt(c.valeurs["ca"].valeur, c.valeurs["marge"].valeur)
+        for k, sortie in zip(vues, out["cases"], strict=True):
+            v = a.noeuds[k].valeurs
+            sortie["taux_marge"] = _taux_txt(v["ca"].valeur, v["marge"].valeur)
     return out
 
 
@@ -236,13 +209,12 @@ def _vue_saisies(db: Session, scope: Scope, groupe: str, annee: int, mois: int,
 def lire_saisies(
     groupe: Literal["ca_marge", "activite", "obj_ca_marge", "obj_activite"],
     annee: int = Query(ge=2000, le=2100), mois: int = Query(ge=1, le=12),
-    niveau: Literal["global", "site", "service", "cellule"] | None = None,
     p: Principal = Depends(current_principal), db: Session = Depends(get_db),
 ):
     authorize(p, "import:read")
     if groupe in GROUPES_MARGE:
         authorize(p, "marge:read")
-    return _vue_saisies(db, scope_for(db, p), groupe, annee, mois, niveau)
+    return _vue_saisies(db, scope_for(db, p), groupe, annee, mois)
 
 
 class CaseIn(BaseModel):
@@ -253,7 +225,7 @@ class CaseIn(BaseModel):
 
 class SaisiesIn(Mois):
     groupe: str
-    niveau: str
+    niveau: str | None = None  # ancien champ, ignoré : chaque ligne garde son propre niveau
     cases: list[CaseIn] = Field(max_length=5000)
 
 
@@ -264,56 +236,66 @@ _CA_MARGE = {"ca_marge": ("ca", "marge", MARGE_SANS_CA),
              "obj_ca_marge": ("obj_ca", "obj_marge", OBJ_MARGE_SANS_CA)}
 
 
-def _valider_saisies(ctx: saisies.Contexte, body: SaisiesIn) -> dict[nv.Cle, dict]:
-    """Contrôle toutes les cases avant toute écriture : clé de case -> {indicateur: valeur ou
-    None si effacée}."""
-    if body.niveau not in nv.NIVEAUX:
-        raise HTTPException(422, "Niveau inconnu")
-    inds = nv.GROUPES[body.groupe]
-    cles = [(c.site_id, c.service_id) for c in body.cases]
+EXCES = ("Le chiffre saisi est plus petit que la somme des lignes saisies en dessous : corrigez "
+         "l'une ou l'autre")
+HORS_ARBRE = "Une ligne par service seul ne se saisit plus : choisissez un site"
+
+
+def _valider_saisies(ctx: saisies.Contexte, groupe: str,
+                     cases: list[CaseIn]) -> dict[nv.Cle, dict]:
+    """Contrôle toutes les lignes avant toute écriture, sur l'arbre tel qu'il serait après
+    écriture : clé de ligne -> {indicateur: valeur ou None si effacée}."""
+    inds = nv.GROUPES[groupe]
+    cles = [(c.site_id, c.service_id) for c in cases]
     if len(set(cles)) != len(cles):
         raise HTTPException(422, "Case en double")
-    existant = {c.cle: c for c in saisies.resolution(ctx, body.groupe, body.niveau).cases}
     out: dict[nv.Cle, dict] = {}
-    for c in body.cases:
+    for c in cases:
         cle = (c.site_id, c.service_id)
-        if nv.niveau_de(*cle) != body.niveau:
-            raise HTTPException(422, "Case incohérente avec le niveau de saisie")
         if (c.site_id is not None and c.site_id not in ctx.sites) or (
                 c.service_id is not None and c.service_id not in ctx.services):
             raise HTTPException(422, "Site ou service inconnu")
+        if nv.niveau_de(*cle) not in nv.NIVEAUX:
+            raise HTTPException(422, HORS_ARBRE)
         if any(i not in inds for i in c.valeurs):
             raise HTTPException(422, "Indicateur inconnu")
         vals = {i: _valeur_activite(v, negatif=(i in ("marge", "obj_marge")))
                 for i, v in c.valeurs.items()}
         if any(i in _NOMBRES and not _entier(v) for i, v in vals.items()):
             raise HTTPException(422, OBJECTIF_ENTIER)
-        if body.groupe in _CA_MARGE:
-            i_ca, i_marge, message = _CA_MARGE[body.groupe]
-            marge = vals[i_marge] if i_marge in vals else ctx.lignes.get((i_marge, *cle))
-            if marge is not None:
-                # CA de la même case : celui envoyé, sinon celui déjà saisi, sinon celui des
-                # employés (réel seulement)
-                ca = vals[i_ca] if i_ca in vals else ctx.lignes.get((i_ca, *cle))
-                if ca is None and cle in existant:
-                    ca = getattr(existant[cle].valeurs[i_ca], "employes", None)
-                if ca is None:
-                    raise HTTPException(422, message)
         out[cle] = vals
+    if not out:
+        return out
+    lignes = dict(ctx.lignes)
+    for (si, se), vals in out.items():
+        for i, v in vals.items():
+            if v is None:
+                lignes.pop((i, si, se), None)
+            else:
+                lignes[(i, si, se)] = v
+    a = saisies.arbre(ctx, groupe, lignes)
+    if groupe in _CA_MARGE:
+        # une marge saisie veut un CA sur la même ligne (saisi, des employés ou du dessous), y
+        # compris sur les lignes du dessus dont le CA venait d'une ligne effacée
+        i_ca, i_marge, message = _CA_MARGE[groupe]
+        touchees = {k for cle in out for k in (cle, *nv.ancetres(cle)) if k in a.noeuds}
+        for cle in touchees:
+            if lignes.get((i_marge, *cle)) is not None \
+                    and a.noeuds[cle].valeurs[i_ca].valeur is None:
+                raise HTTPException(422, message)
+    for cle, vals in out.items():
+        for k in (cle, *nv.ancetres(cle)):
+            # une case effacée sans employés sort de l'arbre : seuls ses ancêtres restent
+            if k in a.noeuds and any(a.noeuds[k].valeurs[i].exces is not None for i in vals):
+                raise HTTPException(422, EXCES)
     return out
 
 
-def _verifier_perimetre(ctx: saisies.Contexte, scope: Scope, groupe: str, niveau: str,
-                        valides: dict[nv.Cle, dict]) -> None:
-    """403 si une case sort du périmètre ; changer de niveau ou saisir au niveau global exige un
-    périmètre non restreint (avant toute écriture)."""
-    if scope.unrestricted:
-        return
-    inds = nv.GROUPES[groupe]
-    actuel = nv.niveau_des_lignes([(si, se) for (i, si, se) in ctx.lignes if i in inds])
-    if niveau == "global" or (actuel is not None and actuel != niveau):
-        raise HTTPException(403, "Accès refusé")
-    if any(not saisies.case_visible(ctx, scope, si, se) for si, se in valides):
+def _verifier_perimetre(ctx: saisies.Contexte, scope: Scope, cles) -> None:
+    """403 si une ligne sort du périmètre (un périmètre restreint ne voit jamais le Total), sur
+    les seules clés envoyées : avant tout contrôle qui lit d'autres lignes (un 422 d'excès ou de
+    marge sans CA renseignerait sur des chiffres hors périmètre)."""
+    if any(not saisies.case_visible(ctx, scope, si, se) for si, se in cles):
         raise HTTPException(403, "Accès refusé")
 
 
@@ -327,14 +309,18 @@ def saisir_saisies(
     if body.groupe in GROUPES_MARGE:
         authorize(p, "marge:read")
     scope = scope_for(db, p)
-    ctx = saisies.contexte(db, saisies.periode_id(db, body.annee, body.mois))
-    valides = _valider_saisies(ctx, body)  # 422 avant toute ouverture du mois
-    _verifier_perimetre(ctx, scope, body.groupe, body.niveau, valides)
+    pid = saisies.periode_id(db, body.annee, body.mois)
+    # avant de lire : deux écritures simultanées (un site, une de ses cases) ne passent pas
+    # chacune le contrôle d'excès sur un état périmé
+    saisies.verrouiller_periodes(db, {pid} if pid else set())
+    ctx = saisies.contexte(db, pid)
+    _verifier_perimetre(ctx, scope, [(c.site_id, c.service_id) for c in body.cases])
+    valides = _valider_saisies(ctx, body.groupe, body.cases)  # 422 avant toute ouverture du mois
     if ctx.periode_id is None and all(v is None for vals in valides.values()
                                       for v in vals.values()):
         return _vue_saisies(db, scope, body.groupe, body.annee, body.mois)
     per = periode_ou_ouvrir(db, p, body.annee, body.mois)
-    saisies.ecrire(db, p.user_id, per.id, body.groupe, body.niveau, valides)
+    saisies.ecrire(db, p.user_id, per.id, body.groupe, valides)
     db.commit()
     return _vue_saisies(db, scope, body.groupe, body.annee, body.mois)
 
@@ -364,10 +350,8 @@ def trancher_conflit(
     if not saisies.case_visible(ctx, scope, body.site_id, body.service_id):
         raise HTTPException(403, "Accès refusé")
     cle = (body.site_id, body.service_id)
-    niveau = nv.niveau_de(*cle)
-    cases = saisies.resolution(ctx, "ca_marge", niveau).cases
-    case = next((c for c in cases if c.cle == cle), None)
-    v = case.valeurs[body.indicateur] if case else None
+    noeud = saisies.arbre(ctx, "ca_marge").noeuds.get(cle)
+    v = noeud.valeurs[body.indicateur] if noeud else None
     if (v is None or not v.conflit or v.saisi != body.saisie or v.employes != body.employes
             or not saisies.trancher(db, p.user_id, ctx.periode_id, body.indicateur, *cle,
                                     body.choix, v.employes)):
@@ -387,7 +371,7 @@ class TotalAnnuelIn(BaseModel):
 class AnneeIn(BaseModel):
     annee: int = Field(ge=2000, le=2100)
     groupe: Literal["obj_ca_marge", "obj_activite"]
-    niveau: Literal["global", "site", "service", "cellule"]
+    niveau: str | None = None  # ancien champ, ignoré
     cases: list[TotalAnnuelIn] = Field(max_length=5000)
     # fiscal : exercice d'avril `annee` à mars `annee + 1` (le reste va sur mars)
     calendrier: Calendrier = "civil"
@@ -409,6 +393,27 @@ def repartir_annee(total: Decimal, moyenne: bool) -> list[Decimal]:
     return [-m if signe else m for m in mois]
 
 
+def _mensuels(totaux: dict[nv.Cle, dict[str, Decimal | None]]) -> dict[nv.Cle, dict[str, list]]:
+    """12 valeurs mensuelles de chaque ligne envoyée, cohérentes avec l'arbre chaque mois : une
+    ligne vaut la somme mensuelle des lignes envoyées sous elle, plus son propre reste réparti
+    (sinon le reste de chaque ligne, tombé sur le dernier mois, rendrait ce mois incohérent).
+    Reste négatif : l'objectif annuel est plus petit que ceux du dessous, 422."""
+    out: dict[nv.Cle, dict[str, list]] = {cle: {} for cle in totaux}
+    for cle in sorted(totaux, key=lambda k: -len(nv.ancetres(k))):  # du bas vers le haut
+        for i, t in totaux[cle].items():
+            if t is None or i in nv.MOYENNE:
+                out[cle][i] = [t] * 12
+                continue
+            dessous = [k for k, vals in totaux.items() if vals.get(i) is not None and next(
+                (a for a in nv.ancetres(k) if totaux.get(a, {}).get(i) is not None), None) == cle]
+            reste = t - somme([totaux[k][i] for k in dessous])
+            if dessous and reste < 0:  # sans rien dessous, une marge peut être négative
+                raise HTTPException(422, EXCES)
+            out[cle][i] = [somme([out[k][i][m] for k in dessous]) + r
+                           for m, r in enumerate(repartir_annee(reste, False))]
+    return out
+
+
 @router.put("/saisies/annee")
 def repartir_objectif_annuel(
     body: AnneeIn, p: Principal = Depends(current_principal), db: Session = Depends(get_db),
@@ -428,46 +433,49 @@ def repartir_objectif_annuel(
         if c.indicateur in _NOMBRES and not _entier(t):
             raise HTTPException(422, OBJECTIF_ENTIER)
         cle = (c.site_id, c.service_id)
+        if nv.niveau_de(*cle) not in nv.NIVEAUX:
+            raise HTTPException(422, HORS_ARBRE)
         if c.indicateur in totaux.get(cle, {}):
             raise HTTPException(422, "Case en double")
         totaux.setdefault(cle, {})[c.indicateur] = t  # total vide = objectif effacé
     if not totaux:
         return {"annee": body.annee, "calendrier": body.calendrier, "groupe": body.groupe,
-                "niveau": body.niveau, "mois": [], "ecrases": []}
+                "mois": [], "ecrases": []}
     scope = scope_for(db, p)
-    mensuels = {cle: {i: [None] * 12 if t is None else repartir_annee(t, i in nv.MOYENNE)
-                      for i, t in vals.items()}
-                for cle, vals in totaux.items()}
+    calendrier = mois_exercice(body.annee, body.calendrier)
+    pids = {an_m: saisies.periode_id(db, *an_m) for an_m in calendrier}
+    saisies.verrouiller_periodes(db, {x for x in pids.values() if x})
+    ref = saisies.contexte(db, None)
+    _verifier_perimetre(ref, scope, totaux)
+    if any((si is not None and si not in ref.sites) or (se is not None and se not in ref.services)
+           for si, se in totaux):  # avant le calcul des mensuels
+        raise HTTPException(422, "Site ou service inconnu")
+    mensuels = _mensuels(totaux)
     contextes, ecrases = {}, []
-    for rg, (an, m) in enumerate(mois_exercice(body.annee, body.calendrier)):
+    for rg, (an, m) in enumerate(calendrier):
         # tout est contrôlé avant la moindre écriture
-        ctx = saisies.contexte(db, saisies.periode_id(db, an, m))
-        corps = SaisiesIn(annee=an, mois=m, groupe=body.groupe, niveau=body.niveau, cases=[
-            CaseIn(site_id=cle[0], service_id=cle[1],
-                   valeurs={i: _txt_opt(v[rg]) for i, v in vals.items()})
-            for cle, vals in mensuels.items()])
-        valides = _valider_saisies(ctx, corps)
-        _verifier_perimetre(ctx, scope, body.groupe, body.niveau, valides)
+        ctx = saisies.contexte(db, pids[(an, m)])
+        cases = [CaseIn(site_id=cle[0], service_id=cle[1],
+                        valeurs={i: _txt_opt(v[rg]) for i, v in vals.items()})
+                 for cle, vals in mensuels.items()]
+        valides = _valider_saisies(ctx, body.groupe, cases)
         if ctx.periode_id is None and all(v is None for vals in valides.values()
                                           for v in vals.values()):
             continue  # rien à effacer dans un mois jamais ouvert
         contextes[(an, m)] = (ctx, valides)
-        autre_niveau = nv.niveau_des_lignes(
-            [(si, se) for (i, si, se) in ctx.lignes if i in nv.GROUPES[body.groupe]])
-        if (autre_niveau is not None and autre_niveau != body.niveau) or any(
-                ctx.lignes.get((i, *cle)) is not None for cle, vals in valides.items()
-                for i in vals):
-            ecrases.append(m)  # cases remplacées, ou lignes d'un autre niveau effacées
+        if any(ctx.lignes.get((i, *cle)) is not None for cle, vals in valides.items()
+               for i in vals):
+            ecrases.append(m)  # lignes déjà saisies remplacées
     if any(ctx.periode_id is None for ctx, _v in contextes.values()):
         authorize(p, "periode:write")  # même droit que l'ouverture d'un mois
     ecrits = []
     for (an, m), (_ctx, valides) in contextes.items():
         per = periode_ou_ouvrir(db, p, an, m)
-        saisies.ecrire(db, p.user_id, per.id, body.groupe, body.niveau, valides)
+        saisies.ecrire(db, p.user_id, per.id, body.groupe, valides)
         ecrits.append({"annee": an, "mois": m, "cases": [
             {"site_id": cle[0], "service_id": cle[1],
              "valeurs": {i: _txt_opt(v) for i, v in vals.items()}}
             for cle, vals in valides.items()]})
     db.commit()
     return {"annee": body.annee, "calendrier": body.calendrier, "groupe": body.groupe,
-            "niveau": body.niveau, "mois": ecrits, "ecrases": ecrases}
+            "mois": ecrits, "ecrases": ecrases}

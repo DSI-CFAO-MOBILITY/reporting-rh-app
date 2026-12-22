@@ -11,7 +11,6 @@ from sqlalchemy.orm import Session
 
 from app.api.pilotage import GROUPES_MARGE
 from app.db.session import get_db
-from app.kpi import niveaux as nv
 from app.models.auth import Utilisateur
 from app.models.donnees import Periode, Salarie, SituationMensuelle
 from app.models.imports import LotImport
@@ -87,12 +86,8 @@ def _etat_groupes(db: Session, scope: Scope, pid: int, groupes: tuple[str, ...])
     ctx = saisies.contexte(db, pid)
     complets = renseignes = total = 0
     for g in groupes:
-        cases = [
-            c
-            for c in saisies.resolution(ctx, g).cases
-            if saisies.case_visible(ctx, scope, c.site_id, c.service_id)
-        ]
-        for t in nv.totaliser(cases, nv.GROUPES[g]).values():
+        a = saisies.arbre(ctx, g)
+        for t in saisies.totaux(a, saisies.visibles(ctx, scope, a)).values():
             total += 1
             if t.valeur is not None:
                 renseignes += 1

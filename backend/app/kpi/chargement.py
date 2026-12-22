@@ -180,20 +180,22 @@ def charger_periode(db: Session, scope: Scope, annee: int, mois: int) -> Periode
 
 def _saisies_visibles(db: Session, scope: Scope, pid: int) -> tuple[tuple[Saisie, ...],
                                                                    tuple[Saisie, ...]]:
-    """Valeurs saisies ou calculées des deux groupes (CA et marge, activité) à leur niveau, dans
-    le périmètre : (cases avec valeur, cases attendues restées vides)."""
+    """Valeurs saisies ou calculées des groupes, rangées sans double compte (`repartition`), dans
+    le périmètre : (lignes avec valeur, lignes attendues restées vides)."""
     ctx = rs.contexte(db, pid)
     avec: list[Saisie] = []
     vides: list[Saisie] = []
     for groupe in nv.GROUPES:
-        for case in rs.resolution(ctx, groupe).cases:
-            site, service = ctx.sites.get(case.site_id), ctx.services.get(case.service_id)
-            if not rs.dans_perimetre(scope, site and site.libelle, service and service.libelle):
-                continue
-            for ind, v in case.valeurs.items():
-                (avec if v.valeur is not None else vides).append(Saisie(
+        a = rs.arbre(ctx, groupe)
+        for ind in nv.GROUPES[groupe]:
+            for (si, se), valeur in nv.repartition(a, ind):
+                site, service = ctx.sites.get(si), ctx.services.get(se)
+                if not rs.dans_perimetre(scope, site and site.libelle,
+                                         service and service.libelle):
+                    continue
+                (avec if valeur is not None else vides).append(Saisie(
                     service and service.libelle, site and site.libelle, site and site.type_site,
-                    ind, v.valeur))
+                    ind, valeur))
     return tuple(avec), tuple(vides)
 
 

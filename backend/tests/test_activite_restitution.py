@@ -206,9 +206,10 @@ def put(c, lignes, **kw):
 
 
 def valeurs(j):
-    """Valeurs renseignées d'une réponse de saisie : (site, service, indicateur) -> valeur."""
+    """Valeurs saisies d'une réponse de saisie (pas les sommes des lignes du dessous) :
+    (site, service, indicateur) -> valeur."""
     return {(x["site_id"], x["service_id"], i): v["valeur"] for x in j["cases"]
-            for i, v in x["valeurs"].items() if v["valeur"] is not None}
+            for i, v in x["valeurs"].items() if v["saisi"] is not None}
 
 
 def ln(db, site, service, indicateur, valeur):
@@ -701,7 +702,8 @@ def test_api_mensuel_objectif_global_masque_par_un_filtre_de_perimetre(make_clie
                                            "valeurs": {"obj_ventes": "2"}}])
     assert D(get(c, "mensuel", annee=2026, mois=1, site="Douala").json()["objectifs"]["ventes"]) \
         == 7
-    assert D(get(c, "mensuel", annee=2026, mois=1).json()["objectifs"]["ventes"]) == 9
+    # le Total garde son objectif saisi (10) : les sites (9) en laissent 1 non réparti
+    assert D(get(c, "mensuel", annee=2026, mois=1).json()["objectifs"]["ventes"]) == 10
 
 
 def test_api_sans_droit_marge_aucun_objectif_de_ca_ni_de_marge(make_client, db):
