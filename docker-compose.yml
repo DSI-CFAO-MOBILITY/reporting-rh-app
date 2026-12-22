@@ -50,6 +50,7 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-}
       SMTP_TLS: ${SMTP_TLS:-true}
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
       CORS_ORIGINS: ${CORS_ORIGINS:-[]}
       IMPORT_DIR: /data/import
       IMPORT_SCAN_MINUTES: ${IMPORT_SCAN_MINUTES:-30}

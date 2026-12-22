@@ -239,6 +239,25 @@ def me(principal: Principal = Depends(session_principal)) -> dict:
     return _me(principal)
 
 
+# Droits qui ouvrent l'Administration (comme `DROITS_ADMIN` côté écran) : un seul suffit.
+DROITS_ADMIN = ("saisie:read", "users:read", "referentiel:read")
+
+
+@router.get("/contact-aide")
+def contact_aide(principal: Principal = Depends(session_principal),
+                 db: Session = Depends(get_db)) -> dict:
+    """Destinataires du lien « Besoin d'aide » : le support applicatif pour un administrateur,
+    les administrateurs RH actifs (ceux qui importent la paie) pour les autres."""
+    if any(is_allowed(principal, d) for d in DROITS_ADMIN):
+        support = settings.SUPPORT_EMAIL
+        return {"support": True, "destinataires": [support] if support else []}
+    actifs = db.scalars(select(Utilisateur).where(Utilisateur.actif.is_(True))
+                        .order_by(Utilisateur.id))
+    return {"support": False, "destinataires": [
+        u.email for u in actifs
+        if u.id != principal.user_id and is_allowed(to_principal(u), "import:write")]}
+
+
 # Réglages d'affichage de l'utilisateur connecté (chacun ne voit que les siens).
 CLE_PREFERENCE = Path(pattern=r"^(graphes|groupes|guide|filtres)\.[a-z_]{1,30}$")
 

@@ -181,3 +181,13 @@ def test_dop_equipment_voit_equipment_et_winpart(make_client):
     assert set(regles) == {"equipment", "winpart"}
     assert regles["winpart"] == {"Winpart", "Motul", "Autofast"}
     assert "SAV Chariot" in regles["equipment"] and "Commerce VN" not in regles["equipment"]
+
+
+def test_contact_aide_selon_le_profil(make_client, monkeypatch):
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "SUPPORT_EMAIL", "support@exemple.invalid")
+    admin = make_client(ADMIN).get(f"{API}/auth/contact-aide").json()
+    assert admin == {"support": True, "destinataires": ["support@exemple.invalid"]}
+    drh = make_client(DRH).get(f"{API}/auth/contact-aide").json()
+    assert drh["support"] is False and ADMIN in drh["destinataires"] and DRH not in drh["destinataires"]
+    assert make_client().get(f"{API}/auth/contact-aide").status_code == 401

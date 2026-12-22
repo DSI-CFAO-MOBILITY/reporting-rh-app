@@ -60,3 +60,17 @@ export function useChangerPreferenceMail() {
 
 export const desabonner = (jeton: string) =>
   api<{ status: string }>('/notifications/desabonner', { method: 'POST', body: JSON.stringify({ jeton }) })
+
+/** Destinataires du lien « Besoin d'aide » du menu Aide (support pour un administrateur, administrateurs RH sinon). */
+export interface ContactAide {
+  support: boolean
+  destinataires: string[]
+}
+export const useContactAide = (actif: boolean) =>
+  useQuery({
+    queryKey: ['contact-aide'],
+    queryFn: () => api<ContactAide>('/auth/contact-aide'),
+    enabled: actif,
+    staleTime: 5 * 60_000,
+    retry: queryRetry,
+  })

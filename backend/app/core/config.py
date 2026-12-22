@@ -39,6 +39,8 @@ class Settings(BaseSettings):
     SMTP_TLS: bool = True
     # Recette : seules adresses (virgules) autorisées à recevoir un e-mail. Vide : aucune limite.
     MAIL_DESTINATAIRES_AUTORISES: str = ""
+    # Adresse du support applicatif, proposée aux administrateurs dans le menu Aide. Vide : aucune.
+    SUPPORT_EMAIL: str = ""
 
     # Dossier où la paie dépose BrutFinalMMAA.csv (chaque fichier reçu est rangé en base puis
     # retiré). Vide : surveillance coupée.

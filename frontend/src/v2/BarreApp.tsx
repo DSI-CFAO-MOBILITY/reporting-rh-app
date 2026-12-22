@@ -1,6 +1,6 @@
 import { useEffect, useState, type MouseEvent as ClicReact } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { useMarquerLue, useNotifications, useToutLu } from '../api/notifications'
+import { useContactAide, useMarquerLue, useNotifications, useToutLu } from '../api/notifications'
 import { useAuth } from '../auth/AuthContext'
 import { doux, naviguerDoux } from '../lib/doux'
 import { accesAdmin } from '../lib/droits'
@@ -33,6 +33,7 @@ export default function BarreApp() {
   const { pathname, search } = useLocation()
   const navigate = useNavigate()
   const [pop, setPop] = useState<Pop>(null)
+  const contact = useContactAide(pop === 'aide').data
   const [menu, setMenu] = useState(false)
   const { data } = useNotifications()
   const marquer = useMarquerLue()
@@ -182,7 +183,7 @@ export default function BarreApp() {
                   </ul>
                   <h3 className="ga-sec">Besoin d’aide</h3>
                   <div className="pied">
-                    <a href={`mailto:?subject=${encodeURIComponent(`Reporting RH : ${pathname}`)}`}><span className="ga-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" /><path d="m3 7 9 6 9-6" /></svg></span><span>Écrire à un administrateur RH</span></a>
+                    <a href={`mailto:${(contact?.destinataires ?? []).join(',')}?subject=${encodeURIComponent(`Aide : ${document.title}`)}`}><span className="ga-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" /><path d="m3 7 9 6 9-6" /></svg></span><span>{(contact?.support ?? !!admin) ? 'Écrire au support' : 'Écrire à un administrateur RH'}</span></a>
                   </div>
                 </div>
               )}
