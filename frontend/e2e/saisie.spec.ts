@@ -22,7 +22,7 @@ test('pilotage d’un mois sans paie : données saisies au total, taux de marge 
 
   await page.getByRole('link', { name: 'Saisir les résultats financiers' }).click()
   await expect(page.getByRole('heading', { name: 'Données : octobre 2026' })).toBeVisible()
-  const grille = page.getByRole('treegrid')
+  const grille = page.getByRole('treegrid', { name: /^Finances/ })
   await grille.getByRole('textbox', { name: /^Chiffre d’affaires, réalisé, Total/ }).fill('1 000 000')
   await grille.getByRole('textbox', { name: /^Marge, réalisé, Total/ }).fill('-250 000')
   await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()

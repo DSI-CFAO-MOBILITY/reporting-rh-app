@@ -16,7 +16,10 @@ import './saisie-arbre.css'
 /* « Données du mois » (maquette docs/maquettes/pilotage-arbre, décision du 21/12/2026) : un seul tableau en
    arbre Total › sites › services (treegrid), Réalisé et Objectif côte à côte par indicateur. Chaque chiffre est
    gardé au niveau où il est saisi ; une ligne parente vide montre en gris la somme des lignes du dessous
-   (moyenne pour la productivité). Les quatre groupes du serveur sont lus et enregistrés séparément. */
+   (moyenne pour la productivité). Les quatre groupes du serveur sont lus et enregistrés séparément.
+   Décision du 22/12/2026 : deux blocs (Finances, Activité) ; les objectifs de ventes, clients et productivité,
+   sans réalisé en regard, se saisissent au total sur une ligne « Objectifs du mois », sauf s'ils sont déjà
+   saisis plus bas (ils restent alors en colonnes). */
 
 type T = 'm' | 'n' | 'd'
 interface Ind { k: string; lib: string; titre?: string; r?: string; o?: string; fam: 'fin' | 'act'; t: T; moy?: boolean; taux?: boolean }
@@ -40,6 +43,9 @@ const NOM_G: Record<Groupe, string> = { ca_marge: 'Résultats financiers', activ
 const MARGE: Groupe[] = ['ca_marge', 'obj_ca_marge']
 const SIGNE = new Set(['marge', 'obj_marge'])
 const ENTIERS = new Set(['obj_ventes', 'obj_clients', 'obj_factures'])
+/** Objectifs sans réalisé en regard : saisis au total, hors tableau. */
+const AU_TOTAL = new Set(['obj_ventes', 'obj_clients', 'obj_productivite'])
+const BLOCS = [{ fam: 'fin', titre: 'Finances' }, { fam: 'act', titre: 'Activité' }] as const
 
 interface Col { cle: string; d: Ind; role: 'Réalisé' | 'Objectif' | 'Taux'; t: T | '%'; calc?: boolean }
 const COLS: Col[] = IND.flatMap((d) => [
@@ -160,6 +166,9 @@ export default function SaisieDonnees() {
     const r = lire(brouillon[id]?.[cle], cle)
     return !!r.err || r.v !== saisiSrv(id, cle)
   }, [brouillon, saisiSrv])
+  // Objectif « au total » déjà saisi sous le total (serveur) : il reste en colonne pour ne rien cacher.
+  const enLigne = useMemo(() => new Set(cols.filter((c) => AU_TOTAL.has(c.cle) && L.T
+    && !lignes.some((l) => l.id !== 'T' && srv[l.id]?.[c.cle]?.saisi != null)).map((c) => c.cle)), [cols, L, lignes, srv])
   const sale = !lecture && lignes.some((l) => cols.some((c) => !c.calc && change(l.id, c.cle)))
 
   // Valeur d'une ligne : saisie, sinon calculée depuis le dessous (somme, moyenne pour la productivité), sinon les employés.
@@ -213,7 +222,6 @@ export default function SaisieDonnees() {
   const [occupe, setOccupe] = useState(false)
   const quitterVers = useRef<string | null>(null)
   const [teteActive, setTeteActive] = useState<string | null>(null)
-  const tableRef = useRef<HTMLTableElement>(null)
   const focusApres = useRef<string | null>(null)
   useEffect(() => {
     const sel = focusApres.current; if (!sel) return
@@ -245,10 +253,10 @@ export default function SaisieDonnees() {
     return (Object.keys(NOM_G) as Groupe[]).filter((g) => fin[g]).map((g) => `${NOM_G[g]} ${mots[fin[g]!]}`).join(' · ') || 'rien de saisi'
   }
 
-  const selCase = (id: string, cle: string) => `.t-arbre td[data-r="${id}"][data-c="${cle}"] input`
-  const plier = (si: number) => {
+  const selCase = (id: string, cle: string) => `[data-r="${id}"][data-c="${cle}"] input`
+  const plier = (si: number, bloc: string) => {
     setOuverts((o) => { const n = new Set(o ?? []); if (n.has(si)) n.delete(si); else n.add(si); return n })
-    focusApres.current = `.t-arbre [data-site="${si}"]`
+    focusApres.current = `.t-arbre[data-bloc="${bloc}"] [data-site="${si}"]`
   }
 
   const premiereErreur = () => {
@@ -330,11 +338,12 @@ export default function SaisieDonnees() {
 
   // Collage depuis Excel : bloc de cellules à partir de la case, sur les lignes affichées.
   const coller = (e: ClipboardEvent<HTMLTableElement>) => {
+    const table = e.currentTarget
     const td = (e.target as Element).closest('td[data-r]') as HTMLElement | null; if (!td) return
     const txt = e.clipboardData.getData('text'); if (!/[\t\n]/.test(txt.trim())) return
     e.preventDefault()
     const rangs = txt.replace(/\r/g, '').replace(/\n$/, '').split('\n').map((r) => r.split('\t'))
-    const trs = [...tableRef.current!.querySelectorAll('tbody tr')], i0 = trs.indexOf(td.parentElement!)
+    const trs = [...table.querySelectorAll('tbody tr')], i0 = trs.indexOf(td.parentElement!)
     const j0 = [...td.parentElement!.querySelectorAll('td[data-r]')].indexOf(td)
     const maj: [string, string, string][] = []
     rangs.forEach((r, di) => {
@@ -351,7 +360,8 @@ export default function SaisieDonnees() {
     const t = e.target as HTMLElement
     const tete = t.closest('tbody th'), inp = t.closest('td[data-r] input') as HTMLInputElement | null
     if (!tete && !inp) return
-    const tr = t.closest('tr')!, trs = [...tableRef.current!.querySelectorAll('tbody tr')], i = trs.indexOf(tr)
+    const table = e.currentTarget, bloc = table.dataset.bloc!
+    const tr = t.closest('tr')!, trs = [...table.querySelectorAll('tbody tr')], i = trs.indexOf(tr)
     const cases = (x: Element) => [...x.querySelectorAll<HTMLInputElement>('td[data-r] input')]
     const vers = (el: HTMLElement | null | undefined) => { if (el) { e.preventDefault(); el.focus(); if (el instanceof HTMLInputElement) el.select() } }
     if (inp) {
@@ -370,10 +380,10 @@ export default function SaisieDonnees() {
     if (e.key === 'ArrowUp') return vers(heads[i - 1])
     if (e.key === 'Home') return vers(heads[0])
     if (e.key === 'End') return vers(heads[heads.length - 1])
-    if (e.key === 'ArrowRight') { if (l.niv === 2 && !ouvert(l) && l.enfants.length) { e.preventDefault(); return plier(l.site_id!) } return vers(cases(tr)[0]) }
+    if (e.key === 'ArrowRight') { if (l.niv === 2 && !ouvert(l) && l.enfants.length) { e.preventDefault(); return plier(l.site_id!, bloc) } return vers(cases(tr)[0]) }
     if (e.key === 'ArrowLeft') {
-      if (l.niv === 2 && ouvert(l)) { e.preventDefault(); return plier(l.site_id!) }
-      if (l.parent) return vers(tableRef.current!.querySelector<HTMLElement>(`tr[data-ligne="${l.parent}"] th [tabindex]`))
+      if (l.niv === 2 && ouvert(l)) { e.preventDefault(); return plier(l.site_id!, bloc) }
+      if (l.parent) return vers(table.querySelector<HTMLElement>(`tr[data-ligne="${l.parent}"] th [tabindex]`))
     }
   }
 
@@ -387,18 +397,14 @@ export default function SaisieDonnees() {
     return null
   }
 
-  const cellule = (l: Ligne, c: Col) => {
-    if (c.calc) { const x = taux(l.id); return <td key={c.cle} className="n calc" data-r={l.id} data-c={c.cle}>{x == null ? <span className="t-neutre">—</span> : pct(x)}</td> }
+  /** Contenu d'une case : chiffre (lecture seule) ou champ, note dessous. */
+  const entree = (l: Ligne, c: Col, aConflit = false) => {
     const r = calcul(l.id, c.cle), t = c.d.t
-    const aConflit = conflit && conflit.l.id === l.id && conflit.cle === c.cle
-    const cls = `n${aConflit ? ' a-conflit' : ''}`
-    if (lecture) {
-      return <td key={c.cle} className={cls}>{r.v == null ? <span className="t-neutre">—</span> : <span className={r.saisi == null ? 'calcule' : undefined}>{fmt(r.v, t)}</span>}{note(r, t)}</td>
-    }
+    if (lecture) return <>{r.v == null ? <span className="t-neutre">—</span> : <span className={r.saisi == null ? 'calcule' : undefined}>{fmt(r.v, t)}</span>}{note(r, t)}</>
     const ph = r.saisi == null && !r.err && r.dessous != null ? fmt(r.dessous, t) : ''
     const lab = `${c.d.titre ?? c.d.lib}, ${c.role.toLowerCase()}, ${nomLigne(l)}${ph ? `, calculé : ${ph}` : ''}`
     return (
-      <td key={c.cle} className={cls} data-r={l.id} data-c={c.cle}>
+      <>
         <input className={`case-n${ph ? ' calcule' : ''}`} inputMode="decimal" autoComplete="off" aria-label={lab}
           value={brouillon[l.id]?.[c.cle] ?? ''} placeholder={ph} aria-invalid={r.err ? true : undefined}
           onChange={(e) => ecrire(l.id, c.cle, e.target.value)}
@@ -406,25 +412,64 @@ export default function SaisieDonnees() {
         {aConflit && <button type="button" className="marque-conflit" aria-label="Écart avec la paie : voir"
           onClick={() => document.querySelector<HTMLElement>('.avis [data-arbre="garder"]')?.focus()}>!</button>}
         {note(r, t)}
-      </td>
+      </>
     )
   }
 
-  const ligne = (l: Ligne) => (
+  const cellule = (l: Ligne, c: Col) => {
+    if (c.calc) { const x = taux(l.id); return <td key={c.cle} className="n calc" data-r={l.id} data-c={c.cle}>{x == null ? <span className="t-neutre">—</span> : pct(x)}</td> }
+    const aConflit = !!conflit && conflit.l.id === l.id && conflit.cle === c.cle
+    return <td key={c.cle} className={`n${aConflit ? ' a-conflit' : ''}`} data-r={l.id} data-c={c.cle}>{entree(l, c, aConflit)}</td>
+  }
+
+  const ligne = (bloc: string, cs: Col[]) => (l: Ligne) => (
     <tr key={l.id} role="row" aria-level={l.niv} className={`niv-${l.niv}`} data-ligne={l.id} aria-expanded={l.niv === 2 && l.enfants.length ? ouvert(l) : undefined}>
       <th scope="row" role="rowheader">
         {l.niv === 2 && l.enfants.length ? (
           <button type="button" className="pli" data-site={l.site_id!} aria-expanded={ouvert(l)} tabIndex={l.id === actif ? 0 : -1}
-            onFocus={() => setTeteActive(l.id)} onClick={() => plier(l.site_id!)}>
+            onFocus={() => setTeteActive(l.id)} onClick={() => plier(l.site_id!, bloc)}>
             <span className="chevron" aria-hidden="true" />{l.lib}<span className="t-neutre nb-svc">{l.enfants.length}</span>
           </button>
         ) : <span className={`lib${l.niv === 2 ? ' lib-site' : ''}`} tabIndex={l.id === actif ? 0 : -1} onFocus={() => setTeteActive(l.id)}>{l.lib}</span>}
       </th>
-      {cols.map((c) => cellule(l, c))}
+      {cs.map((c) => cellule(l, c))}
     </tr>
   )
 
-  const parInd = IND.filter((d) => cols.some((c) => c.d === d))
+  const tableau = (fam: 'fin' | 'act', titre: string) => {
+    const cs = cols.filter((c) => c.d.fam === fam && !enLigne.has(c.cle))
+    if (!cs.length) return null
+    const inds = IND.filter((d) => cs.some((c) => c.d === d))
+    return (
+      <section key={fam} className="bloc-arbre" aria-labelledby={`bloc-${fam}`}>
+        <h2 id={`bloc-${fam}`} className="titre-bloc">{titre}</h2>
+        {fam === 'act' && enLigne.size > 0 && (
+          <div className="objectifs-total" role="group" aria-labelledby="obj-total">
+            <span id="obj-total" className="lib-obj">Objectifs du mois <span className="t-neutre">(au total)</span></span>
+            {cols.filter((c) => enLigne.has(c.cle)).map((c) => (
+              <label key={c.cle} className="champ-obj" data-r="T" data-c={c.cle}>
+                <span title={c.d.titre}>{c.d.lib}</span>{entree(L.T, c)}
+              </label>
+            ))}
+          </div>
+        )}
+        <div className="arbre-defile">
+          <table data-bloc={fam} className="dense t-admin t-grille t-arbre" role="treegrid" aria-label={`${titre} : résultats et objectifs ${de(moisMin(mois))} ${annee}`}
+            aria-readonly={lecture} onKeyDown={clavier} onPaste={coller}>
+            <colgroup><col className="c-perimetre" />{cs.map((c) => <col key={c.cle + c.role} className={`c-${c.t === '%' ? 'pc' : c.t}`} />)}</colgroup>
+            <thead>
+              <tr>
+                <th scope="col" rowSpan={2} className="perimetre">Périmètre</th>
+                {inds.map((d) => <th key={d.k} scope="colgroup" colSpan={cs.filter((c) => c.d === d).length} className={`n ind fam-${d.fam}`} title={d.titre}>{d.lib}</th>)}
+              </tr>
+              <tr>{cs.map((c) => <th key={c.cle + c.role} scope="col" className={`n role fam-${c.d.fam}${cs.find((x) => x.d === c.d) === c ? ' debut' : ''}`}>{c.role}</th>)}</tr>
+            </thead>
+            <tbody>{visibles.map(ligne(fam, cs))}</tbody>
+          </table>
+        </div>
+      </section>
+    )
+  }
   const toutOuvert = nbSites > 0 && ouv.size >= nbSites
   const nomMois = moisMin(mois)
 
@@ -447,23 +492,10 @@ export default function SaisieDonnees() {
             {nbSites > 0 && <button type="button" className="btn compact" data-arbre="tout"
               onClick={() => { setOuverts(toutOuvert ? new Set() : new Set(lignes.filter((l) => l.niv === 2).map((l) => l.site_id!))); focusApres.current = '[data-arbre="tout"]' }}>
               {toutOuvert ? 'Tout replier' : 'Tout ouvrir'}</button>}
-            <span className="t-neutre unite">Montants en FCFA. Case grise : somme des lignes du dessous ; tapez un chiffre pour la remplacer.</span>
+            <span className="t-neutre unite">Montants en FCFA. Chiffre gris : somme des lignes du dessous ; cliquez dessus pour saisir le vôtre.</span>
           </div>
           {avis && <p className={`avis${avis.ok ? ' info' : ''}`} role={avis.ok ? 'status' : 'alert'}><span>{avis.texte}</span></p>}
-          <div className="arbre-defile">
-            <table ref={tableRef} className="dense t-admin t-grille t-arbre" role="treegrid" aria-label={`Résultats et objectifs ${de(moisMin(mois))} ${annee}`}
-              aria-readonly={lecture} onKeyDown={clavier} onPaste={coller}>
-              <colgroup><col className="c-perimetre" />{cols.map((c) => <col key={c.cle + c.role} className={`c-${c.t === '%' ? 'pc' : c.t}`} />)}</colgroup>
-              <thead>
-                <tr>
-                  <th scope="col" rowSpan={2} className="perimetre">Périmètre</th>
-                  {parInd.map((d) => <th key={d.k} scope="colgroup" colSpan={cols.filter((c) => c.d === d).length} className={`n ind fam-${d.fam}`} title={d.titre}>{d.lib}</th>)}
-                </tr>
-                <tr>{cols.map((c) => <th key={c.cle + c.role} scope="col" className={`n role fam-${c.d.fam}${cols.find((x) => x.d === c.d) === c ? ' debut' : ''}`}>{c.role}</th>)}</tr>
-              </thead>
-              <tbody>{visibles.map(ligne)}</tbody>
-            </table>
-          </div>
+          {BLOCS.map((b) => tableau(b.fam, b.titre))}
           {!lecture && (
             <>
               <p className="t-neutre niveaux-deduits">Enregistré au niveau le plus fin saisi : <span>{niveaux()}</span>.</p>

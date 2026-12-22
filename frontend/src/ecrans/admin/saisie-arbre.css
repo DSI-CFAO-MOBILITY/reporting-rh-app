@@ -48,3 +48,21 @@ table.t-arbre .marque-conflit { position: absolute; top: 10px; left: 7px; width:
 .niveaux-deduits { margin: 12px 0 0; font-size: var(--fs-sm); text-align: right; }
 .garde-arbre { margin-top: 12px; }
 table.t-arbre tr.niv-2 th .lib-site { padding: 6px 0 0 12px; font-weight: 600; color: var(--navy); }
+
+/* Deux blocs (Finances, Activité), décision du 22/12/2026 : colonnes à leur largeur, Périmètre fixe pour aligner les blocs. */
+.bloc-arbre + .bloc-arbre { margin-top: 24px; }
+.titre-bloc { margin: 16px 0 8px; font-size: var(--fs-md, 1rem); font-weight: 600; color: var(--navy); }
+.vue-appli table.dense.t-arbre, table.dense.t-arbre { width: auto; min-width: 0; }
+table.t-arbre col.c-perimetre { width: 240px; }
+table.t-arbre col.c-m { width: 140px; } table.t-arbre col.c-n { width: 96px; }
+@media (max-width: 1300px) { .arbre-defile { overflow-x: auto; } }
+
+/* Case calculée : chiffre gris sans cadre ; le cadre revient au survol et à la saisie. */
+table.t-arbre .case-n.calcule:placeholder-shown:not(:focus):not(:hover) { border-color: transparent; background: transparent; box-shadow: none; }
+
+/* Objectifs saisis au total, sur une ligne au-dessus du bloc Activité. */
+.objectifs-total { display: flex; width: fit-content; max-width: 100%; flex-wrap: wrap; align-items: flex-start; gap: 8px 20px; margin: 0 0 12px; padding: 10px 12px; background: var(--rapport-total, #e6eefc); }
+.objectifs-total .lib-obj { align-self: center; font-weight: 600; color: var(--navy); margin-right: 4px; }
+.objectifs-total .champ-obj { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; max-width: 240px; }
+.objectifs-total .champ-obj .case-n { width: 96px; min-height: 30px; padding: 0 6px; text-align: right; }
+.objectifs-total .champ-obj .note { flex-basis: 100%; font-size: 11px; }

@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { CaseSaisie, Groupe, ValeurSaisie, VueSaisies } from '../../api/pilotage'
 import SaisieDonnees from './SaisieDonnees'
@@ -70,7 +70,30 @@ test('ligne vide : somme grise du dessous ; site ouvert s’il porte une saisie 
   expect((await caseDe(/^Chiffre d’affaires, réalisé, Total, calculé : 400$/)).getAttribute('placeholder')).toBe('400')
   expect((await caseDe(/^Chiffre d’affaires, réalisé, Douala, calculé : 300$/))).toBeTruthy()
   expect(await caseDe(/^Chiffre d’affaires, réalisé, Douala · Commerce VN$/)).toHaveProperty('value', '300')
-  expect(screen.getByRole('button', { name: /Douala/ }).getAttribute('aria-expanded')).toBe('true')
+  // Un arbre par bloc (Finances, Activité), ouverts ensemble.
+  expect(screen.getAllByRole('treegrid').map((t) => t.getAttribute('aria-label'))).toEqual([
+    'Finances : résultats et objectifs de janvier 2026', 'Activité : résultats et objectifs de janvier 2026'])
+  expect(screen.getAllByRole('button', { name: /Douala/ }).map((b) => b.getAttribute('aria-expanded'))).toEqual(['true', 'true'])
+})
+
+test('objectifs sans réalisé : saisis au total sur la ligne « Objectifs du mois », en colonne s’ils existent plus bas', async () => {
+  const appels = monter(<SaisieDonnees />, TOUT, servir, CHEMIN)
+  await caseDe(/^Chiffre d’affaires, réalisé, Total/)
+  const ligne = screen.getByRole('group', { name: /^Objectifs du mois/ })
+  fireEvent.change(within(ligne).getByRole('textbox', { name: 'Ventes, objectif, Total' }), { target: { value: '540' } })
+  expect(screen.queryByRole('textbox', { name: /^Ventes, objectif, Douala/ })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }))
+  await screen.findByText(/Données de janvier enregistrées/)
+  expect(puts(appels).map((a) => a.body)).toEqual([{ groupe: 'obj_activite', annee: 2026, mois: 1, cases: [{ site_id: null, service_id: null, valeurs: { obj_ventes: '540' } }] }])
+})
+
+test('objectif « au total » déjà saisi par site : gardé en colonne, retiré de la ligne au total', async () => {
+  saisis.obj_activite = { '1-': { obj_ventes: '5' } }
+  monter(<SaisieDonnees />, TOUT, servir, CHEMIN)
+  expect(await caseDe(/^Ventes, objectif, Douala$/)).toHaveProperty('value', '5')
+  const ligne = screen.getByRole('group', { name: /^Objectifs du mois/ })
+  expect(within(ligne).queryByRole('textbox', { name: /^Ventes,/ })).toBeNull()
+  expect(within(ligne).getByRole('textbox', { name: 'Clients, objectif, Total' })).toBeTruthy()
 })
 
 test('enregistrer : un seul PUT, sur le groupe changé et la seule valeur changée ; non réparti affiché', async () => {
