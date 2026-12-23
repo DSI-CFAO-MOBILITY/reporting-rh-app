@@ -29,6 +29,8 @@ export interface Pilotage {
   totaux: Record<Axe, Dec | null>
   /** Budgets du dernier mois qui en a, proposés quand ce mois n'en a aucun. */
   reprise: { annee: number; mois: number; valeurs: Record<Axe, Record<string, Dec>> } | null
+  /** Date (AAAA-MM-JJ) du dernier enregistrement des budgets du mois ; null si aucun. */
+  budgets_le?: string | null
 }
 
 export interface LigneBudget {

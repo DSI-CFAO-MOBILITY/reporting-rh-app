@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { CaseSaisie, CibleBudget, Groupe, Pilotage, ValeurSaisie, VueSaisies } from '../../api/pilotage'
-import SaisieDonnees from './SaisieDonnees'
+import SaisieDonnees, { enregistresLe } from './SaisieDonnees'
 import { monter, type Appel } from './testSupport'
 
 /* « Données du mois », API simulée : six cartes, un tableau en arbre par carte (vue de l'URL), ligne saisie ou
@@ -217,4 +217,11 @@ test('lecture seule : chiffres affichés sans case ni bouton Enregistrer', async
   await waitFor(() => expect(within(ligne('T')).getByText(/^1\s000$/)).toBeTruthy())
   expect(screen.queryByRole('textbox')).toBeNull()
   expect(screen.queryByRole('button', { name: 'Enregistrer' })).toBeNull()
+})
+
+test('pied de la carte Budgets : date du dernier enregistrement', () => {
+  expect(enregistresLe(null, 2026, 3)).toBe('pas encore')
+  expect(enregistresLe('2026-03-03', 2026, 3)).toBe('le 3 du mois')
+  expect(enregistresLe('2026-04-12', 2026, 3)).toBe('le 12 avril')
+  expect(enregistresLe('2027-01-05', 2026, 12)).toBe('le 5 janvier 2027')
 })

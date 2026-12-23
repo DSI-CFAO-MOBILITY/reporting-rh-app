@@ -102,6 +102,13 @@ const PAIE: Partial<Record<StatutHistorique, string>> = { integre: 'Intégrée',
  *  detaillee : la ligne montre la somme du dessous ; reste : chiffre saisi sur la ligne moins cette somme. */
 interface Calcul { v: string | null; detaillee: boolean; saisi: string | null; dessous: string | null; saisiDessous: string | null; reste: string | null; exces: string | null; err: string | null }
 
+/** Pied de la carte Budgets : « le 3 du mois » si enregistré pendant le mois saisi, sinon « le 3 avril ». */
+export function enregistresLe(le: string | null | undefined, annee: number, mois: number): string {
+  if (!le) return 'pas encore'
+  const [a, m, j] = le.split('-').map(Number)
+  return a === annee && m === mois ? `le ${j} du mois` : `le ${j} ${moisMin(m!)}${a === annee ? '' : ` ${a}`}`
+}
+
 /** Ancienne adresse de la saisie des budgets : la carte Budgets de « Données du mois ». */
 export function VersBudgets() {
   const [params] = useSearchParams()
@@ -502,15 +509,13 @@ export default function SaisieDonnees() {
     const fichier = hist.data?.find((f) => f.annee === annee && f.mois === mois && PAIE[f.statut])
     const paie: Kpi = { id: 'paie', l: 'Paie du mois', val: fichier ? fine(String(fichier.nb_lignes)) : null, unite: 'lignes', g: 'Fichier', d: fichier?.fichier ?? '—', pied: ['État', fichier ? PAIE[fichier.statut]! : 'À recevoir'] }
     const pv = qp.data, tb = pv ? AXES.map((a) => totalAxe(pv, a)) : []
-    const nbB = pv ? AXES.reduce((s, a) => s + pv.budgets[a].filter((x) => x.valeur != null).length, 0) : 0
-    const nbC = pv ? AXES.reduce((s, a) => s + pv.budgets[a].filter((x) => x.actif).length, 0) : 0
     const ident = totauxIdentiques(tb)
     const tauxT = voirMarge ? (L.T ? taux('T') : null) : null
     return [
       [paie, `/admin/saisie/paie?annee=${annee}&mois=${mois}`],
       [kpi('rf', 'Résultats financiers', tot('rf', 'ca', 'm'), 'FCFA', ['Marge', `${tot('rf', 'marge', 'm') || '—'}${tauxT ? ` · ${pct(tauxT)}` : ''}`], sites('rf', 'ca')), versVue('rf')],
       [kpi('ra', 'Résultats d’activité', tot('ra', 'factures', 'n'), 'factures', ['OR · devis', `${tot('ra', 'or', 'n') || '—'} · ${tot('ra', 'devis', 'n') || '—'}`], sites('ra', 'factures')), versVue('ra')],
-      [kpi('bu', 'Budgets', pv ? fine(valeurBrute(tb[0] ?? undefined)) : '', 'FCFA', ['Contrôle des totaux', ident == null ? '—' : ident ? 'identiques' : 'différents'], ['Budgets saisis', `${nbB} sur ${nbC}`]), versVue('bu')],
+      [kpi('bu', 'Budgets', pv ? fine(valeurBrute(tb[0] ?? undefined)) : '', 'FCFA', ['Contrôle des totaux', ident == null ? '—' : ident ? 'identiques' : 'différents'], ['Enregistrés', enregistresLe(pv?.budgets_le, annee, mois)]), versVue('bu')],
       [kpi('of', 'Objectifs financiers', tot('of', 'obj_ca', 'm'), 'FCFA', ['Objectif de marge', tot('of', 'obj_marge', 'm')], sites('of', 'obj_ca')), versVue('of')],
       [kpi('oa', 'Objectifs d’activité', tot('oa', 'obj_ventes', 'n'), 'ventes', ['Factures · clients', `${tot('oa', 'obj_factures', 'n') || '—'} · ${tot('oa', 'obj_clients', 'n') || '—'}`], sites('oa', 'obj_ventes')), versVue('oa')],
     ]

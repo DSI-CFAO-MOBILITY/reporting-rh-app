@@ -22,6 +22,7 @@ from app.kpi import formules as f
 from app.kpi import niveaux as nv
 from app.kpi.chargement import exclues_a_date
 from app.kpi.exercice import Calendrier, mois_exercice
+from app.models.auth import AuditEvent
 from app.models.donnees import Periode
 from app.models.pilotage import Budget
 from app.models.referentiel import Rubrique
@@ -93,7 +94,16 @@ def _vue(db: Session, annee: int, mois: int) -> dict:
         "taux_marge": taux if isinstance(taux, str) or taux is None else str(taux),
         "budgets": budgets, "totaux": totaux,
         "reprise": None if any(vals.values()) else _reprise(db, annee, mois),
+        "budgets_le": _budgets_le(db, per.id) if per and any(vals.values()) else None,
     }
+
+
+def _budgets_le(db: Session, pid: int) -> str | None:
+    """Date (AAAA-MM-JJ) du dernier enregistrement des budgets du mois, d'après l'audit."""
+    ts = db.scalar(select(AuditEvent.ts).where(
+        AuditEvent.action == "saisie_budget", AuditEvent.entite == "periode",
+        AuditEvent.entite_id == str(pid)).order_by(AuditEvent.ts.desc()).limit(1))
+    return ts.date().isoformat() if ts else None
 
 
 @router.get("")
