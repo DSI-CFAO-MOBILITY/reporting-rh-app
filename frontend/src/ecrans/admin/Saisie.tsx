@@ -43,6 +43,7 @@ const PILOTAGE: { groupe: Groupe; lib: string; action: string }[] = [
   { groupe: 'obj_activite', lib: 'Objectifs d’activité', action: 'Saisir les objectifs d’activité' },
 ]
 
+const VUE_DE: Record<Groupe, string> = { ca_marge: 'rf', activite: 'ra', obj_ca_marge: 'of', obj_activite: 'oa' }
 const lien = (chemin: string, annee: number, mois: number, plus = '') => `/admin/saisie/${chemin}?annee=${annee}&mois=${mois}${plus}`
 const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`
 const Maj = (s: string) => s[0].toUpperCase() + s.slice(1)
@@ -226,7 +227,7 @@ function useLignePilotage(p: (typeof PILOTAGE)[number], annee: number, mois: num
   const base = { cle: p.groupe, lib: p.lib }
   if (venir) return { ligne: { ...base, statut: A_VENIR, detail: '' }, charge: true }
   const vue = q.data
-  const action = { lib: p.action, vers: lien('donnees', annee, mois, `&groupe=${p.groupe}`) }
+  const action = { lib: p.action, vers: lien('donnees', annee, mois, `&vue=${VUE_DE[p.groupe]}`) }
   if (!vue) return { ligne: { ...base, statut: ['À renseigner'], detail: '', action }, charge: false }
   const n = vue.indicateurs.length
   const faits = vue.indicateurs.filter((i) => vue.totaux[i]?.valeur != null && !vue.totaux[i]?.partiel).length
@@ -239,7 +240,7 @@ function useLignePilotage(p: (typeof PILOTAGE)[number], annee: number, mois: num
 function ligneBudgets(e: EtatCase, venir: boolean, annee: number, mois: number): Ligne {
   const base = { cle: 'budgets', lib: 'Budgets du mois' }
   if (venir) return { ...base, statut: A_VENIR, detail: '' }
-  const vers = lien('budgets', annee, mois)
+  const vers = lien('donnees', annee, mois, '&vue=bu')
   if (e === 'ok') return { ...base, statut: ['Renseigné'], detail: 'Budgets enregistrés.', action: { lib: 'Modifier les budgets', vers } }
   return { ...base, statut: e === 'enc' ? ['En partie'] : ['À renseigner'], detail: '', action: { lib: 'Saisir les budgets', vers } }
 }

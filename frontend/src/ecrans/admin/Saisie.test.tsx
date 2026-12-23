@@ -84,7 +84,7 @@ test('choisir un mois validé : rien de principal sur la paie, le premier manque
   expect(await screen.findByRole('button', { name: 'Remplacer le fichier' })).not.toHaveClass('principal')
   await waitFor(() => expect(screen.getByText('Paie du mois').closest('tr')).toHaveTextContent('BrutFinal0126.csv, importé par A. Ndiaye le 5 févr. 2026.'))
   expect(await screen.findByRole('link', { name: 'Saisir les résultats financiers' })).toHaveClass('principal')
-  expect(screen.getByRole('link', { name: 'Modifier les budgets' })).toHaveAttribute('href', '/admin/saisie/budgets?annee=2026&mois=1')
+  expect(screen.getByRole('link', { name: 'Modifier les budgets' })).toHaveAttribute('href', '/admin/saisie/donnees?annee=2026&mois=1&vue=bu')
   // Flèches du clavier : mois suivant, puis Fin
   fireEvent.keyDown(screen.getByRole('button', { name: 'Janvier 2026 : Validé' }), { key: 'ArrowRight' })
   expect(await screen.findByText(/Données du mois : février 2026/)).toBeInTheDocument()

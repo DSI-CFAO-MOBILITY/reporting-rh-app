@@ -1,11 +1,12 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { CaseSaisie, Groupe, ValeurSaisie, VueSaisies } from '../../api/pilotage'
+import type { CaseSaisie, CibleBudget, Groupe, Pilotage, ValeurSaisie, VueSaisies } from '../../api/pilotage'
 import SaisieDonnees from './SaisieDonnees'
 import { monter, type Appel } from './testSupport'
 
-/* « Données du mois » en arbre, API simulée : somme grise des lignes du dessous, enregistrement des seules valeurs
-   changées par groupe, excès refusé sans appel, non réparti, conflit avec la paie, garde « Quitter », droits. */
+/* « Données du mois », API simulée : six cartes, un tableau en arbre par carte (vue de l'URL), ligne saisie ou
+   détaillée (▸), reste à répartir, excès refusé sans appel, enregistrement de tous les groupes changés, budgets,
+   conflit avec la paie, garde « Annuler », droits. */
 
 const CHEMIN = '/admin/saisie/donnees?annee=2026&mois=1'
 const v = (x: Partial<ValeurSaisie> = {}): ValeurSaisie => ({
@@ -18,6 +19,7 @@ const cas = (site_id: number | null, service_id: number | null, valeurs: Record<
 
 /** Serveur simulé : chiffres saisis par groupe, case par case (clé « site-service »). */
 let saisis: Record<Groupe, Record<string, Record<string, string>>>
+let budget: string | null
 let conflitPaie = false
 Element.prototype.scrollIntoView = () => {}
 beforeEach(() => {
@@ -26,6 +28,7 @@ beforeEach(() => {
     obj_ca_marge: { '-': { obj_ca: '1000' } },
     activite: {}, obj_activite: {},
   }
+  budget = null
   conflitPaie = false
 })
 afterEach(() => vi.restoreAllMocks())
@@ -37,7 +40,10 @@ const vue = (groupe: Groupe): VueSaisies => {
     if (groupe === 'ca_marge' && k === '1-10' && cle === 'ca' && conflitPaie) return v({ saisi: x, employes: '280', conflit: true })
     return v({ saisi: x ?? null })
   }
-  const cles = { ca_marge: ['ca', 'marge'], obj_ca_marge: ['obj_ca', 'obj_marge'], activite: ['factures'], obj_activite: ['obj_ventes'] }[groupe]
+  const cles = {
+    ca_marge: ['ca', 'marge'], obj_ca_marge: ['obj_ca', 'obj_marge'], activite: ['factures', 'or', 'devis'],
+    obj_activite: ['obj_factures', 'obj_ventes', 'obj_clients', 'obj_productivite'],
+  }[groupe]
   const vals = (k: string) => Object.fromEntries(cles.map((c) => [c, val(k, c)]))
   return {
     annee: 2026, mois: 1, groupe, periode_id: 1, indicateurs: cles,
@@ -47,6 +53,12 @@ const vue = (groupe: Groupe): VueSaisies => {
     totaux: {},
   }
 }
+const cible = (cible_id: number, libelle: string, valeur: string | null): CibleBudget => ({ cible_id, libelle, actif: true, exclue: false, valeur })
+const pilotage = (): Pilotage => ({
+  annee: 2026, mois: 1, periode_id: 1, ca: null, marge: null, taux_marge: null,
+  budgets: { rubrique: [cible(1, 'Salaires', budget)], service: [], site: [] },
+  totaux: { rubrique: budget, service: null, site: null }, reprise: null,
+} as unknown as Pilotage)
 
 const servir = (a: Appel) => {
   if (a.url.includes('/pilotage/saisies/conflit')) { conflitPaie = false; return vue('ca_marge') }
@@ -55,73 +67,118 @@ const servir = (a: Appel) => {
     for (const c of b.cases) Object.assign((saisis[b.groupe][`${c.site_id ?? ''}-${c.service_id ?? ''}`] ??= {}), c.valeurs)
     return vue(b.groupe)
   }
+  if (a.method === 'PUT' && a.url.endsWith('/pilotage/budgets')) {
+    budget = (a.body as { lignes: { valeur: string | null }[] }).lignes[0].valeur
+    return pilotage()
+  }
   const g = /groupe=(\w+)/.exec(a.url)
   if (g) return vue(g[1] as Groupe)
+  if (/\/pilotage\?/.test(a.url)) return pilotage()
   return {}
 }
 const TOUT = ['saisie:write', 'marge:read']
-/** Attend l'arbre complet (Douala s'ouvre une fois les droits et les quatre groupes lus), puis la case. */
-const caseDe = async (nom: RegExp) => { await screen.findAllByRole('textbox', { name: /Douala · Commerce VN$/ }); return screen.getByRole('textbox', { name: nom }) }
+const avec = (vueUrl: string) => `${CHEMIN}&${vueUrl}`
+/** Attend le tableau affiché, puis la case. */
+const caseDe = async (nom: RegExp) => screen.findByRole('textbox', { name: nom })
+/** Les quatre groupes sont lus : la carte des résultats financiers porte son total. */
+const charge = () => waitFor(() => expect(screen.getByRole('link', { name: /Résultats financiers.*400/ })).toBeTruthy())
 const puts = (appels: Appel[]) => appels.filter((a) => a.method === 'PUT')
+const enregistrer = () => fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }))
+const ligne = (id: string) => document.querySelector<HTMLElement>(`tr[data-ligne="${id}"]`)!
+/** Le brouillon se remplit une fois les quatre groupes lus (le tableau peut se remonter entre-temps : case relue). */
+const valeur = async (nom: RegExp, attendu: string | RegExp) => {
+  await waitFor(() => expect((screen.getByRole('textbox', { name: nom }) as HTMLInputElement).value).toMatch(attendu))
+  return screen.getByRole('textbox', { name: nom })
+}
 
-test('ligne vide : somme grise du dessous ; site ouvert s’il porte une saisie par service', async () => {
+test('six cartes ; résultats financiers par défaut : lignes du dessous saisies → lignes détaillées avec leur somme', async () => {
   monter(<SaisieDonnees />, TOUT, servir, CHEMIN)
   expect(await screen.findByRole('heading', { name: 'Données : janvier 2026' })).toBeTruthy()
-  expect((await caseDe(/^Chiffre d’affaires, réalisé, Total, calculé : 400$/)).getAttribute('placeholder')).toBe('400')
-  expect((await caseDe(/^Chiffre d’affaires, réalisé, Douala, calculé : 300$/))).toBeTruthy()
-  expect(await caseDe(/^Chiffre d’affaires, réalisé, Douala · Commerce VN$/)).toHaveProperty('value', '300')
-  // Un arbre par bloc (Finances, Activité), ouverts ensemble.
-  expect(screen.getAllByRole('treegrid').map((t) => t.getAttribute('aria-label'))).toEqual([
-    'Finances : résultats et objectifs de janvier 2026', 'Activité : résultats et objectifs de janvier 2026'])
-  expect(screen.getAllByRole('button', { name: /Douala/ }).map((b) => b.getAttribute('aria-expanded'))).toEqual(['true', 'true'])
+  await valeur(/^Chiffre d’affaires, réalisé, Douala · Commerce VN$/, /^300$/)
+  for (const n of ['Paie du mois', 'Résultats financiers', 'Résultats d’activité', 'Budgets', 'Objectifs financiers', 'Objectifs d’activité']) {
+    expect(screen.getByRole('link', { name: new RegExp(n) })).toBeTruthy()
+  }
+  expect(screen.getByRole('link', { name: /Résultats financiers/ }).getAttribute('aria-current')).toBe('true')
+  expect(screen.getByRole('treegrid', { name: 'Résultats financiers de janvier 2026' })).toBeTruthy()
+  // Total et Douala : détaillés d'office (somme grise, pas de case) ; Yaoundé, sans service : saisi.
+  expect(within(ligne('T')).queryByRole('textbox')).toBeNull()
+  expect(within(ligne('T')).getByText('400')).toBeTruthy()
+  expect(screen.getByRole('button', { name: /^Douala/ }).getAttribute('aria-expanded')).toBe('true')
+  await valeur(/^Chiffre d’affaires, réalisé, Yaoundé$/, /^100$/)
 })
 
-test('objectifs sans réalisé : saisis au total sur la ligne « Objectifs du mois », en colonne s’ils existent plus bas', async () => {
-  const appels = monter(<SaisieDonnees />, TOUT, servir, CHEMIN)
-  await caseDe(/^Chiffre d’affaires, réalisé, Total/)
-  const ligne = screen.getByRole('group', { name: /^Objectifs du mois/ })
-  fireEvent.change(within(ligne).getByRole('textbox', { name: 'Ventes, objectif, Total' }), { target: { value: '540' } })
-  expect(screen.queryByRole('textbox', { name: /^Ventes, objectif, Douala/ })).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }))
-  await screen.findByText(/Données de janvier enregistrées/)
-  expect(puts(appels).map((a) => a.body)).toEqual([{ groupe: 'obj_activite', annee: 2026, mois: 1, cases: [{ site_id: null, service_id: null, valeurs: { obj_ventes: '540' } }] }])
-})
-
-test('objectif « au total » déjà saisi par site : gardé en colonne, retiré de la ligne au total', async () => {
-  saisis.obj_activite = { '1-': { obj_ventes: '5' } }
+test('▸ refermer une ligne reprend la somme comme chiffre saisi ; la rouvrir montre « réparti »', async () => {
   monter(<SaisieDonnees />, TOUT, servir, CHEMIN)
-  expect(await caseDe(/^Ventes, objectif, Douala$/)).toHaveProperty('value', '5')
-  const ligne = screen.getByRole('group', { name: /^Objectifs du mois/ })
-  expect(within(ligne).queryByRole('textbox', { name: /^Ventes,/ })).toBeNull()
-  expect(within(ligne).getByRole('textbox', { name: 'Clients, objectif, Total' })).toBeTruthy()
+  await caseDe(/^Chiffre d’affaires, réalisé, Douala · Commerce VN$/)
+  fireEvent.click(screen.getByRole('button', { name: /^Douala/ }))
+  expect(await caseDe(/^Chiffre d’affaires, réalisé, Douala$/)).toHaveProperty('value', '300')
+  expect(screen.queryByRole('textbox', { name: /Douala · Commerce VN$/ })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: /^Douala/ }))
+  expect(within(ligne('s1')).getAllByText('réparti').length).toBeGreaterThan(0)
 })
 
-test('enregistrer : un seul PUT, sur le groupe changé et la seule valeur changée ; non réparti affiché', async () => {
-  const appels = monter(<SaisieDonnees />, TOUT, servir, CHEMIN)
-  fireEvent.change(await caseDe(/^Chiffre d’affaires, objectif, Douala$/), { target: { value: '600' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }))
-  await screen.findByText(/Données de janvier enregistrées/)
+test('objectif saisi au total puis ligne ouverte : « reste à répartir » suit les saisies du dessous', async () => {
+  const appels = monter(<SaisieDonnees />, TOUT, servir, avec('vue=of'))
+  await valeur(/^Chiffre d’affaires, objectif, Total$/, /^1\s000$/)
+  fireEvent.click(screen.getByRole('button', { name: /^Total/ }))
+  expect(screen.getByText(/^reste à répartir 1\s000$/)).toBeTruthy()
+  fireEvent.change(await caseDe(/^Chiffre d’affaires, objectif, Douala$/), { target: { value: '400' } })
+  expect(screen.getByText(/^reste à répartir 600$/)).toBeTruthy()
+  enregistrer()
+  await screen.findByText(/Objectifs financiers de janvier enregistrés/)
   expect(puts(appels).map((a) => a.body)).toEqual([
-    { annee: 2026, mois: 1, groupe: 'obj_ca_marge', cases: [{ site_id: 1, service_id: null, valeurs: { obj_ca: '600' } }] },
+    { annee: 2026, mois: 1, groupe: 'obj_ca_marge', cases: [{ site_id: 1, service_id: null, valeurs: { obj_ca: '400' } }] },
   ])
-  expect(screen.getByText('non réparti 400')).toBeTruthy()
 })
 
-test('excès : les lignes du dessous dépassent le total saisi, rien n’est envoyé', async () => {
+test('excès : la ligne saisie est plus petite que ses saisies du dessous, rien n’est envoyé', async () => {
   const appels = monter(<SaisieDonnees />, TOUT, servir, CHEMIN)
-  fireEvent.change(await caseDe(/^Chiffre d’affaires, objectif, Douala$/), { target: { value: '1200' } })
-  expect(screen.getByText('dessous : 200 de plus')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }))
-  expect((await screen.findByRole('alert')).textContent).toMatch(/^Total, chiffre d’affaires \(objectif\) : les lignes du dessous font 200 de plus/)
+  await caseDe(/^Chiffre d’affaires, réalisé, Douala · Commerce VN$/)
+  fireEvent.click(screen.getByRole('button', { name: /^Douala/ }))
+  fireEvent.change(await caseDe(/^Chiffre d’affaires, réalisé, Douala$/), { target: { value: '200' } })
+  expect(screen.getByText(/^dessous : 100 de plus$/)).toBeTruthy()
+  enregistrer()
+  expect((await screen.findByRole('alert')).textContent).toMatch(/^Douala, chiffre d’affaires \(réalisé\) : les lignes du dessous font 100 de plus/)
   expect(puts(appels)).toEqual([])
 })
 
-test('saisie illisible : erreur sur la case, rien n’est envoyé', async () => {
-  const appels = monter(<SaisieDonnees />, TOUT, servir, CHEMIN)
-  fireEvent.change(await caseDe(/^Chiffre d’affaires, objectif, Yaoundé$/), { target: { value: '12a' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }))
-  expect((await screen.findByRole('alert')).textContent).toMatch(/^Yaoundé, chiffre d’affaires \(objectif\) : nombre attendu/)
+test('saisie illisible sur une autre carte : l’erreur ramène à son tableau, rien n’est envoyé', async () => {
+  const appels = monter(<SaisieDonnees />, TOUT, servir, avec('vue=oa'))
+  await charge()
+  fireEvent.change(await caseDe(/^Ventes, objectif, Total$/), { target: { value: '1,5' } })
+  fireEvent.click(screen.getByRole('link', { name: /Résultats financiers/ }))
+  await caseDe(/^Chiffre d’affaires, réalisé, Yaoundé$/)
+  enregistrer()
+  expect((await screen.findByRole('alert')).textContent).toMatch(/^Total, ventes \(objectif\) : nombre entier attendu/)
+  expect(await screen.findByRole('treegrid', { name: 'Objectifs d’activité de janvier 2026' })).toBeTruthy()
   expect(puts(appels)).toEqual([])
+})
+
+test('enregistrer : tous les groupes changés, quelle que soit la carte affichée, seules les valeurs changées', async () => {
+  const appels = monter(<SaisieDonnees />, TOUT, servir, CHEMIN)
+  fireEvent.change(await valeur(/^Chiffre d’affaires, réalisé, Yaoundé$/, /^100$/), { target: { value: '150' } })
+  fireEvent.click(screen.getByRole('link', { name: /Résultats d’activité/ }))
+  fireEvent.change(await caseDe(/^Factures, réalisé, Total$/), { target: { value: '12' } })
+  enregistrer()
+  await screen.findByText(/^Résultats financiers, Résultats d’activité de janvier enregistrés/)
+  expect(puts(appels).map((a) => a.body)).toEqual([
+    { annee: 2026, mois: 1, groupe: 'ca_marge', cases: [{ site_id: 2, service_id: null, valeurs: { ca: '150' } }] },
+    { annee: 2026, mois: 1, groupe: 'activite', cases: [{ site_id: null, service_id: null, valeurs: { factures: '12' } }] },
+  ])
+})
+
+test('ancienne adresse « ?groupe= » : ouvre la carte correspondante', async () => {
+  monter(<SaisieDonnees />, TOUT, servir, avec('groupe=obj_activite'))
+  expect(await screen.findByRole('treegrid', { name: 'Objectifs d’activité de janvier 2026' })).toBeTruthy()
+})
+
+test('budgets : saisie, vérification, puis « Enregistrer 1 budget »', async () => {
+  const appels = monter(<SaisieDonnees />, TOUT, servir, avec('vue=bu'))
+  fireEvent.change(await caseDe(/^Budget du mois, Salaires$/), { target: { value: '500' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Vérifier avant d’enregistrer' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Enregistrer 1 budget' }))
+  await screen.findByText(/^Budgets de janvier enregistrés : 1 budget\./)
+  expect(puts(appels).map((a) => a.body)).toEqual([{ annee: 2026, mois: 1, lignes: [{ axe: 'rubrique', cible_id: 1, valeur: '500' }] }])
 })
 
 test('conflit avec la paie : avis, « Prendre la paie » envoie le choix et l’avis disparaît', async () => {
@@ -137,7 +194,7 @@ test('conflit avec la paie : avis, « Prendre la paie » envoie le choix et l’
 
 test('garde : « Annuler » avec des chiffres tapés demande confirmation ; « Rester » garde la saisie', async () => {
   monter(<SaisieDonnees />, TOUT, servir, CHEMIN)
-  const c = await caseDe(/^Chiffre d’affaires, objectif, Yaoundé$/)
+  const c = await valeur(/^Chiffre d’affaires, réalisé, Yaoundé$/, /^100$/)
   fireEvent.change(c, { target: { value: '50' } })
   fireEvent.click(screen.getByRole('button', { name: 'Annuler' }))
   expect((await screen.findByRole('alert')).textContent).toMatch(/Quitter sans enregistrer \?/)
@@ -146,16 +203,18 @@ test('garde : « Annuler » avec des chiffres tapés demande confirmation ; « R
   expect(c).toHaveProperty('value', '50')
 })
 
-test('sans marge:read : groupes financiers ni demandés ni affichés', async () => {
-  const appels = monter(<SaisieDonnees />, ['saisie:write'], servir, CHEMIN)
-  await screen.findByRole('textbox', { name: /^Factures, réalisé, Total$/ })
-  expect(appels.some((a) => /groupe=(obj_)?ca_marge/.test(a.url))).toBe(false)
+test('sans marge:read : groupes financiers ni demandés ni affichés, la carte financière demandée cède la place', async () => {
+  const appels = monter(<SaisieDonnees />, ['saisie:write'], servir, avec('vue=rf'))
+  await caseDe(/^Factures, réalisé, Total$/)
+  expect(appels.some((a) => /groupe=(obj_)?ca_marge|\/pilotage\?/.test(a.url))).toBe(false)
+  expect(screen.getByRole('treegrid', { name: 'Résultats d’activité de janvier 2026' })).toBeTruthy()
   expect(screen.queryByText('Chiffre d’affaires')).toBeNull()
 })
 
 test('lecture seule : chiffres affichés sans case ni bouton Enregistrer', async () => {
-  monter(<SaisieDonnees />, ['saisie:read', 'marge:read'], servir, CHEMIN)
-  expect(await screen.findByText(/^1\s000$/)).toBeTruthy()
+  monter(<SaisieDonnees />, ['saisie:read', 'marge:read'], servir, avec('vue=of'))
+  expect(await screen.findByRole('treegrid', { name: 'Objectifs financiers de janvier 2026' })).toBeTruthy()
+  await waitFor(() => expect(within(ligne('T')).getByText(/^1\s000$/)).toBeTruthy())
   expect(screen.queryByRole('textbox')).toBeNull()
   expect(screen.queryByRole('button', { name: 'Enregistrer' })).toBeNull()
 })

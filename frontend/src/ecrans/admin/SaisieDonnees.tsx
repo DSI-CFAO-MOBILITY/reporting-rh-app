@@ -1,25 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../api/client'
 import {
-  apresSaisies, enregistrerSaisies, reglerConflit, useSaisies, type CaseEnvoyee, type Groupe, type ValeurSaisie, type VueSaisies,
+  apresSaisies, AXES, enregistrerSaisies, reglerConflit, usePilotage, useSaisies, type CaseEnvoyee, type Groupe, type ValeurSaisie, type VueSaisies,
 } from '../../api/pilotage'
+import { useHistoriquePaie, type StatutHistorique } from '../../api/saisie'
 import { usePeut } from '../../auth/AuthContext'
 import { aligner, comparer, de, depuisEntier, moisMin, moyenne, pct, sansEspaces, sansZerosFinaux, signe, somme, valeurBrute } from '../../lib/format'
+import CarteKpi, { type Kpi } from '../../v2/CarteKpi'
 import Progressif from '../../v2/Progressif'
 import { useChargement } from '../../v2/useChargement'
 import { EnteteAdmin } from './liste'
+import SaisieBudgets, { totalAxe, totauxIdentiques } from './SaisieBudgets'
 import './admin.css'
 import './saisie-arbre.css'
 
-/* « Données du mois » (maquette docs/maquettes/pilotage-arbre, décision du 21/12/2026) : un seul tableau en
-   arbre Total › sites › services (treegrid), Réalisé et Objectif côte à côte par indicateur. Chaque chiffre est
-   gardé au niveau où il est saisi ; une ligne parente vide montre en gris la somme des lignes du dessous
-   (moyenne pour la productivité). Les quatre groupes du serveur sont lus et enregistrés séparément.
-   Décision du 22/12/2026 : deux blocs (Finances, Activité) ; les objectifs de ventes, clients et productivité,
-   sans réalisé en regard, se saisissent au total sur une ligne « Objectifs du mois », sauf s'ils sont déjà
-   saisis plus bas (ils restent alors en colonnes). */
+/* « Données du mois » (maquette docs/maquettes/pilotage-arbre, 40-ev ; décisions des 21, 22 et 23/12/2026) :
+   six cartes en tête (paie, résultats financiers et d'activité, budgets, objectifs financiers et d'activité) ;
+   un clic sur une carte affiche son tableau dessous (paramètre `vue` de l'URL). Tableau en arbre
+   Total › sites › services (treegrid) : chaque ligne est soit saisie, soit détaillée (flèche ▸) ; une ligne
+   détaillée montre la somme des lignes du dessous (moyenne pour la productivité) et, si un chiffre y était
+   saisi, ce qui reste à répartir. Les quatre groupes du serveur sont lus et enregistrés séparément. */
 
 type T = 'm' | 'n' | 'd'
 interface Ind { k: string; lib: string; titre?: string; r?: string; o?: string; fam: 'fin' | 'act'; t: T; moy?: boolean; taux?: boolean }
@@ -43,9 +45,6 @@ const NOM_G: Record<Groupe, string> = { ca_marge: 'Résultats financiers', activ
 const MARGE: Groupe[] = ['ca_marge', 'obj_ca_marge']
 const SIGNE = new Set(['marge', 'obj_marge'])
 const ENTIERS = new Set(['obj_ventes', 'obj_clients', 'obj_factures'])
-/** Objectifs sans réalisé en regard : saisis au total, hors tableau. */
-const AU_TOTAL = new Set(['obj_ventes', 'obj_clients', 'obj_productivite'])
-const BLOCS = [{ fam: 'fin', titre: 'Finances' }, { fam: 'act', titre: 'Activité' }] as const
 
 interface Col { cle: string; d: Ind; role: 'Réalisé' | 'Objectif' | 'Taux'; t: T | '%'; calc?: boolean }
 const COLS: Col[] = IND.flatMap((d) => [
@@ -83,13 +82,37 @@ const NF2 = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 })
 const fine = (x: string) => x.replace(/[  ]/g, ' ')
 const fmt = (v: string | null, t: T) => (v == null ? '' : fine(t === 'd' ? NF2.format(Number(v)) : valeurBrute(v)))
 
-/** v : valeur affichée ; dessous : calculée depuis les lignes du dessous (ou les employés) ; saisiDessous : saisies du dessous seules. */
-interface Calcul { v: string | null; saisi: string | null; dessous: string | null; saisiDessous: string | null; ecart: string | null; exces: string | null; err: string | null }
 type Brouillon = Record<string, Record<string, string>>
+
+/** Un tableau par carte : résultats ou objectifs, financiers ou d'activité. */
+type CleVue = 'rf' | 'ra' | 'of' | 'oa'
+interface Vue { nom: string; fam: 'fin' | 'act'; role: 'Réalisé' | 'Objectif'; groupe: Groupe; sous: string }
+const VUES: Record<CleVue, Vue> = {
+  rf: { nom: 'Résultats financiers', fam: 'fin', role: 'Réalisé', groupe: 'ca_marge', sous: 'Chiffre d’affaires et marge réalisés du mois, par site et par service.' },
+  ra: { nom: 'Résultats d’activité', fam: 'act', role: 'Réalisé', groupe: 'activite', sous: 'Factures, ordres de réparation et devis du mois, par site et par service.' },
+  of: { nom: 'Objectifs financiers', fam: 'fin', role: 'Objectif', groupe: 'obj_ca_marge', sous: 'Objectifs de chiffre d’affaires et de marge du mois, par site et par service.' },
+  oa: { nom: 'Objectifs d’activité', fam: 'act', role: 'Objectif', groupe: 'obj_activite', sous: 'Objectifs de factures, de ventes, de clients et de productivité du mois.' },
+}
+const CLES_VUES = Object.keys(VUES) as CleVue[]
+const DE_GROUPE: Record<string, CleVue> = { ca_marge: 'rf', activite: 'ra', obj_ca_marge: 'of', obj_activite: 'oa' }
+const colsDe = (vk: CleVue) => { const V = VUES[vk]; return COLS.filter((c) => c.d.fam === V.fam && (c.role === V.role || (c.calc && V.role === 'Réalisé'))) }
+const PAIE: Partial<Record<StatutHistorique, string>> = { integre: 'Intégrée', en_attente: 'À contrôler', a_regler: 'À régler', non_lu: 'Reçue, pas encore lue' }
+
+/** v : valeur affichée ; dessous : depuis les lignes du dessous (ou les employés) ; saisiDessous : saisies du dessous seules.
+ *  detaillee : la ligne montre la somme du dessous ; reste : chiffre saisi sur la ligne moins cette somme. */
+interface Calcul { v: string | null; detaillee: boolean; saisi: string | null; dessous: string | null; saisiDessous: string | null; reste: string | null; exces: string | null; err: string | null }
+
+/** Ancienne adresse de la saisie des budgets : la carte Budgets de « Données du mois ». */
+export function VersBudgets() {
+  const [params] = useSearchParams()
+  params.set('vue', 'bu')
+  return <Navigate to={`/admin/saisie/donnees?${params}`} replace />
+}
 
 export default function SaisieDonnees() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
+  const ici = useLocation().pathname
   const qc = useQueryClient()
   const auj = new Date()
   const annee = Number(params.get('annee')) || auj.getFullYear()
@@ -97,18 +120,27 @@ export default function SaisieDonnees() {
   const retour = `/admin/saisie?annee=${annee}&mois=${mois}`
   const lecture = !usePeut('saisie:write')
   const voirMarge = usePeut('marge:read')
+  const voirFichiers = usePeut('import:write') || (usePeut('import:read') && usePeut('nominatif:read'))
   const groupes = GROUPES.filter((g) => voirMarge || !MARGE.includes(g))
+  const demande = params.get('vue') ?? DE_GROUPE[params.get('groupe') ?? ''] ?? 'rf'
+  const choix: CleVue | 'bu' = demande === 'bu' || demande in VUES ? demande as CleVue | 'bu' : 'rf'
+  const cle: CleVue | 'bu' = !voirMarge && (choix === 'bu' || VUES[choix as CleVue]?.fam === 'fin') ? 'ra' : choix
+  const vk: CleVue = cle === 'bu' ? 'rf' : cle
+  const V = VUES[vk]
+  const versVue = (k: string) => `/admin/saisie/donnees?annee=${annee}&mois=${mois}&vue=${k}`
 
   const q0 = useSaisies('ca_marge', annee, mois, voirMarge)
   const q1 = useSaisies('obj_ca_marge', annee, mois, voirMarge)
   const q2 = useSaisies('activite', annee, mois, true)
   const q3 = useSaisies('obj_activite', annee, mois, true)
+  const qp = usePilotage(annee, mois, voirMarge)
+  const hist = useHistoriquePaie(voirFichiers)
   const parGroupe: Record<Groupe, typeof q0> = { ca_marge: q0, obj_ca_marge: q1, activite: q2, obj_activite: q3 }
   const qs = groupes.map((g) => parGroupe[g])
   const vues = qs.map((q) => q.data)
   const tout = vues.every((v): v is VueSaisies => !!v)
   const chargement = useChargement(qs.some((q) => q.isFetching) && !tout, tout)
-  const cols = useMemo(() => COLS.filter((c) => voirMarge || c.d.fam !== 'fin'), [voirMarge])
+  const cols = useMemo(() => colsDe(vk), [vk])
 
   // Lignes : union des lignes visibles des groupes (une case n'existe dans un groupe qu'avec des employés ou une saisie).
   const { lignes, L, srv, tauxSrv } = useMemo(() => {
@@ -139,7 +171,7 @@ export default function SaisieDonnees() {
     }
     return { lignes, L: Object.fromEntries(lignes.map((l) => [l.id, l])) as Record<string, Ligne>, srv, tauxSrv }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, vues)
+  }, [q0.data, q1.data, q2.data, q3.data, voirMarge])
 
   const saisiSrv = useCallback((id: string, cle: string) => { const s = srv[id]?.[cle]?.saisi; return s == null ? null : canonique(s) }, [srv])
 
@@ -166,56 +198,61 @@ export default function SaisieDonnees() {
     const r = lire(brouillon[id]?.[cle], cle)
     return !!r.err || r.v !== saisiSrv(id, cle)
   }, [brouillon, saisiSrv])
-  // Objectif « au total » déjà saisi sous le total (serveur) : il reste en colonne pour ne rien cacher.
-  const enLigne = useMemo(() => new Set(cols.filter((c) => AU_TOTAL.has(c.cle) && L.T
-    && !lignes.some((l) => l.id !== 'T' && srv[l.id]?.[c.cle]?.saisi != null)).map((c) => c.cle)), [cols, L, lignes, srv])
-  const sale = !lecture && lignes.some((l) => cols.some((c) => !c.calc && change(l.id, c.cle)))
+  const colsSaisies = useMemo(() => CLES_VUES.filter((k) => voirMarge || VUES[k].fam !== 'fin').flatMap(colsDe), [voirMarge])
+  const [saleBudgets, setSaleBudgets] = useState(false)
+  const sale = !lecture && (saleBudgets || lignes.some((l) => colsSaisies.some((c) => !c.calc && change(l.id, c.cle))))
 
-  // Valeur d'une ligne : saisie, sinon calculée depuis le dessous (somme, moyenne pour la productivité), sinon les employés.
+  // Ligne détaillée ou saisie, par tableau : détaillée d'office si une ligne du dessous a un chiffre du serveur.
+  const [dets, setDets] = useState<Record<string, boolean>>({})
+  const det = useMemo(() => {
+    const cache = new Map<string, boolean>()
+    const chiffres = (v: CleVue, id: string): boolean => L[id].enfants.some((e) => colsDe(v).some((c) => {
+      const s = srv[e]?.[c.cle]; return !c.calc && (s?.saisi != null || s?.employes != null)
+    }) || chiffres(v, e))
+    return (v: CleVue, id: string): boolean => {
+      if (!L[id]?.enfants.length) return false
+      const k = `${v}:${id}`
+      if (k in dets) return dets[k]
+      if (!cache.has(k)) cache.set(k, chiffres(v, id))
+      return cache.get(k)!
+    }
+  }, [L, srv, dets])
+
   const calcul = useMemo(() => {
     const cache = new Map<string, Calcul>()
-    const go = (id: string, cle: string): Calcul => {
-      const k = `${id}|${cle}`, deja = cache.get(k); if (deja) return deja
+    const go = (v: CleVue, id: string, cle: string): Calcul => {
+      const k = `${v}|${id}|${cle}`, deja = cache.get(k); if (deja) return deja
       const l = L[id], moy = cle === 'obj_productivite', s = srv[id]?.[cle]
       const { v: saisi, err } = lire(brouillon[id]?.[cle], cle)
-      let dessous: string | null = null, dessousSaisi: string | null = null
+      let dessous: string | null = null, saisiDessous: string | null = null
       if (l.enfants.length) {
-        const rs = l.enfants.map((e) => go(e, cle))
+        const rs = l.enfants.map((e) => go(v, e, cle))
         const xs = rs.map((r) => r.v).filter((x): x is string => x != null)
         dessous = moy ? (moyenne(xs) ?? (xs.length ? String(xs.reduce((a, x) => a + Number(x), 0) / xs.length) : null)) : somme(xs)
-        if (!moy) dessousSaisi = somme(rs.map((r) => r.saisi ?? r.saisiDessous))
+        if (!moy) saisiDessous = somme(rs.map((r) => r.saisi ?? r.saisiDessous))
       } else if (s?.employes != null) dessous = canonique(s.employes)
-      // Saisie inchangée que la paie a remplacée (plus récente) : la valeur retenue par le serveur.
-      const suitPaie = saisi != null && saisi === saisiSrv(id, cle) && s?.origine === 'calcule' && s.valeur != null && !l.enfants.length
-      const v = suitPaie ? canonique(s!.valeur!) : saisi ?? dessous
-      const ecart = !moy && l.enfants.length && saisi != null && dessous != null && signe(moins(saisi, dessous)) !== 0 ? moins(saisi, dessous) : null
-      const exces = !moy && saisi != null && dessousSaisi != null && comparer(saisi, dessousSaisi) < 0 ? moins(dessousSaisi, saisi) : null
-      const r: Calcul = { v, saisi, dessous, saisiDessous: dessousSaisi, ecart, exces, err }
+      // Règle du serveur : un chiffre saisi ne peut pas être plus petit que les saisies du dessous.
+      const exces = !moy && saisi != null && saisiDessous != null && comparer(saisi, saisiDessous) < 0 ? moins(saisiDessous, saisi) : null
+      let r: Calcul
+      if (det(v, id)) {
+        const reste = !moy && saisi != null ? moins(saisi, dessous ?? '0') : null
+        r = { v: dessous, detaillee: true, saisi, dessous, saisiDessous, reste, exces, err }
+      } else {
+        // Saisie inchangée que la paie a remplacée (plus récente) : la valeur retenue par le serveur.
+        const suitPaie = saisi != null && saisi === saisiSrv(id, cle) && s?.origine === 'calcule' && s.valeur != null && !l.enfants.length
+        r = { v: suitPaie ? canonique(s!.valeur!) : saisi ?? dessous, detaillee: false, saisi, dessous, saisiDessous, reste: null, exces, err }
+      }
       cache.set(k, r)
       return r
     }
     return go
-  }, [L, srv, brouillon, saisiSrv])
+  }, [L, srv, brouillon, saisiSrv, det])
 
   const taux = (id: string) => {
-    if (!change(id, 'ca') && !change(id, 'marge') && L[id] && !L[id].enfants.some((e) => change(e, 'ca') || change(e, 'marge'))) return tauxSrv[id] ?? null
-    const ca = calcul(id, 'ca').v, m = calcul(id, 'marge').v
+    if (!change(id, 'ca') && !change(id, 'marge') && L[id] && !L[id].enfants.some((e) => change(e, 'ca') || change(e, 'marge')) && !(`rf:${id}` in dets)) return tauxSrv[id] ?? null
+    const ca = calcul('rf', id, 'ca').v, m = calcul('rf', id, 'marge').v
     return ca && m != null && Number(ca) !== 0 ? String(Number(m) / Number(ca)) : null
   }
-
-  // Sites ouverts : au premier chargement, ceux qui ont une saisie par service.
-  // Les droits arrivent après le premier rendu : les groupes lus changent, l'ouverture initiale est recalculée.
-  const [ouverts, setOuverts] = useState<Set<number> | null>(null)
-  const cleGroupes = groupes.join()
-  useEffect(() => { setOuverts(null) }, [cleGroupes])
-  useEffect(() => {
-    if (!tout || ouverts) return
-    setOuverts(new Set(lignes.filter((l) => l.niv === 3 && COLS.some((c) => srv[l.id]?.[c.cle]?.saisi != null || srv[l.id]?.[c.cle]?.conflit)).map((l) => l.site_id!)))
-  }, [tout, ouverts, lignes, srv])
-  const ouv = ouverts ?? new Set<number>()
-  const ouvert = (l: Ligne) => l.niv === 1 || (l.niv === 2 && ouv.has(l.site_id!))
-  const montre = (l: Ligne) => l.niv < 3 || !l.parent || ouv.has(l.site_id!)
-  const nbSites = lignes.filter((l) => l.niv === 2).length
 
   const [avis, setAvis] = useState<{ ok: boolean; texte: string } | null>(null)
   const [garde, setGarde] = useState(false)
@@ -229,40 +266,42 @@ export default function SaisieDonnees() {
     const el = document.querySelector<HTMLElement>(sel)
     if (el) { el.focus({ preventScroll: false }); if (el instanceof HTMLInputElement) el.select() }
   })
+  // Changement de tableau : l'avis du tableau précédent ne vaut plus.
+  const garderAvis = useRef(false)
+  useEffect(() => { if (garderAvis.current) garderAvis.current = false; else setAvis(null) }, [cle])
 
-  // Écart avec la paie : premier conflit non réglé (CA, marge réalisés).
+  // Écart avec la paie : premier conflit non réglé (CA, marge réalisés), montré sur les résultats financiers.
   const conflit = useMemo(() => {
-    if (lecture || !voirMarge) return null
-    for (const l of lignes) for (const cle of ['ca', 'marge']) { const s = srv[l.id]?.[cle]; if (s?.conflit && s.saisi != null && s.employes != null) return { l, cle, s } }
+    if (lecture || !voirMarge || cle !== 'rf') return null
+    for (const l of lignes) for (const c of ['ca', 'marge']) { const s = srv[l.id]?.[c]; if (s?.conflit && s.saisi != null && s.employes != null) return { l, cle: c, s } }
     return null
-  }, [lignes, srv, lecture, voirMarge])
+  }, [lignes, srv, lecture, voirMarge, cle])
 
-  const ecrire = (id: string, cle: string, texte: string) => {
-    setBrouillon((b) => ({ ...b, [id]: { ...b[id], [cle]: texte } }))
+  const ecrire = (id: string, c: string, texte: string) => {
+    setBrouillon((b) => ({ ...b, [id]: { ...b[id], [c]: texte } }))
     setGarde(false)
   }
 
-  // Niveau enregistré par groupe : le plus fin où une valeur est saisie.
-  const niveaux = () => {
-    const fin: Partial<Record<Groupe, number>> = {}
-    for (const l of lignes) for (const c of cols) {
-      if (c.calc || lire(brouillon[l.id]?.[c.cle], c.cle).v == null) continue
-      const g = GROUPE_DE[c.cle]; fin[g] = Math.max(fin[g] ?? 0, l.niv)
+  const selCase = (id: string, c: string) => `[data-r="${id}"][data-c="${c}"] input`
+  // Bascule saisie / détail. Refermer reprend la somme comme chiffre saisi (si la ligne n'en a pas).
+  const basculer = (id: string) => {
+    const d = det(vk, id)
+    if (d) {
+      const maj: [string, string][] = []
+      for (const c of cols) { if (c.calc) continue; const r = calcul(vk, id, c.cle); if (r.v != null && r.saisi == null && !r.err) maj.push([c.cle, fmt(r.v, c.d.t)]) }
+      if (maj.length) setBrouillon((b) => ({ ...b, [id]: { ...b[id], ...Object.fromEntries(maj) } }))
     }
-    const mots = { 1: 'au total', 2: 'par site', 3: 'par site et service' } as Record<number, string>
-    return (Object.keys(NOM_G) as Groupe[]).filter((g) => fin[g]).map((g) => `${NOM_G[g]} ${mots[fin[g]!]}`).join(' · ') || 'rien de saisi'
-  }
-
-  const selCase = (id: string, cle: string) => `[data-r="${id}"][data-c="${cle}"] input`
-  const plier = (si: number, bloc: string) => {
-    setOuverts((o) => { const n = new Set(o ?? []); if (n.has(si)) n.delete(si); else n.add(si); return n })
-    focusApres.current = `.t-arbre[data-bloc="${bloc}"] [data-site="${si}"]`
+    setDets((x) => ({ ...x, [`${vk}:${id}`]: !d }))
+    focusApres.current = `.t-arbre [data-arbre="niv"][data-id="${id}"]`
   }
 
   const premiereErreur = () => {
-    for (const l of lignes) for (const c of cols) {
-      if (c.calc) continue
-      const r = calcul(l.id, c.cle); if (r.err || r.exces) return { l, c, r }
+    for (const v of [vk, ...CLES_VUES.filter((k) => k !== vk)]) {
+      if (!voirMarge && VUES[v].fam === 'fin') continue
+      for (const l of lignes) for (const c of colsDe(v)) {
+        if (c.calc) continue
+        const r = calcul(v, l.id, c.cle); if (r.err || r.exces) return { v, l, c, r }
+      }
     }
     return null
   }
@@ -272,7 +311,11 @@ export default function SaisieDonnees() {
     if (e) {
       const quoi = `${nomLigne(e.l)}, ${e.c.d.lib.toLowerCase()} (${e.c.role.toLowerCase()})`
       setAvis({ ok: false, texte: e.r.err ? `${quoi} : ${e.r.err.toLowerCase()}. Rien n’est enregistré.` : `${quoi} : les lignes du dessous font ${fmt(e.r.exces, e.c.d.t)} de plus que le chiffre saisi. Corrigez l’un ou l’autre ; rien n’est enregistré.` })
-      if (e.l.niv === 3) setOuverts((o) => new Set([...(o ?? []), e.l.site_id!]))
+      // La case fautive est montrée : tableau, puis lignes du dessus ouvertes.
+      const ouvrir: Record<string, boolean> = {}
+      for (let p = e.l.parent; p; p = L[p].parent) ouvrir[`${e.v}:${p}`] = true
+      setDets((x) => ({ ...x, ...ouvrir }))
+      if (e.v !== vk) { garderAvis.current = true; navigate(versVue(e.v), { replace: true }) }
       focusApres.current = selCase(e.l.id, e.c.cle)
       return
     }
@@ -283,15 +326,15 @@ export default function SaisieDonnees() {
         const cases: CaseEnvoyee[] = []
         for (const l of lignes) {
           const valeurs: Record<string, string | null> = {}
-          for (const c of cols) if (!c.calc && GROUPE_DE[c.cle] === g && change(l.id, c.cle)) valeurs[c.cle] = lire(brouillon[l.id]?.[c.cle], c.cle).v
+          for (const c of colsSaisies) if (!c.calc && GROUPE_DE[c.cle] === g && change(l.id, c.cle)) valeurs[c.cle] = lire(brouillon[l.id]?.[c.cle], c.cle).v
           if (Object.keys(valeurs).length) cases.push({ site_id: l.site_id, service_id: l.service_id, valeurs })
         }
         if (!cases.length) continue
         apresSaisies(qc, await enregistrerSaisies(g, annee, mois, cases))
         faits.push(g)
       }
-      const n = lignes.reduce((s, l) => s + cols.filter((c) => !c.calc && lire(brouillon[l.id]?.[c.cle], c.cle).v != null).length, 0)
-      setAvis({ ok: true, texte: `Données ${de(moisMin(mois))} enregistrées : ${n} valeur${n > 1 ? 's' : ''} (${niveaux()}). Les rapports sont à jour.` })
+      const quoi = (faits.length ? faits : [V.groupe]).map((g) => NOM_G[g]).join(', ')
+      setAvis({ ok: true, texte: `${quoi} ${de(moisMin(mois))} enregistrés, chaque ligne à son niveau. Les rapports sont à jour.` })
       setGarde(false)
       focusApres.current = '[data-arbre="enregistrer"]'
     } catch (err) {
@@ -300,39 +343,41 @@ export default function SaisieDonnees() {
     } finally { setOccupe(false) }
   }
 
-  const regler = async (choix: 'saisie' | 'employes') => {
+  const regler = async (choixC: 'saisie' | 'employes') => {
     if (!conflit) return
-    const { l, cle, s } = conflit
+    const { l, cle: c, s } = conflit
     setOccupe(true)
     try {
-      apresSaisies(qc, await reglerConflit(annee, mois, l.site_id, l.service_id, cle, choix, s.saisi, s.employes))
-      setAvis({ ok: true, texte: choix === 'employes' ? `Chiffre de la paie repris pour ${nomLigne(l)} : ${fmt(canonique(s.employes!), 'm')}.` : `Saisie gardée pour ${nomLigne(l)}. Elle restera retenue tant que la paie ne change pas.` })
-      focusApres.current = selCase(l.id, cle)
+      apresSaisies(qc, await reglerConflit(annee, mois, l.site_id, l.service_id, c, choixC, s.saisi, s.employes))
+      setAvis({ ok: true, texte: choixC === 'employes' ? `Chiffre de la paie repris pour ${nomLigne(l)} : ${fmt(canonique(s.employes!), 'm')}.` : `Saisie gardée pour ${nomLigne(l)}. Elle restera retenue tant que la paie ne change pas.` })
+      focusApres.current = selCase(l.id, c)
     } catch (err) {
       setAvis({ ok: false, texte: `Erreur : ${err instanceof Error ? err.message : 'inattendue'}.` })
     } finally { setOccupe(false) }
   }
 
-  // Garde : quitter la page avec des chiffres tapés (puce du fil, liens) demande confirmation.
+  // Garde : quitter la page avec des chiffres tapés (puce du fil, liens) demande confirmation ; changer de carte non.
   useEffect(() => {
     if (!sale) return
     const clic = (e: MouseEvent) => {
       const a = (e.target as Element).closest?.('a[href]') as HTMLAnchorElement | null
       if (!a || a.closest('.garde-arbre')) return
+      const u = new URL(a.href, location.href)
+      if (u.pathname === ici) return
       e.preventDefault(); e.stopPropagation()
-      const u = new URL(a.href, location.href); quitterVers.current = u.pathname + u.search + u.hash
+      quitterVers.current = u.pathname + u.search + u.hash
       setGarde(true); focusApres.current = '.garde-arbre [data-arbre="rester"]'
     }
     const quitte = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = '' }
     document.addEventListener('click', clic, true)
     window.addEventListener('beforeunload', quitte)
     return () => { document.removeEventListener('click', clic, true); window.removeEventListener('beforeunload', quitte) }
-  }, [sale])
+  }, [sale, ici])
 
   const quitter = () => {
     const v = quitterVers.current ?? retour
     quitterVers.current = null
-    base.current = {}; setBrouillon({}); setGarde(false)
+    base.current = {}; setBrouillon({}); setGarde(false); setSaleBudgets(false)
     navigate(v)
   }
 
@@ -351,22 +396,22 @@ export default function SaisieDonnees() {
       const tds = [...tr.querySelectorAll<HTMLElement>('td[data-r]')]
       r.forEach((s, dj) => { const c = tds[j0 + dj]; if (c?.querySelector('input')) maj.push([c.dataset.r!, c.dataset.c!, s.trim()]) })
     })
-    setBrouillon((b) => { const n = { ...b }; for (const [id, cle, s] of maj) n[id] = { ...n[id], [cle]: s }; return n })
+    setBrouillon((b) => { const n = { ...b }; for (const [id, c, s] of maj) n[id] = { ...n[id], [c]: s }; return n })
     setAvis({ ok: true, texte: `${maj.length} valeur${maj.length > 1 ? 's' : ''} collée${maj.length > 1 ? 's' : ''}. Rien n’est enregistré avant « Enregistrer ».` })
   }
 
-  // Clavier : grille de tableur dans les cases, arbre sur la colonne Périmètre.
+  // Clavier : grille de tableur dans les cases, arbre sur la colonne Périmètre (→ vers les cases, ← au parent).
   const clavier = (e: KeyboardEvent<HTMLTableElement>) => {
     const t = e.target as HTMLElement
     const tete = t.closest('tbody th'), inp = t.closest('td[data-r] input') as HTMLInputElement | null
     if (!tete && !inp) return
-    const table = e.currentTarget, bloc = table.dataset.bloc!
+    const table = e.currentTarget
     const tr = t.closest('tr')!, trs = [...table.querySelectorAll('tbody tr')], i = trs.indexOf(tr)
     const cases = (x: Element) => [...x.querySelectorAll<HTMLInputElement>('td[data-r] input')]
     const vers = (el: HTMLElement | null | undefined) => { if (el) { e.preventDefault(); el.focus(); if (el instanceof HTMLInputElement) el.select() } }
     if (inp) {
       const cs = cases(tr), j = cs.indexOf(inp)
-      const enBas = (d: number) => { const x = trs[i + d]; return x ? cases(x)[j] : undefined }
+      const enBas = (d: number) => { for (let x = i + d; trs[x]; x += d) { const c = cases(trs[x]); if (c.length) return c[Math.min(j, c.length - 1)] } return undefined }
       if (e.key === 'ArrowDown' || (e.key === 'Enter' && !e.shiftKey)) return vers(enBas(1))
       if (e.key === 'ArrowUp' || (e.key === 'Enter' && e.shiftKey)) return vers(enBas(-1))
       const debut = inp.selectionStart === 0 && inp.selectionEnd === 0, fin = inp.selectionStart === inp.value.length
@@ -380,31 +425,42 @@ export default function SaisieDonnees() {
     if (e.key === 'ArrowUp') return vers(heads[i - 1])
     if (e.key === 'Home') return vers(heads[0])
     if (e.key === 'End') return vers(heads[heads.length - 1])
-    if (e.key === 'ArrowRight') { if (l.niv === 2 && !ouvert(l) && l.enfants.length) { e.preventDefault(); return plier(l.site_id!, bloc) } return vers(cases(tr)[0]) }
-    if (e.key === 'ArrowLeft') {
-      if (l.niv === 2 && ouvert(l)) { e.preventDefault(); return plier(l.site_id!, bloc) }
-      if (l.parent) return vers(table.querySelector<HTMLElement>(`tr[data-ligne="${l.parent}"] th [tabindex]`))
-    }
+    if (e.key === 'ArrowRight') return vers(cases(tr)[0])
+    if (e.key === 'ArrowLeft' && l.parent) return vers(table.querySelector<HTMLElement>(`tr[data-ligne="${l.parent}"] th [tabindex]`))
   }
 
+  const montre = (l: Ligne): boolean => !l.parent || (det(vk, l.parent) && montre(L[l.parent]))
   const visibles = lignes.filter(montre)
   const actif = teteActive && visibles.some((l) => l.id === teteActive) ? teteActive : visibles[0]?.id
 
   const note = (r: Calcul, t: T) => {
     if (r.err) return <span className="note erreur">{r.err}</span>
+    if (r.detaillee && r.reste != null) {
+      const n = signe(r.reste)
+      if (n > 0) return <span className="note non-reparti">reste à répartir {fmt(r.reste, t)}</span>
+      if (n < 0) return <span className={`note ${r.exces ? 'erreur' : 'non-reparti'}`}>{fmt(absolu(r.reste), t)} de plus que prévu</span>
+      return <span className="note t-ok">réparti</span>
+    }
     if (r.exces) return <span className="note erreur">dessous : {fmt(r.exces, t)} de plus</span>
-    if (r.ecart) return <span className="note non-reparti">non réparti {r.ecart.startsWith('-') ? '−' : ''}{fmt(absolu(r.ecart), t)}</span>
     return null
   }
 
-  /** Contenu d'une case : chiffre (lecture seule) ou champ, note dessous. */
-  const entree = (l: Ligne, c: Col, aConflit = false) => {
-    const r = calcul(l.id, c.cle), t = c.d.t
-    if (lecture) return <>{r.v == null ? <span className="t-neutre">—</span> : <span className={r.saisi == null ? 'calcule' : undefined}>{fmt(r.v, t)}</span>}{note(r, t)}</>
+  const cellule = (l: Ligne, c: Col) => {
+    if (c.calc) { const x = taux(l.id); return <td key={c.cle} className="n calc" data-r={l.id} data-c={c.cle}>{x == null ? <span className="t-neutre">—</span> : pct(x)}</td> }
+    const r = calcul(vk, l.id, c.cle), t = c.d.t
+    if (r.detaillee || lecture) {
+      return (
+        <td key={c.cle} className="n somme" data-r={l.id} data-c={c.cle}>
+          <span className="v">{r.v == null ? <span className="t-neutre">—</span> : <span className={!r.detaillee && r.saisi == null ? 'calcule' : undefined}>{fmt(r.v, t)}</span>}</span>
+          {note(r, t)}
+        </td>
+      )
+    }
+    const aConflit = !!conflit && conflit.l.id === l.id && conflit.cle === c.cle
     const ph = r.saisi == null && !r.err && r.dessous != null ? fmt(r.dessous, t) : ''
     const lab = `${c.d.titre ?? c.d.lib}, ${c.role.toLowerCase()}, ${nomLigne(l)}${ph ? `, calculé : ${ph}` : ''}`
     return (
-      <>
+      <td key={c.cle} className={`n${aConflit ? ' a-conflit' : ''}`} data-r={l.id} data-c={c.cle}>
         <input className={`case-n${ph ? ' calcule' : ''}`} inputMode="decimal" autoComplete="off" aria-label={lab}
           value={brouillon[l.id]?.[c.cle] ?? ''} placeholder={ph} aria-invalid={r.err ? true : undefined}
           onChange={(e) => ecrire(l.id, c.cle, e.target.value)}
@@ -412,106 +468,128 @@ export default function SaisieDonnees() {
         {aConflit && <button type="button" className="marque-conflit" aria-label="Écart avec la paie : voir"
           onClick={() => document.querySelector<HTMLElement>('.avis [data-arbre="garder"]')?.focus()}>!</button>}
         {note(r, t)}
-      </>
+      </td>
     )
   }
 
-  const cellule = (l: Ligne, c: Col) => {
-    if (c.calc) { const x = taux(l.id); return <td key={c.cle} className="n calc" data-r={l.id} data-c={c.cle}>{x == null ? <span className="t-neutre">—</span> : pct(x)}</td> }
-    const aConflit = !!conflit && conflit.l.id === l.id && conflit.cle === c.cle
-    return <td key={c.cle} className={`n${aConflit ? ' a-conflit' : ''}`} data-r={l.id} data-c={c.cle}>{entree(l, c, aConflit)}</td>
-  }
-
-  const ligne = (bloc: string, cs: Col[]) => (l: Ligne) => (
-    <tr key={l.id} role="row" aria-level={l.niv} className={`niv-${l.niv}`} data-ligne={l.id} aria-expanded={l.niv === 2 && l.enfants.length ? ouvert(l) : undefined}>
-      <th scope="row" role="rowheader">
-        {l.niv === 2 && l.enfants.length ? (
-          <button type="button" className="pli" data-site={l.site_id!} aria-expanded={ouvert(l)} tabIndex={l.id === actif ? 0 : -1}
-            onFocus={() => setTeteActive(l.id)} onClick={() => plier(l.site_id!, bloc)}>
-            <span className="chevron" aria-hidden="true" />{l.lib}<span className="t-neutre nb-svc">{l.enfants.length}</span>
-          </button>
-        ) : <span className={`lib${l.niv === 2 ? ' lib-site' : ''}`} tabIndex={l.id === actif ? 0 : -1} onFocus={() => setTeteActive(l.id)}>{l.lib}</span>}
-      </th>
-      {cs.map((c) => cellule(l, c))}
-    </tr>
-  )
-
-  const tableau = (fam: 'fin' | 'act', titre: string) => {
-    const cs = cols.filter((c) => c.d.fam === fam && !enLigne.has(c.cle))
-    if (!cs.length) return null
-    const inds = IND.filter((d) => cs.some((c) => c.d === d))
+  const ligne = (l: Ligne) => {
+    const d = det(vk, l.id), dessous = l.niv === 1 ? 'site' : 'service', n = l.enfants.length
+    const focus = { tabIndex: l.id === actif ? 0 : -1, onFocus: () => setTeteActive(l.id) }
     return (
-      <section key={fam} className="bloc-arbre" aria-labelledby={`bloc-${fam}`}>
-        <h2 id={`bloc-${fam}`} className="titre-bloc">{titre}</h2>
-        {fam === 'act' && enLigne.size > 0 && (
-          <div className="objectifs-total" role="group" aria-labelledby="obj-total">
-            <span id="obj-total" className="lib-obj">Objectifs du mois <span className="t-neutre">(au total)</span></span>
-            {cols.filter((c) => enLigne.has(c.cle)).map((c) => (
-              <label key={c.cle} className="champ-obj" data-r="T" data-c={c.cle}>
-                <span title={c.d.titre}>{c.d.lib}</span>{entree(L.T, c)}
-              </label>
-            ))}
-          </div>
-        )}
-        <div className="arbre-defile">
-          <table data-bloc={fam} className="dense t-admin t-grille t-arbre" role="treegrid" aria-label={`${titre} : résultats et objectifs ${de(moisMin(mois))} ${annee}`}
-            aria-readonly={lecture} onKeyDown={clavier} onPaste={coller}>
-            <colgroup><col className="c-perimetre" />{cs.map((c) => <col key={c.cle + c.role} className={`c-${c.t === '%' ? 'pc' : c.t}`} />)}</colgroup>
-            <thead>
-              <tr>
-                <th scope="col" rowSpan={2} className="perimetre">Périmètre</th>
-                {inds.map((d) => <th key={d.k} scope="colgroup" colSpan={cs.filter((c) => c.d === d).length} className={`n ind fam-${d.fam}`} title={d.titre}>{d.lib}</th>)}
-              </tr>
-              <tr>{cs.map((c) => <th key={c.cle + c.role} scope="col" className={`n role fam-${c.d.fam}${cs.find((x) => x.d === c.d) === c ? ' debut' : ''}`}>{c.role}</th>)}</tr>
-            </thead>
-            <tbody>{visibles.map(ligne(fam, cs))}</tbody>
-          </table>
-        </div>
-      </section>
+      <tr key={l.id} role="row" aria-level={l.niv} className={`niv-${l.niv}${d ? ' detaillee' : ''}`} data-ligne={l.id} aria-expanded={n && !lecture ? d : undefined}>
+        <th scope="row" role="rowheader">
+          {n && !lecture ? (
+            // Flèche d'arbre : fermée = on saisit la ligne ; ouverte = on saisit les lignes du dessous, la ligne en fait la somme.
+            <button type="button" className="pli" data-arbre="niv" data-id={l.id} aria-expanded={d} {...focus} onClick={() => basculer(l.id)}
+              title={d ? `Refermer : saisir le total${l.niv === 1 ? '' : ' du site'}` : `Ouvrir : saisir par ${dessous}`}>
+              <span className="chevron" aria-hidden="true">{d ? '▾' : '▸'}</span>{l.lib}<span className="t-neutre nb-svc">{n} {dessous}{n > 1 ? 's' : ''}</span>
+            </button>
+          ) : <span className="lib" {...focus}>{l.lib}</span>}
+        </th>
+        {cols.map((c) => cellule(l, c))}
+      </tr>
     )
   }
-  const toutOuvert = nbSites > 0 && ouv.size >= nbSites
+
+  // Cartes en tête (grille 3 × 2 de l'écran Administration) : réalisé au premier rang, prévu au second.
+  const tot = (v: CleVue, c: string, t: T) => (L.T || lignes.length ? fmt(L.T ? calcul(v, 'T', c).v : somme(lignes.filter((l) => !l.parent).map((l) => calcul(v, l.id, c).v ?? undefined)), t) : '')
+  const sitesL = lignes.filter((l) => l.niv === 2)
+  const sites = (v: CleVue, c: string): [string, string] => ['Sites renseignés', `${sitesL.filter((l) => calcul(v, l.id, c).v != null).length} sur ${sitesL.length}`]
+  const SANS_MARGE = 'Réservé aux comptes qui voient la marge'
+  const kpi = (id: CleVue | 'bu', l: string, val: string, unite: string, g: [string, string], pied: [string, string]): Kpi =>
+    ({ id, l, val: val || null, unite, g: g[0], d: g[1] || '—', pied, ...(!voirMarge && (id === 'bu' || VUES[id as CleVue]?.fam === 'fin') ? { vide: SANS_MARGE } : {}) })
+  const cartes = (): [Kpi, string][] => {
+    const fichier = hist.data?.find((f) => f.annee === annee && f.mois === mois && PAIE[f.statut])
+    const paie: Kpi = { id: 'paie', l: 'Paie du mois', val: fichier ? fine(String(fichier.nb_lignes)) : null, unite: 'lignes', g: 'Fichier', d: fichier?.fichier ?? '—', pied: ['État', fichier ? PAIE[fichier.statut]! : 'À recevoir'] }
+    const pv = qp.data, tb = pv ? AXES.map((a) => totalAxe(pv, a)) : []
+    const nbB = pv ? AXES.reduce((s, a) => s + pv.budgets[a].filter((x) => x.valeur != null).length, 0) : 0
+    const nbC = pv ? AXES.reduce((s, a) => s + pv.budgets[a].filter((x) => x.actif).length, 0) : 0
+    const ident = totauxIdentiques(tb)
+    const tauxT = voirMarge ? (L.T ? taux('T') : null) : null
+    return [
+      [paie, `/admin/saisie/paie?annee=${annee}&mois=${mois}`],
+      [kpi('rf', 'Résultats financiers', tot('rf', 'ca', 'm'), 'FCFA', ['Marge', `${tot('rf', 'marge', 'm') || '—'}${tauxT ? ` · ${pct(tauxT)}` : ''}`], sites('rf', 'ca')), versVue('rf')],
+      [kpi('ra', 'Résultats d’activité', tot('ra', 'factures', 'n'), 'factures', ['OR · devis', `${tot('ra', 'or', 'n') || '—'} · ${tot('ra', 'devis', 'n') || '—'}`], sites('ra', 'factures')), versVue('ra')],
+      [kpi('bu', 'Budgets', pv ? fine(valeurBrute(tb[0] ?? undefined)) : '', 'FCFA', ['Contrôle des totaux', ident == null ? '—' : ident ? 'identiques' : 'différents'], ['Budgets saisis', `${nbB} sur ${nbC}`]), versVue('bu')],
+      [kpi('of', 'Objectifs financiers', tot('of', 'obj_ca', 'm'), 'FCFA', ['Objectif de marge', tot('of', 'obj_marge', 'm')], sites('of', 'obj_ca')), versVue('of')],
+      [kpi('oa', 'Objectifs d’activité', tot('oa', 'obj_ventes', 'n'), 'ventes', ['Factures · clients', `${tot('oa', 'obj_factures', 'n') || '—'} · ${tot('oa', 'obj_clients', 'n') || '—'}`], sites('oa', 'obj_ventes')), versVue('oa')],
+    ]
+  }
   const nomMois = moisMin(mois)
 
   return (
     <>
       <EnteteAdmin titre={`Données : ${nomMois} ${annee}`} lecture={lecture}
         parent={{ vers: retour, libelle: 'Renseigner des données', transition: 'titre-saisie' }}
-        sous="Résultats et objectifs du mois, par site et par service." />
+        sous="Choisissez une carte pour afficher et saisir ses chiffres." />
       <main className="page">
         <Progressif chargement={chargement} erreur={qs.some((q) => q.isError && !q.data)}
           onReessayer={() => qs.forEach((q) => { if (q.isError) void q.refetch() })}>
-          {conflit && (
-            <div className="avis" role="status">
-              <span><b>{nomLigne(conflit.l)}, {conflit.cle === 'ca' ? 'chiffre d’affaires' : 'marge'} réalisé{conflit.cle === 'marge' ? 'e' : ''} :</b> vous avez saisi {fmt(canonique(conflit.s.saisi!), 'm')}, la somme des salariés de la paie donne {fmt(canonique(conflit.s.employes!), 'm')}. La valeur la plus récente est retenue tant que vous ne choisissez pas.</span>
-              <button type="button" className="btn compact" data-arbre="garder" disabled={occupe} onClick={() => void regler('saisie')}>Garder la saisie</button>
-              <button type="button" className="btn compact" data-arbre="paie" disabled={occupe} onClick={() => void regler('employes')}>Prendre la paie</button>
+          <div className="tuiles trois admin-cartes recap-arbre">
+            {cartes().map(([c, vers], i) => (
+              <CarteKpi key={c.id} c={c} ms={i * 30} vers={vers} action={c.id === 'paie' ? 'ouvrir la page' : 'afficher le tableau'}
+                {...(c.id === 'paie' ? {} : { sens: 'vt-onglet' as const, replace: true, courant: c.id === cle })} />
+            ))}
+          </div>
+          {voirMarge && qp.data && (
+            <div hidden={cle !== 'bu'}>
+              <h2 className="section">Budgets du mois</h2>
+              <SaisieBudgets key={`${annee}-${mois}`} vue={qp.data} lecture={lecture} onSale={setSaleBudgets} onQuitter={() => navigate(retour)} />
             </div>
           )}
-          <div className="barre-saisie barre-arbre">
-            {nbSites > 0 && <button type="button" className="btn compact" data-arbre="tout"
-              onClick={() => { setOuverts(toutOuvert ? new Set() : new Set(lignes.filter((l) => l.niv === 2).map((l) => l.site_id!))); focusApres.current = '[data-arbre="tout"]' }}>
-              {toutOuvert ? 'Tout replier' : 'Tout ouvrir'}</button>}
-            <span className="t-neutre unite">Montants en FCFA. Chiffre gris : somme des lignes du dessous ; cliquez dessus pour saisir le vôtre.</span>
-          </div>
-          {avis && <p className={`avis${avis.ok ? ' info' : ''}`} role={avis.ok ? 'status' : 'alert'}><span>{avis.texte}</span></p>}
-          {BLOCS.map((b) => tableau(b.fam, b.titre))}
-          {!lecture && (
+          {cle === 'bu' && !qp.data && <p className="t-neutre">{qp.isError ? 'Budgets indisponibles : réessayez plus tard.' : 'Chargement des budgets…'}</p>}
+          {cle !== 'bu' && (
             <>
-              <p className="t-neutre niveaux-deduits">Enregistré au niveau le plus fin saisi : <span>{niveaux()}</span>.</p>
-              {garde && (
-                <div className="avis garde-arbre" role="alert">
-                  <span>Quitter sans enregistrer ? Les chiffres tapés seront perdus.</span>
-                  <button type="button" className="btn compact" data-arbre="rester" onClick={() => { setGarde(false); quitterVers.current = null; focusApres.current = '[data-arbre="annuler"]' }}>Rester</button>
-                  <button type="button" className="btn compact" data-arbre="quitter" onClick={quitter}>Quitter sans enregistrer</button>
+              <h2 className="section">{V.nom} <small>{V.sous}</small></h2>
+              {conflit && (
+                <div className="avis" role="status">
+                  <span><b>{nomLigne(conflit.l)}, {conflit.cle === 'ca' ? 'chiffre d’affaires' : 'marge'} réalisé{conflit.cle === 'marge' ? 'e' : ''} :</b> vous avez saisi {fmt(canonique(conflit.s.saisi!), 'm')}, la somme des salariés de la paie donne {fmt(canonique(conflit.s.employes!), 'm')}. La valeur la plus récente est retenue tant que vous ne choisissez pas.</span>
+                  <button type="button" className="btn compact" data-arbre="garder" disabled={occupe} onClick={() => void regler('saisie')}>Garder la saisie</button>
+                  <button type="button" className="btn compact" data-arbre="paie" disabled={occupe} onClick={() => void regler('employes')}>Prendre la paie</button>
                 </div>
               )}
-              <div className="pied-actions">
-                <button type="button" className="btn compact" data-arbre="annuler" disabled={occupe}
-                  onClick={() => { if (sale) { setGarde(true); focusApres.current = '.garde-arbre [data-arbre="rester"]' } else navigate(retour) }}>Annuler</button>
-                <button type="button" className="btn principal compact" data-arbre="enregistrer" disabled={occupe} onClick={() => void enregistrer()}>Enregistrer</button>
+              <div className="barre-saisie barre-arbre">
+                <span className="t-neutre unite">{V.fam === 'fin' ? 'Montants en FCFA. ' : ''}<span className="legende-arbre">
+                  <span className="ex-saisie">0</span> à saisir · <b>0</b> {V.fam === 'fin' ? 'somme' : 'somme ou moyenne'} des lignes du dessous · ▸ ouvrir une ligne pour saisir son détail</span></span>
               </div>
+              {avis && <p className={`avis${avis.ok ? ' info' : ''}`} role={avis.ok ? 'status' : 'alert'}><span>{avis.texte}</span></p>}
+              <div className="arbre-defile">
+                <table className="dense t-admin t-grille t-arbre" role="treegrid" aria-label={`${V.nom} ${de(nomMois)} ${annee}`}
+                  aria-readonly={lecture} onKeyDown={clavier} onPaste={coller}>
+                  <colgroup><col className="c-perimetre" />{cols.map((c) => <col key={c.cle} className={`c-${c.t === '%' ? 'pc' : c.t}`} />)}</colgroup>
+                  <thead>
+                    <tr>
+                      <th scope="col" className="perimetre">Périmètre</th>
+                      {cols.map((c) => <th key={c.cle} scope="col" className="n ind" title={c.d.titre}>{c.calc ? 'Taux de marge' : c.d.titre ?? c.d.lib}</th>)}
+                    </tr>
+                  </thead>
+                  <tbody>{visibles.map(ligne)}</tbody>
+                </table>
+              </div>
+              {!lecture && (
+                <>
+                  {garde && (
+                    <div className="avis garde-arbre" role="alert">
+                      <span>Quitter sans enregistrer ? Les chiffres tapés seront perdus.</span>
+                      <button type="button" className="btn compact" data-arbre="rester" onClick={() => { setGarde(false); quitterVers.current = null; focusApres.current = '[data-arbre="annuler"]' }}>Rester</button>
+                      <button type="button" className="btn compact" data-arbre="quitter" onClick={quitter}>Quitter sans enregistrer</button>
+                    </div>
+                  )}
+                  <div className="pied-actions">
+                    <button type="button" className="btn compact" data-arbre="annuler" disabled={occupe}
+                      onClick={() => { if (sale) { setGarde(true); focusApres.current = '.garde-arbre [data-arbre="rester"]' } else navigate(retour) }}>Annuler</button>
+                    <button type="button" className="btn principal compact" data-arbre="enregistrer" disabled={occupe} onClick={() => void enregistrer()}>Enregistrer</button>
+                  </div>
+                </>
+              )}
             </>
+          )}
+          {cle === 'bu' && garde && (
+            <div className="avis garde-arbre" role="alert">
+              <span>Quitter sans enregistrer ? Les chiffres tapés seront perdus.</span>
+              <button type="button" className="btn compact" data-arbre="rester" onClick={() => { setGarde(false); quitterVers.current = null }}>Rester</button>
+              <button type="button" className="btn compact" data-arbre="quitter" onClick={quitter}>Quitter sans enregistrer</button>
+            </div>
           )}
         </Progressif>
       </main>

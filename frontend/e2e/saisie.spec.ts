@@ -22,11 +22,11 @@ test('pilotage d’un mois sans paie : données saisies au total, taux de marge 
 
   await page.getByRole('link', { name: 'Saisir les résultats financiers' }).click()
   await expect(page.getByRole('heading', { name: 'Données : octobre 2026' })).toBeVisible()
-  const grille = page.getByRole('treegrid', { name: /^Finances/ })
+  const grille = page.getByRole('treegrid', { name: /^Résultats financiers/ })
   await grille.getByRole('textbox', { name: /^Chiffre d’affaires, réalisé, Total/ }).fill('1 000 000')
   await grille.getByRole('textbox', { name: /^Marge, réalisé, Total/ }).fill('-250 000')
   await page.getByRole('button', { name: 'Enregistrer', exact: true }).click()
-  await expect(page.getByText(/^Données d’octobre enregistrées : 2 valeurs/)).toBeVisible()
+  await expect(page.getByText(/^Résultats financiers d’octobre enregistrés/)).toBeVisible()
   await expect(grille.locator('td[data-r="T"][data-c="taux"]')).toHaveText(/^[-−]25(,0)?\s%$/)
   await page.screenshot({ path: 'test-results/saisie-pilotage.png', fullPage: true })
 

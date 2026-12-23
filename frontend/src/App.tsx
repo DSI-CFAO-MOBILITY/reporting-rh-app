@@ -23,7 +23,7 @@ import Sites from './ecrans/admin/Sites'
 import Donnees from './ecrans/admin/Donnees'
 import Saisie from './ecrans/admin/Saisie'
 import ControlePaie from './ecrans/admin/ControlePaie'
-import SaisieDonnees from './ecrans/admin/SaisieDonnees'
+import SaisieDonnees, { VersBudgets } from './ecrans/admin/SaisieDonnees'
 import Graphes from './ecrans/graphes/Graphes'
 import Individuel from './ecrans/individuel/Individuel'
 import Coque from './v2/Coque'
@@ -78,7 +78,7 @@ export default function App() {
         {/* Sous-écrans de « Renseigner des données » : refaits à l'étape 9a-2 (saisie, budgets). */}
         <Route path="/admin/saisie/paie" element={<Reserve perm="import:read"><ControlePaie /></Reserve>} />
         <Route path="/admin/saisie/donnees" element={<Reserve perm="saisie:read"><SaisieDonnees /></Reserve>} />
-        <Route path="/admin/saisie/budgets" element={<Reserve perm="saisie:write"><PagePasFaite /></Reserve>} />
+        <Route path="/admin/saisie/budgets" element={<VersBudgets />} />
         <Route path="/admin/employes" element={<Reserve perm="saisie:read"><Employes /></Reserve>} />
         <Route path="/admin/sites" element={<Reserve perm="referentiel:read"><Sites /></Reserve>} />
         <Route path="/admin/services" element={<Reserve perm="referentiel:read"><Services /></Reserve>} />

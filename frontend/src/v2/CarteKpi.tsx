@@ -1,5 +1,6 @@
 import { Fragment, useContext, type CSSProperties, type ReactNode } from 'react'
 import { type To } from 'react-router-dom'
+import type { SensEcran } from '../lib/doux'
 import LienDoux from './LienDoux'
 import { ChargementCtx, Val } from './Progressif'
 
@@ -38,9 +39,14 @@ interface Props {
   /** Page de détail ; sans objet pour une carte `fixe`. */
   vers?: To
   action?: string
+  /** Transition du lien (par défaut : vers une sous-page). */
+  sens?: SensEcran
+  replace?: boolean
+  /** Carte en cours (choix d'un sujet sur la même page) : marque et aria-current. */
+  courant?: boolean
 }
 
-export default function CarteKpi({ c, ms, style, vers, action = 'voir le détail' }: Props) {
+export default function CarteKpi({ c, ms, style, vers, action = 'voir le détail', sens = 'vt-aller', replace, courant }: Props) {
   const { attente } = useContext(ChargementCtx)
   const absent = c.val === null
   const x = (v: ReactNode) => <Val ms={ms}>{absent ? <Manque /> : v}</Val>
@@ -90,7 +96,7 @@ export default function CarteKpi({ c, ms, style, vers, action = 'voir le détail
   )
   if (c.fixe || !vers) return <div className="kpi fixe" style={style}>{corps}</div>
   return (
-    <LienDoux sens="vt-aller" className="kpi" to={vers} style={style}>
+    <LienDoux sens={sens} replace={replace} className={`kpi${courant ? ' choisie' : ''}`} to={vers} style={style} aria-current={courant || undefined}>
       {corps}
       {/* Nom accessible = contenu de la carte (valeurs comprises) + action ; un aria-label masquerait les chiffres. */}
       <span className="sr-only"> : {action}</span>
