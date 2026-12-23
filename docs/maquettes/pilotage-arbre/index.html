@@ -2542,8 +2542,8 @@ E.saisie = () => {
   const paieFait = !absent || (imp && imp.etape === 'lu')
   const avis = S.avisPaie && S.avisPaie.mois === m ? `<p class="avis${S.avisPaie.info ? ' info' : ''}" role="${S.avisPaie.info ? 'status' : 'alert'}"><span>${S.avisPaie.texte}</span>${S.avisPaie.info ? '' : B('Choisir un autre fichier', ' data-importer="choisir"')}</p>` : ''
   const det = (c, n) => (c === 'p' ? `1 valeur sur ${n}` : c === 'r' ? `${n} valeurs sur ${n}` : '')
-  const pil = [['Résultats financiers', e[1], det(e[1], 2), 'Saisir les résultats financiers', 'resultats'], ['Résultats d’activité', e[2], det(e[2], 3), 'Saisir les résultats d’activité', 'resultats'],
-    ['Objectifs financiers', e[3], det(e[3], 2), 'Saisir les objectifs financiers', 'objectifs'], ['Objectifs d’activité', e[4], det(e[4], 3), 'Saisir les objectifs d’activité', 'objectifs']]
+  const pil = [['Résultats financiers', e[1], det(e[1], 2), 'Saisir les résultats financiers', 'rf'], ['Résultats d’activité', e[2], det(e[2], 3), 'Saisir les résultats d’activité', 'ra'],
+    ['Objectifs financiers', e[3], det(e[3], 2), 'Saisir les objectifs financiers', 'of'], ['Objectifs d’activité', e[4], det(e[4], 3), 'Saisir les objectifs d’activité', 'oa']]
   const fait = [absent && !paieFait ? 'm' : e[0], e[1], e[2], e[3], e[4], e[5]].filter((y) => y === 'r').length
   const paieAFaire = S.publie[m] ? false : imp ? !/lecture|publie/.test(imp.etape) : e[0] === 'a' || (absent && e[0] !== 'v')
   const premier = paieAFaire ? 'paie' : pil.find((p) => p[1] !== 'r' && p[1] !== 'v') ? pil.find((p) => p[1] !== 'r' && p[1] !== 'v')[0] : e[5] !== 'r' && e[5] !== 'v' ? 'Budgets' : null
@@ -2552,7 +2552,7 @@ E.saisie = () => {
   const question = paie[3] ? `<tr class="question-paie"><td colspan="4"><div class="avis" role="alert"><span>${paie[3][0]}</span>${paie[3][1]}</div></td></tr>` : ''
   const lignes = `<tr class="groupe"><td colspan="4">Paie</td></tr>${tr('Paie du mois', paie[0], paie[1], paie[2])}${question}
     <tr class="groupe"><td colspan="4">Pilotage</td></tr>${pil.map(([l, c, d, b, o]) => tr(l, etatMot(c), d, c === 'v' ? '' : bouton(b, l, ` data-aller="saisieDonnees" data-songlet="${o}"`))).join('')}
-    <tr class="groupe"><td colspan="4">Budgets</td></tr>${tr('Budgets du mois', etatMot(e[5]), e[5] === 'r' ? 'Budgets enregistrés le 3 du mois.' : '', e[5] === 'v' ? '' : bouton(e[5] === 'r' ? 'Modifier les budgets' : 'Saisir les budgets', 'Budgets', ' data-aller="budgets"'))}`
+    <tr class="groupe"><td colspan="4">Budgets</td></tr>${tr('Budgets du mois', etatMot(e[5]), e[5] === 'r' ? 'Budgets enregistrés le 3 du mois.' : '', e[5] === 'v' ? '' : bouton(e[5] === 'r' ? 'Modifier les budgets' : 'Saisir les budgets', 'Budgets', ' data-aller="saisieDonnees" data-songlet="bu"'))}`
   // Historique : dossier de paie et imports manuels ; nom enregistré, nom d'origine, arrivée ; chaque original téléchargeable.
   const parDossier = S.dossier !== 'non', Maj = (s) => s[0].toUpperCase() + s.slice(1)
   const fichiers = [
@@ -2605,8 +2605,7 @@ E.budgets = () => {
     ['Par service', 'Service', [['Commerce VN', 24.1e6], ['SAV PL', 21.3e6], ['Atelier', 18.6e6], ['Commerce pièces', 11.2e6], ['Administration', 9.85e6]]],
     ['Par site', 'Site', [['Douala', 41.2e6], ['Yaoundé', 30.4e6], ['Garoua', 7.6e6], ['Ngaoundéré', 3.5e6], ['Bertoua', 2.35e6]]]]
   const table = ([titre, col, ls]) => `<section class="bloc-budget"><h2 class="section">${titre}</h2><div class="defile"><table class="dense t-admin t-grille"><thead><tr><th>${col}</th><th class="n">Budget du mois</th></tr></thead>
-    <tbody>${ls.map(([l, x]) => `<tr><th scope="row">${l}</th><td class="n">${lecture() ? fmt(x) : `<input class="case-n" inputmode="decimal" aria-label="Budget du mois, ${l}" value="${fmt(x)}">`}</td></tr>`).join('')}</tbody>
-    <tfoot><tr><td>Total</td><td class="n">${fmt(ls.reduce((a, x) => a + x[1], 0))}</td></tr></tfoot></table></div></section>`
+    <tbody><tr class="total"><th scope="row">Total</th><td class="n">${fmt(ls.reduce((a, x) => a + x[1], 0))}</td></tr>${ls.map(([l, x]) => `<tr><th scope="row">${l}</th><td class="n">${lecture() ? fmt(x) : `<input class="case-n" inputmode="decimal" aria-label="Budget du mois, ${l}" value="${fmt(x)}">`}</td></tr>`).join('')}</tbody></table></div></section>`
   const total = fmt(85.05e6)
   const saisie = `<p class="avis info"><span>Montants repris du mois précédent : modifiez ce qui change. Rien n’est enregistré avant la vérification.</span></p>
     <div class="budgets-3">${T.map(table).join('')}</div>
@@ -2620,6 +2619,7 @@ E.budgets = () => {
       <tr><th scope="row">Totaux identiques</th><td>${txtStatut('Validé')}</td></tr><tr><th scope="row">Montants négatifs</th><td><span class="t-ok">Aucun</span></td></tr>
     </tbody></table></div>
     <div class="pied-actions"><button type="button" class="btn compact" data-verif="0">Revenir à la saisie</button><button type="button" class="btn principal compact">Enregistrer 15 budgets</button></div>`
+  if (E.budgets.corps) return S.verif && !lecture() ? verif : saisie
   return enteteAdmin({ nom: `Budgets : ${MOIS_A[m]} 2026`, parent: ['saisie', 'Renseigner des données', 'titre-saisie'], sous: 'Budget du mois par type de charge, par service et par site.' }) + `<main class="page">` + contenu(S.verif && !lecture() ? verif : saisie, 8) + `</main>`
 }
 
