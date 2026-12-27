@@ -24,7 +24,7 @@ export function compte(identifiant: string): { email: string; mdp: string } {
   if (!c) throw new Error(`Compte de recette inconnu : ${identifiant}`)
   return c
 }
-export const mdpDe = (email: string) => {
+const mdpDe = (email: string) => {
   const c = lireComptes().find((x) => x.email.toLowerCase() === email.toLowerCase())
   if (!c) throw new Error(`Compte de recette inconnu : ${email}`)
   return c.mdp
@@ -71,7 +71,7 @@ export async function deconnecter(page: Page) {
 const PY = process.platform === 'win32' ? '..\\backend\\.venv\\Scripts\\python' : '../backend/.venv/bin/python'
 const DOSSIER = resolve('test-results', 'fichiers-recette')
 
-export interface Manifeste {
+interface Manifeste {
   lignes_base: number
   cibles: Record<string, string>
   noms: Record<string, string>
@@ -107,7 +107,7 @@ export async function lireJson<T = any>(r: APIRequestContext, chemin: string): P
 }
 
 /** Ouvre « Renseigner des données » depuis l'administration. */
-export async function ouvrirSaisie(page: Page) {
+async function ouvrirSaisie(page: Page) {
   await page.goto('admin')
   await page.getByRole('link', { name: 'Renseigner des données' }).click()
   await expect(page).toHaveURL(/admin\/saisie(\?|$)/)  // la carte ouvre le mois à traiter
@@ -119,7 +119,7 @@ const nomExtrait = (ligne: number) => new RegExp(`^Lignes? (?:.* )?${ligne}(?:,?
 const extrait = (page: Page, ligne: number) => page.getByRole('table', { name: nomExtrait(ligne) }).first()
 
 /** Cellule d'une ligne du fichier, repérée par le titre de sa colonne. */
-export async function cellule(page: Page, ligne: number, colonne: string) {
+async function cellule(page: Page, ligne: number, colonne: string) {
   const tableau = extrait(page, ligne)
   // Une correction peut régler la carte ouverte : la ligne reste alors à chercher dans une autre carte.
   if (!(await tableau.isVisible())) await deplier(page, ligne)

@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 
 /** Texte complet d'une puce (infobulle, nom accessible) : « Service : Administration, Commerce et 2 autres ». */
-export const textePuce = (libelle: string, valeur: string, plus = 0) =>
+const textePuce = (libelle: string, valeur: string, plus = 0) =>
   `${libelle} : ${valeur}${plus ? ` et ${plus} autre${plus > 1 ? 's' : ''}` : ''}`
 
 /** Autant de noms que la largeur de la puce en laisse tenir, puis « +N » (maquette : <b>…</b><i>+N</i>). */

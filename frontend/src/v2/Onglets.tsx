@@ -2,7 +2,7 @@ import { useRef, type KeyboardEvent } from 'react'
 import { doux } from '../lib/doux'
 import ZoneDefilante from './ZoneDefilante'
 
-export interface Onglet<K extends string> {
+interface Onglet<K extends string> {
   cle: K
   libelle: string
 }

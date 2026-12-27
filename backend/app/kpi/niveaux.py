@@ -110,11 +110,6 @@ def ancetres(cle: Cle) -> list[Cle]:
     return out
 
 
-def saisissable(v: Decimal) -> bool:
-    """La valeur tient dans la précision d'une saisie (12 décimales au plus)."""
-    return v.normalize().as_tuple().exponent >= -12
-
-
 def _agreger(ind: str, vals: list[Decimal]) -> Decimal | None:
     if not vals:
         return None

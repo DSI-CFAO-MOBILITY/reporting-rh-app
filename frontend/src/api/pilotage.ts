@@ -1,7 +1,6 @@
 import { keepPreviousData, useQuery, type QueryClient } from '@tanstack/react-query'
 import { api, queryRetry } from './client'
 import { qs } from './rapports'
-import type { Calendrier } from '../lib/exercice'
 import type { Dec, Val } from './types'
 
 export const AXES = ['rubrique', 'service', 'site'] as const
@@ -51,8 +50,6 @@ export const usePilotage = (annee: number, mois: number, actif: boolean) =>
   })
 
 export type Groupe = 'ca_marge' | 'activite' | 'obj_ca_marge' | 'obj_activite'
-/** Groupes d'objectifs : jamais calculés depuis les employés. */
-export const estObjectif = (g: Groupe) => g === 'obj_ca_marge' || g === 'obj_activite'
 export type Niveau = 'global' | 'site' | 'cellule'
 
 export interface ValeurSaisie {
@@ -132,35 +129,9 @@ export const reglerConflit = (
   indicateur: string, choix: 'saisie' | 'employes', saisie: Dec | null, employes: Dec | null,
 ) => api<VueSaisies>('/pilotage/saisies/conflit', post({ annee, mois, site_id, service_id, indicateur, choix, saisie, employes }))
 
-export interface TotalAnnuel {
-  site_id: number | null
-  service_id: number | null
-  indicateur: string
-  total: string
-}
 
-export interface ReponseAnnee {
-  annee: number
-  groupe: Groupe
-  calendrier: Calendrier
-  mois: { annee: number; mois: number; cases: CaseEnvoyee[] }[]
-  /** Mois (numéros, uniques dans l'exercice) dont un objectif déjà saisi a été remplacé. */
-  ecrases: number[]
-}
 
-/** Objectifs annuels répartis par le serveur sur les 12 mois de l'année civile ou de l'exercice fiscal
- *  (avril `annee` → mars `annee + 1`) ; le reste de la division va sur le dernier mois. */
-export const repartirAnnee = (groupe: Groupe, annee: number, cases: TotalAnnuel[], calendrier: Calendrier = 'civil') =>
-  api<ReponseAnnee>('/pilotage/saisies/annee', put({ annee, groupe, cases, calendrier }))
 
-/** Après une répartition annuelle : tous les mois du groupe et les rapports sont rechargés. */
-export function apresAnnee(qc: QueryClient, groupe: Groupe, annee: number, calendrier: Calendrier = 'civil') {
-  qc.invalidateQueries({ queryKey: ['saisies', groupe, annee] })
-  if (calendrier === 'fiscal') qc.invalidateQueries({ queryKey: ['saisies', groupe, annee + 1] })
-  qc.invalidateQueries({ queryKey: ['saisie', 'derniere-periode'] })
-  qc.invalidateQueries({ queryKey: ['pilotage'] })
-  rechargerRapports(qc)
-}
 
 export const enregistrerBudgets = (annee: number, mois: number, lignes: LigneBudget[]) =>
   api<Pilotage>('/pilotage/budgets', put({ annee, mois, lignes }))

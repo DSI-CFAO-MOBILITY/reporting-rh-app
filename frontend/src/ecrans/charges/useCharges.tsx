@@ -33,7 +33,7 @@ function budget(ax: AxeLignes): ReactNode {
 /** Indicateurs d'activité du palmarès « Coût par vente » (ordre de la maquette). */
 const ACTIVITE: [string, string][] = [['ventes', 'Ventes (factures)'], ['clients', 'Clients'], ['productivite', 'Productivité']]
 
-export function cartesCharges(d: Charges | undefined): Kpi[] {
+function cartesCharges(d: Charges | undefined): Kpi[] {
   const ax = d?.axes
   const montants = (l: AxeLignes | undefined) => (l?.lignes ?? []).filter((x) => (num(x.m) ?? 0) > 0)
     .map((x): Elem => {

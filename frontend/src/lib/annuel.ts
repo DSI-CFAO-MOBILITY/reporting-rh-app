@@ -1,6 +1,6 @@
 import type { FiltresPage } from '../api/rapports'
 import type { Val } from '../api/types'
-import { SEP, valeurBrute } from './format'
+import { SEP,  } from './format'
 
 /** Requête du rapport annuel (Budget réalisé et détail d'un indicateur) : même clé de cache des deux côtés.
  *  L'employé ne s'applique pas ici. */
@@ -31,14 +31,8 @@ export const perimetre = (f: FiltresPage) =>
 
 const NF2 = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 })
 /** Bulles : une division par zéro est dite en clair, la case reste « — ». */
-export const NC = 'Non calculable'
+const NC = 'Non calculable'
 export const vide = (v: Val | undefined): v is null | undefined | 'n/a' => v == null || v === 'n/a'
-/** Montant exact de l'API (3 décimales au plus), sans passer par un flottant. */
-export const exact = (v: Val | undefined) => {
-  if (vide(v)) return v === 'n/a' ? NC : '—'
-  const [e, d] = v.split('.')
-  return `${valeurBrute(d ? `${e}.${d.slice(0, 3)}` : e)}${SEP}FCFA`
-}
 /** Effectifs moyens et taux : affichage seulement, deux décimales. */
 export const dec = (v: Val | undefined) => (vide(v) ? (v === 'n/a' ? NC : '—') : NF2.format(Number(v)).replace(/ /g, SEP))
 export const taux = (v: Val | undefined) => (vide(v) ? (v === 'n/a' ? NC : '—') : `${dec(String(Number(v) * 100))}${SEP}%`)

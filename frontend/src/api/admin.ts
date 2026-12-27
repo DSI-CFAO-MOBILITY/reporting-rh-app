@@ -19,7 +19,7 @@ export const useEnregistrerColonnes = () =>
   )
 
 // ---- listes de valeurs (sites et services) ----
-export type DimensionRef = 'site' | 'service' | 'poste' | 'departement' | 'type_contrat'
+type DimensionRef = 'site' | 'service' | 'poste' | 'departement' | 'type_contrat'
 export interface ValeurRef {
   id: number
   libelle: string
@@ -32,7 +32,6 @@ export interface ValeurRef {
   /** Services seulement : département de rattachement (null : non rattaché). */
   departement_id?: number | null
 }
-export const TYPES_SITE = ['principal', 'agence', 'deporte'] as const
 
 export const useReferentiel = (dim: DimensionRef) =>
   useQuery({
@@ -55,13 +54,11 @@ export interface FicheIn extends Record<ChampFiche, string | null> {
   nom: string
   actif: boolean
 }
-export interface Fiche extends FicheIn {
+interface Fiche extends FicheIn {
   id: number
 }
-export type Listes = Record<ChampFiche, string[]>
+type Listes = Record<ChampFiche, string[]>
 
-export const useSalaries = () =>
-  useQuery({ queryKey: ['admin', 'salaries'], queryFn: () => api<Fiche[]>('/salaries'), retry: queryRetry })
 export const useListes = () =>
   useQuery({ queryKey: ['admin', 'salaries', 'listes'], queryFn: () => api<Listes>('/salaries/listes'), retry: queryRetry })
 /** Ligne de la page Employés : fiche + présence sur la période (calculée par le serveur, périmètre appliqué). */
@@ -78,7 +75,7 @@ export interface EmployePresence extends Fiche {
   /** Payé le dernier mois des données. */
   present: boolean
 }
-export interface Presence {
+interface Presence {
   du: string | null
   au: string | null
   premier: string | null
@@ -87,7 +84,7 @@ export interface Presence {
   employes: EmployePresence[]
   noms: { matricule: string; nom: string; dans_periode: boolean }[]
 }
-export interface ParamsPresence {
+interface ParamsPresence {
   du?: string
   au?: string
   /** Valeurs multiples séparées par « | ». */
@@ -134,7 +131,7 @@ export interface Perimetre {
   libelle: string
   regles: { dimension: 'service' | 'site'; valeur: string }[]
 }
-export type CompteIn = Pick<Compte, 'email' | 'nom' | 'fonction' | 'permissions' | 'portee'> & { password: string }
+type CompteIn = Pick<Compte, 'email' | 'nom' | 'fonction' | 'permissions' | 'portee'> & { password: string }
 export type ComptePatch = { id: number } & Partial<Omit<Compte, 'id'> & { password: string }>
 
 export const useComptes = () =>
@@ -144,8 +141,6 @@ export const usePerimetres = () =>
 export const useCreerCompte = () => useEcriture((b: CompteIn) => api<Compte>('/users', json('POST', b)))
 export const useModifierCompte = () =>
   useEcriture(({ id, ...b }: ComptePatch) => api<Compte>(`/users/${id}`, json('PUT', b)))
-export const useSupprimerCompte = () =>
-  useEcriture((id: number) => api(`/users/${id}`, { method: 'DELETE' }))
 
 // ---- accueil de l'Administration ----
 /** État d'une case du tableau « Données de l'année » (calculé par le serveur). */

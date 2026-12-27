@@ -1,14 +1,14 @@
 import { AXES, TITRES, type Axe, type CibleBudget, type Pilotage } from '../../api/pilotage'
 import { comparer, ecartAbsolu, fcfa, MOIS, sansEspaces, signe, somme } from '../../lib/format'
 
-export type Valeurs = Record<string, string>
-export const cle = (axe: Axe, id: number) => `${axe}:${id}`
+type Valeurs = Record<string, string>
+const cle = (axe: Axe, id: number) => `${axe}:${id}`
 /** Saisie normalisée pour le serveur ("1 200,5" -> "1200.5"), null si vide. */
-export const normal = (v: string) => (v.trim() ? sansEspaces(v).replace(',', '.') : null)
+const normal = (v: string) => (v.trim() ? sansEspaces(v).replace(',', '.') : null)
 
-export interface Changement { axe: Axe; cible_id: number; libelle: string; avant: string | null; apres: string | null }
-export interface Point { code: string; titre: string; aide: string; lignes: string[] }
-export interface Verification {
+interface Changement { axe: Axe; cible_id: number; libelle: string; avant: string | null; apres: string | null }
+interface Point { code: string; titre: string; aide: string; lignes: string[] }
+interface Verification {
   /** Tous les changements, dans l'ordre des tableaux. */
   changements: Changement[]
   ajouts: Changement[]

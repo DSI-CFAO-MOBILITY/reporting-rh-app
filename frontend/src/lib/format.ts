@@ -17,11 +17,6 @@ export const MOIS = [
 /** Employé sans matricule : le serveur lui attribue un identifiant technique (SM-…), jamais montré. */
 export const matriculeAffiche = (m: string | null | undefined) => (m && !m.startsWith('SM-') ? m : '')
 
-/** « la paie d’août 2026 », « la paie de juillet 2026 » ; sans mois : « la paie ». */
-export const paieDe = (mois: string | null | undefined) =>
-  (mois ? `la paie ${/^[aeiouyàâéèêh]/i.test(mois) ? 'd’' : 'de '}${mois}` : 'la paie')
-/** Même texte en début de phrase : « La paie d’août 2026 ». */
-export const PaieDe = (mois: string | null | undefined) => `L${paieDe(mois).slice(1)}`
 
 /** « de juillet », « d’octobre » : préposition élidée devant une voyelle ou un h. */
 export const de = (mot: string) => `${/^[aeiouyàâéèêh]/i.test(mot) ? 'd’' : 'de '}${mot}`
@@ -93,10 +88,8 @@ export function pct(v: Val | undefined): string {
 
 export const entier = (v: number | null | undefined) => (v == null ? '—' : espacer(NF.format(v)))
 
-export const isNeg = (v: Val | undefined) => v != null && v !== 'n/a' && Number(v) < 0
+const isNeg = (v: Val | undefined) => v != null && v !== 'n/a' && Number(v) < 0
 export const cls = (v: Val | undefined) => (isNeg(v) ? 'num neg' : 'num')
-/** Écart à l'objectif d'un résultat (CA, marge, ventes, clients, factures, productivité) : le dépasser est bon (vert), rester en dessous est mauvais (rouge). */
-export const clsResultat = (v: Val | undefined) => (isNeg(v) ? 'num neg' : v != null && v !== 'n/a' && Number(v) > 0 ? 'num bon' : 'num')
 /** Écart d'une charge : au-dessus du budget (positif) en rouge, en dessous en vert. */
 export const clsCharge = (v: Val | undefined) => (isNeg(v) ? 'num bon' : v != null && v !== 'n/a' && Number(v) > 0 ? 'num neg' : 'num')
 
@@ -182,15 +175,6 @@ export const sansEspaces = (v: string) => v.replace(/[\s  ]/g, '')
 /** Décimal du serveur sans zéros de fin, sans passer par un flottant ("1200.500" -> "1200.5"). */
 export const sansZerosFinaux = (v: string) => (v.includes('.') ? v.replace(/0+$/, '').replace(/\.$/, '') : v)
 
-/** Largeur d'un en-tête : deux lignes au plus, juste la place du plus long des deux segments, plus une légère marge. */
-export const largeurEntete = (t: string) => {
-  const mots = t.split(' ')
-  let meilleur = t.length
-  for (let i = 1; i < mots.length; i++) {
-    meilleur = Math.min(meilleur, Math.max(mots.slice(0, i).join(' ').length, mots.slice(i).join(' ').length))
-  }
-  return Math.round(meilleur * 9.6 + 14)
-}
 
 /** Fuseau des heures affichées : celui du serveur (réglage FUSEAU, reçu avec le profil), quel que soit le poste. */
 let fuseau = 'Africa/Douala'

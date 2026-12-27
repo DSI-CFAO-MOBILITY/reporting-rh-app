@@ -1,9 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
-import { api, BASE, queryRetry, telecharger } from './client'
+import { api, queryRetry, telecharger } from './client'
 import { qs } from './rapports'
-import type { Mensuel } from './types'
 
-export interface Lot {
+interface Lot {
   id: number
   fichier_nom: string
   statut: 'pret' | 'rejete' | 'valide' | 'annule'
@@ -46,48 +45,9 @@ export interface ProblemeFichier {
   autre_lot_id?: number | null
 }
 
-/** Problème de fichier porté par un lot du dossier de paie (lot non lu). */
-export const problemeDuLot = (l: Lot) => (l.stats?.fichier as ProblemeFichier | undefined) ?? undefined
 
-export interface Changement {
-  colonne: string
-  avant: string | null
-  apres: string | null
-}
 
-export interface LigneApercu {
-  annee: number
-  mois: number
-  matricule: string
-  nom: string | null
-  nouveau_salarie: boolean
-  statut: 'nouvelle' | 'modifiee' | 'identique'
-  total_avant: string | null
-  total_apres: string
-  changements: Changement[]
-}
 
-export interface Apercu {
-  lot: Lot
-  nouvelle: number
-  modifiee: number
-  identique: number
-  effaces: number
-  nouveaux_salaries: string[]
-  /** Valeurs ajoutées aux listes (départements d'abord), créées à l'intégration ; `precision` : type de site,
-   *  activité de l'emploi ou département du service. */
-  creations?: { liste: string; valeur: string; precision: string | null }[]
-  employes: { total: number; nouveaux: number; existants: number }
-  total_lot: string
-  /** Présents le mois précédent, absents du lot (100 premiers). */
-  absents: { annee: number; mois: number; matricule: string; nom: string; sortie?: boolean }[]
-  /** Absents sans décision (oubli ou départ ?) ; les sorties confirmées au contrôle sont comptées à part. */
-  nb_absents: number
-  nb_sorties?: number
-  /** Fichier de paie complet : absents décidés au contrôle (colonne Décision). */
-  mouvements?: boolean
-  lignes: LigneApercu[]
-}
 
 export interface AnomalieLot {
   ligne: number | null
@@ -161,7 +121,7 @@ export interface LigneLot {
   choix: Record<string, string[]> | null
 }
 
-export type Cle = { annee: number; mois: number; matricule: string }
+type Cle = { annee: number; mois: number; matricule: string }
 
 const json = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) })
 
@@ -184,10 +144,9 @@ export function envoyerFichier(f: File, reprise?: 'reprendre' | 'recommencer', p
 export const deciderFichier = (id: number, choix: { action: string; annee?: number; mois?: number }) =>
   api<Lot>(`/imports/${id}/fichier`, json(choix))
 
-export const lireLot = (id: number) => api<Lot>(`/imports/${id}`)
 
 /** État d'un fichier reçu par le dossier de paie : à analyser, en vérification, importé, annulé, mois à choisir. */
-export type EtatFichier = 'a_traiter' | 'en_verification' | 'fichier_a_regler' | 'importe' | 'annule' | 'mois_introuvable'
+type EtatFichier = 'a_traiter' | 'en_verification' | 'fichier_a_regler' | 'importe' | 'annule' | 'mois_introuvable'
 
 export interface FichierDossier {
   /** Fichier reçu (coffre) : le dépôt est vidé dès la réception. */
@@ -208,36 +167,7 @@ export interface DossierPaie {
   fichiers: FichierDossier[]
 }
 
-/** Fichier du dossier de paie qui attend l'admin : `action` est le libellé du bouton de l'alerte. */
-export interface ImportATraiter {
-  id: number
-  fichier_nom: string
-  statut: 'pret' | 'rejete'
-  /** Mois de paie lu dans le fichier (« août 2026 ») ; null s'il n'est pas lisible. */
-  mois?: string | null
-  nb_bloquants?: number
-  code: ProblemeFichier['code'] | null
-  raison: string
-  /** Phrase du problème du fichier entier (serveur) ; null hors problème de fichier. */
-  phrase?: string | null
-  /** Second fichier du mois : lot en cours de contrôle que « Remplacer » abandonnerait. */
-  autre_lot_id?: number | null
-  action: string
-  /** Réception du fichier (ISO). */
-  recu_le?: string | null
-  /** Dernier mois intégré (« juillet 2026 ») : les rapports restent dessus ; null s'il n'y en a pas. */
-  dernier_mois?: string | null
-}
 
-/** Imports à traiter (alerte en haut des pages) ; relus chaque minute et à chaque changement de page. */
-export const useImportsATraiter = (actif: boolean, intervalle = 60_000) =>
-  useQuery({
-    queryKey: ['saisie', 'a-traiter'],
-    queryFn: () => api<ImportATraiter[]>('/imports/a-traiter'),
-    enabled: actif,
-    refetchInterval: intervalle,
-    retry: false,
-  })
 
 export const useFichiersDossier = (enabled = true) =>
   useQuery({
@@ -292,11 +222,7 @@ export const useHistoriquePaie = (enabled = true) =>
 /** Fichier tel qu'il a été reçu, sous son nom d'origine. */
 export const telechargerSource = (id: number, nom: string) => telecharger(`/imports/sources/${id}/original`, {}, nom)
 
-/** Analyse maintenant un fichier reçu par le dossier ; `periode` : mois choisi quand le nom du fichier n'en donne pas. */
-export const analyserFichierDossier = (id: number, periode?: { annee: number; mois: number }) =>
-  api<Lot>(`/imports/recus/${id}${periode ? qs({ ...periode }) : ''}`, { method: 'POST' })
 
-export const lireApercu = (id: number) => api<Apercu>(`/imports/${id}/apercu`)
 /** Tous les points du lot, page après page (1000 au plus par appel) : les compteurs de l'écran portent sur tout le lot. */
 export const lireAnomalies = async (id: number, gravite?: string) => {
   const PAGE = 1000
@@ -310,7 +236,7 @@ export const lireAnomalies = async (id: number, gravite?: string) => {
 /** Points du contrôle d'un lot (écran « Contrôler la paie »). */
 export const useAnomaliesLot = (id: number | null | undefined) =>
   useQuery({ queryKey: ['saisie', 'anomalies', id], queryFn: () => lireAnomalies(id!), enabled: !!id, retry: queryRetry })
-export const lireLigne = (id: number, num: number) => api<LigneLot>(`/imports/${id}/lignes/${num}`)
+const lireLigne = (id: number, num: number) => api<LigneLot>(`/imports/${id}/lignes/${num}`)
 /** Lignes du fichier montrées dans l'extrait d'un point. */
 export const useLignesLot = (id: number | null | undefined, nums: number[]) =>
   useQuery({
@@ -319,11 +245,6 @@ export const useLignesLot = (id: number | null | undefined, nums: number[]) =>
     enabled: !!id && nums.length > 0,
     retry: queryRetry,
   })
-export const corrigerLigne = (id: number, num: number, valeurs: Record<string, string | null>) =>
-  api<Lot>(`/imports/${id}/lignes/${num}`, { method: 'PUT', body: JSON.stringify({ valeurs }) })
-export const ajouterReferentiel = (id: number, dimension: string, valeur: string, type_site?: string, activite?: string) =>
-  api<Lot>(`/imports/${id}/referentiels`, json({ dimension, valeur, type_site: type_site ?? null, activite: activite ?? null }))
-export const retirerLigne = (id: number, num: number) => api<Lot>(`/imports/${id}/lignes/${num}`, { method: 'DELETE' })
 
 /** Toutes les décisions de l'écran Vérification, enregistrées ensemble. */
 export interface Decisions {
@@ -338,52 +259,13 @@ export interface Decisions {
 }
 /** `ordres` : n° du journal créés par ces décisions, à annuler un à un (le rattachement n'y est pas). */
 export const appliquerDecisions = (id: number, d: Decisions) => api<Lot & { ordres: number[] }>(`/imports/${id}/decisions`, json(d))
-/** Points qui resteraient après ces décisions, sans rien enregistrer. */
-export const simulerDecisions = (id: number, d: Decisions) =>
-  api<{ anomalies: { ligne: number | null; colonne: string | null; code: string; gravite: string; valeur?: string | null }[] }>(
-    `/imports/${id}/decisions`, json({ ...d, simuler: true }))
 /** `version` : version affichée ; le serveur refuse (409) si le fichier a changé depuis. */
 export const validerLot = (id: number, garder: Cle[], version?: number) =>
   api<Lot>(`/imports/${id}/valider`, json({ garder, version }))
-/** Tableaux Mensuel du mois calculés comme si le lot était enregistré ; rien n'est écrit. */
-export interface ApercuMois { annee: number; mois: number; periodes: [number, number][]; mensuel: Mensuel }
-export const apercuMois = (id: number, garder: Cle[], periode?: { annee: number; mois: number }) =>
-  api<ApercuMois>(`/imports/${id}/apercu-mois${periode ? qs({ ...periode }) : ''}`, json({ garder }))
-/** Publication automatique des fichiers du dossier sans problème (coupée par défaut). */
-export const usePublicationAuto = (enabled: boolean) =>
-  useQuery({ queryKey: ['saisie', 'publication-auto'], queryFn: () => api<{ actif: boolean }>('/imports/publication-auto'), enabled, retry: queryRetry })
-export const reglerPublicationAuto = (actif: boolean) =>
-  api<{ actif: boolean }>('/imports/publication-auto', { ...json({ actif }), method: 'PUT' })
 /** `enControle` : refusé (409) si le lot a été intégré entre-temps, jamais dépublié par erreur. */
 export const annulerLot = (id: number, enControle = false) =>
   api<Lot>(`/imports/${id}/annuler${enControle ? '?si=en_controle' : ''}`, { method: 'POST' })
 
-/** Une ligne du journal du lot : n° 0 = fichier lu, puis chaque choix (annulations comprises). */
-export interface Modification {
-  ordre: number
-  type: string
-  action: string
-  /** Valeur d'origine → valeur retenue, en clair. */
-  detail: string
-  /** Même détail en morceaux : `col` = colonne (gras), `origine` = valeur du fichier (atténuée). */
-  morceaux: [string, 'col' | 'origine' | null][]
-  annule: number | null
-  annulee: boolean
-  annulee_par: number | null
-  annulable: boolean
-  /** Compte dans la version (« fichier lu + N modifications »). */
-  active: boolean
-  auteur_nom: string
-  cree_le: string | null
-}
-export const lireModifications = (id: number) => api<Modification[]>(`/imports/${id}/modifications`)
-export const useModifications = (id: number, actif: boolean) =>
-  useQuery({ queryKey: ['saisie', 'modifications', id], queryFn: () => lireModifications(id), enabled: actif, retry: queryRetry })
 export const annulerModification = (id: number, ordre: number) =>
   api<Lot>(`/imports/${id}/modifications/${ordre}/annuler`, { method: 'POST' })
-/** Copie conforme du fichier reçu (coffre). */
-export const telechargerOriginal = (id: number, nom: string) => telecharger(`/imports/${id}/original`, {}, nom)
-export const urlRapport = (id: number) => `${BASE}/imports/${id}/rapport.xlsx`
 
-/** Modèle xlsx vide d'un mois ; sans année ni mois : modèle de plusieurs mois (mois indiqué sur chaque ligne). */
-export const urlModele = (annee?: number, mois?: number) => `${BASE}/donnees/modele.xlsx${qs({ annee, mois })}`

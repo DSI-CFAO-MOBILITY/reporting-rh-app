@@ -38,5 +38,6 @@ Règle : toute demande hors périmètre du cycle en cours est consignée ici et 
 | B-032 | 2026-12-18 | Revue 40 (import de la paie) | Nom d'origine par envoi : le coffre (`fichier_source`) garde le nom de la 1re réception d'un même fichier ; un même fichier renvoyé sous un autre nom affiche l'ancien nom dans l'historique. Demande une colonne sur le lot + migration | 3 | À faire |
 | B-033 | 2026-12-20 | Audit 40-dv (contrôle de la paie) | « Refuser » sur « Colonnes renommées » et « Colonnes ignorées » (maquette) : décision serveur à créer pour refuser ENTETE_ALIAS / ENTETE_INCONNU (colonne lue autrement ou à rattacher à la main) | 3 | À faire |
 | B-034 | 2026-12-20 | Audit 40-dv (publication) | Nombre d'abonnés aux notifications dans la question et l'avis de publication (« aux 9 abonnés », maquette) : à servir par l'API | 3 | À faire |
+| B-035 | 2026-12-27 | Gel v1 | Pages Mon profil, Préférences de notification et rapport PDF soigné (`/rapport`, choix des parties) : liens retirés pour la v1 ; l'export PDF garde l'impression du navigateur, le désabonnement reste dans le pied des e-mails | 2 | À faire |
 
 - Filtre et regroupement par département dans les rapports (E7, `docs/etude-departements.md` § 4.7).

@@ -52,7 +52,7 @@ function marquer(cle: string, oui: boolean) {
 }
 
 /** Envoi non encore reçu par le serveur (échec ou en cours) : la copie du navigateur fait foi. */
-export function enAttente(cle: string): boolean {
+function enAttente(cle: string): boolean {
   try {
     return localStorage.getItem(CLE + cle + ATTENTE) !== null
   } catch {

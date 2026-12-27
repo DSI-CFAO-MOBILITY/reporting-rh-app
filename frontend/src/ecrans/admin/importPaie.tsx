@@ -34,7 +34,7 @@ export type Import =
 export interface PublicationDemandee extends Periode { lot: number; version: number | null }
 
 /** Refus de la publication en clair : le serveur dit pourquoi, la ligne Paie relue montre l'état du fichier. */
-export function refusPublication(e: unknown): string {
+function refusPublication(e: unknown): string {
   const debut = 'La paie n’a pas pu être publiée : '
   if (!(e instanceof ApiError)) return `${debut}le serveur n’a pas répondu. Réessayez.`
   if (e.status === 403) return `${debut}vous n’avez pas le droit de publier la paie.`
@@ -46,7 +46,7 @@ export function refusPublication(e: unknown): string {
   return `${debut}le fichier a changé d’état entre-temps ; la ligne Paie montre son état actuel.`
 }
 
-export interface Avis {
+interface Avis {
   periode: Periode
   texte: string
   /** Information (réussite, annulation) ; sinon refus, avec « Choisir un autre fichier ». */

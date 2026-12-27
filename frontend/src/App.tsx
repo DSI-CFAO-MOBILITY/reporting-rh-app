@@ -27,27 +27,12 @@ import SaisieDonnees, { VersBudgets } from './ecrans/admin/SaisieDonnees'
 import Graphes from './ecrans/graphes/Graphes'
 import Individuel from './ecrans/individuel/Individuel'
 import Coque from './v2/Coque'
-import PagePasFaite from './v2/PagePasFaite'
 import Vitrine from './v2/Vitrine'
 
 /** Écran réservé à un droit (ou à l'un d'une liste). */
 const Reserve = ({ perm, children }: { perm: string | string[]; children: ReactNode }) => (
   <RequireAuth perm={perm}>{children}</RequireAuth>
 )
-
-const ADMIN: [string, string][] = [
-  ['donnees', 'saisie:read'],
-  ['saisie', 'saisie:read'],
-  ['employes', 'saisie:read'],
-  ['sites', 'referentiel:read'],
-  ['services', 'referentiel:read'],
-  ['postes', 'referentiel:read'],
-  ['rubriques', 'referentiel:read'],
-  ['correspondance', 'referentiel:read'],
-  ['utilisateurs', 'users:read'],
-]
-/** Sous-pages d'Administration déjà refaites (les autres mènent à la page « pas encore faite »). */
-const FAITES = ['saisie', 'donnees', 'employes', 'sites', 'services', 'postes', 'rubriques', 'correspondance', 'utilisateurs']
 
 export default function App() {
   return (
@@ -57,7 +42,6 @@ export default function App() {
       <Route path="/connexion-rapide" element={<ConnexionRapide />} />
       <Route path="/desabonnement" element={<Desabonnement />} />
       <Route path="/changer-mot-de-passe" element={<ChangerMotDePasse />} />
-      <Route path="/rapport" element={<RequireAuth><PagePasFaite /></RequireAuth>} />
       <Route element={<RequireAuth><Coque /></RequireAuth>}>
         <Route path="/resume" element={<Budget />} />
         <Route path="/budget-realise" element={<Budget />} />
@@ -70,8 +54,6 @@ export default function App() {
         <Route path="/annuel" element={<VersCharges />} />
         <Route path="/graphes" element={<Graphes />} />
         <Route path="/individuel" element={<Reserve perm="nominatif:read"><Individuel /></Reserve>} />
-        <Route path="/profil" element={<PagePasFaite />} />
-        <Route path="/preferences" element={<PagePasFaite />} />
         <Route path="/admin" element={<Reserve perm={DROITS_ADMIN}><Admin /></Reserve>} />
         <Route path="/admin/donnees" element={<Reserve perm="saisie:read"><Donnees /></Reserve>} />
         <Route path="/admin/saisie" element={<Reserve perm="saisie:read"><Saisie /></Reserve>} />
@@ -86,9 +68,6 @@ export default function App() {
         <Route path="/admin/rubriques" element={<Reserve perm="referentiel:read"><Rubriques /></Reserve>} />
         <Route path="/admin/correspondance" element={<Reserve perm="referentiel:read"><Correspondance /></Reserve>} />
         <Route path="/admin/utilisateurs" element={<Reserve perm="users:read"><Utilisateurs /></Reserve>} />
-        {ADMIN.filter(([page]) => !FAITES.includes(page)).map(([page, perm]) => (
-          <Route key={page} path={`/admin/${page}`} element={<Reserve perm={perm}><PagePasFaite /></Reserve>} />
-        ))}
         <Route path="/admin/referentiels" element={<Navigate to="/admin/sites" replace />} />
         {/* Ancienne page « Imports de la paie » : fondue dans « Renseigner des données ». */}
         <Route path="/admin/imports" element={<Navigate to="/admin/saisie" replace />} />

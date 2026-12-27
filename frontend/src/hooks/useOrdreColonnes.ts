@@ -1,6 +1,6 @@
 import { useState, type DragEvent, type KeyboardEvent } from 'react'
 
-export interface Colonne {
+interface Colonne {
   colonne: string
   exclu: boolean
 }

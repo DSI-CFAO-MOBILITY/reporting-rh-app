@@ -98,7 +98,7 @@ export function libelleTexte(du?: string | null, au?: string | null) {
 
 /** Exercice de base de la période (comme le serveur) : janvier si elle tient dans une année civile,
  *  sinon 12 mois à partir de son premier mois. */
-export function exerciceBase(s: Sel) {
+function exerciceBase(s: Sel) {
   return { annee: anneeDe(s.d), depart: anneeDe(s.d) === anneeDe(s.f) ? 1 : moisDe(s.d) }
 }
 
@@ -114,7 +114,7 @@ export const calendrierDe = (s: Sel): Calendrier =>
   moisDe(s.d) === DEBUT_FISCAL && anneeDe(s.d) !== anneeDe(s.f) ? 'fiscal' : 'civil'
 
 /** Anciennes clés d'URL des pages annuelles, relues une fois pour fabriquer la période. */
-export interface AnciensFiltres {
+interface AnciensFiltres {
   annee?: string
   mois?: string
   exercice?: string

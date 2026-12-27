@@ -20,7 +20,7 @@ export interface BlocRep { t: string; lignes: LigneRep[]; total: { n: Val; n1: V
 /** `absents` : répartitions impossibles, avec leur raison (« Par type de contrat : … »). */
 export interface Fiche { sections: Section[]; calcul: string; reps: BlocRep[]; absents: string[]; unite: 'M' | 'K' | 'n' }
 /** `dim` : filtre dont deux sélections sont comparées (A / B), s'il y en a. */
-export interface Contexte { lib: string; cmpLib: string; dim?: string }
+interface Contexte { lib: string; cmpLib: string; dim?: string }
 
 const mt = (v: Val | undefined) => (vide(v) ? '—' : valeurBrute(v))
 const ecartMt = (v: Val | undefined) => (vide(v) ? '—' : signe(valeurBrute(v)))
@@ -246,7 +246,7 @@ export function lignesExport(titre: string, P: Contexte & { portee: string }, ca
  *  du plus long au plus court, deux côte à côte si leurs hauteurs sont proches (rapport ≤ 1,5), le plus court étirant ses lignes
  *  à la hauteur du voisin (`h`, hauteur de ligne en px) ; sinon pleine largeur.
  *  `borne` : les deux voisins dépassent 6 lignes, aucun ne donne la hauteur à l'autre : chacun montre 6 lignes et défile. */
-export const MAX_LIGNES = 6
+const MAX_LIGNES = 6
 export type Placement<T> = { b: T; h: number; pleine: boolean; limite: boolean; borne: boolean }
 export function placerReps<T extends { lignes: unknown[] }>(blocs: T[]): Placement<T>[] {
   const eff = (b: T) => Math.min(b.lignes.length, MAX_LIGNES)

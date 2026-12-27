@@ -1,9 +1,9 @@
 import type { ButtonHTMLAttributes } from 'react'
 
-export type VarianteBouton = 'secondaire' | 'principal' | 'lien'
+type VarianteBouton = 'secondaire' | 'principal' | 'lien'
 
 /** Classes d'un bouton (maquette, .btn l.137-149) : aussi pour un lien qui a l'allure d'un bouton. */
-export function classesBouton(variante: VarianteBouton = 'secondaire', compact = false, autres?: string) {
+function classesBouton(variante: VarianteBouton = 'secondaire', compact = false, autres?: string) {
   return ['btn', variante !== 'secondaire' && variante, compact && 'compact', autres].filter(Boolean).join(' ')
 }
 

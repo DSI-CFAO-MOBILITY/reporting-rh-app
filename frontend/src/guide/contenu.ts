@@ -2,7 +2,7 @@
    Une page = un chapitre ; seules les pages déjà refondues ont le leur (Administration : profil administrateur seulement).
    Les exemples de la maquette citaient ses chiffres fictifs : ici, ils restent vrais quelles que soient les données. */
 
-export type Profil = 'admin' | 'lecteur'
+type Profil = 'admin' | 'lecteur'
 
 /** Texte d'une bulle : fixe, ou selon le mode mobile. */
 type Texte = string | ((mobile: boolean) => string)
@@ -177,7 +177,7 @@ export const ACCUEIL: Record<Profil, string> = {
 }
 
 /** Phrase « Sur cet écran » du menu Aide (maquette ECRAN_AIDE), pour les écrans refondus. */
-export const ECRAN_AIDE: { actif: RegExp; texte: string }[] = [
+const ECRAN_AIDE: { actif: RegExp; texte: string }[] = [
   { actif: /^\/(resume|budget-realise)\/?$/, texte: 'Les indicateurs de la période choisie et leur évolution, puis le suivi mois par mois.' },
   { actif: /^\/(resume|budget-realise)\/[^/]+\/?$/, texte: 'Un indicateur en détail : résumé, graphe mensuel et répartitions.' },
   { actif: /^\/graphes\/?$/, texte: 'Les graphes mensuels de l’année, par groupe ; plusieurs peuvent s’exporter ensemble.' },

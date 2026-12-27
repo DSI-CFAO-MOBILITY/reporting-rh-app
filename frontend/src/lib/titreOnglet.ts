@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 
-export const NOM_APPLI = 'Reporting RH'
+const NOM_APPLI = 'Reporting RH'
 
 /** Titre de l'onglet « Page – Rubrique – Reporting RH » (WCAG 2.4.2, technique G88 : le plus précis d'abord). */
 export function titreOnglet(page?: string, rubrique?: string): string {

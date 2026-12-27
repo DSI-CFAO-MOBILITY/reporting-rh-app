@@ -1,7 +1,7 @@
 import type { Calendrier } from '../lib/exercice'
 import { reglerFuseau } from '../lib/format'
 import { api, telecharger } from './client'
-import type { Annuel, AxeCharge, Charges, ChargesPersonne, Filtres, Individuel, IndividuelTous, Me, Mensuel, Periode, Salarie } from './types'
+import type { Annuel, AxeCharge, Charges, ChargesPersonne, Filtres, IndividuelTous, Me, Periode, Salarie } from './types'
 
 /** Filtres où l'on peut comparer deux valeurs (R9). */
 export const DIMS_COMPAREES = ['departement', 'service', 'site', 'type_site', 'activite', 'type_contrat', 'poste', 'sexe', 'age', 'anciennete'] as const
@@ -66,7 +66,6 @@ export const getFiltres = (annee: number, calendrier?: Calendrier, mois?: number
 /** Avec une période (`du`, `au`), la liste suit ses mois ; sinon l'exercice `annee`. */
 export const getSalaries = (annee: number, calendrier?: Calendrier, du?: string, au?: string) =>
   api<Salarie[]>(`/rapports/salaries${qs(du && au ? { du, au } : { annee, calendrier })}`)
-export const getMensuel = (f: FiltresPage) => api<Mensuel>(`/rapports/mensuel${qs({ ...f })}`)
 /** Avec une période (`du`, `au`), le serveur n'a besoin ni de l'année, ni du mois, ni du calendrier. */
 const paramsAnnuel = (f: FiltresPage) => {
   if (!f.du) return f
@@ -88,8 +87,6 @@ export const exporterGraphes = (f: FiltresPage, ids: string[]) =>
     {},
     f.du && f.au ? `graphes-${f.du}_${f.au}.xlsx` : `graphes-${f.annee}.xlsx`,
   )
-export const getIndividuel = (annee: number, matricule: string, calendrier?: Calendrier) =>
-  api<Individuel>(`/rapports/individuel${qs({ annee, matricule, calendrier })}`)
 
 /** Reporting individuel sur la période choisie (`du`, `au`) et la période comparée ; tous les salariés sans matricule. */
 export const getIndividuelTous = (f: FiltresPage) =>

@@ -5,9 +5,9 @@ import { useNavigationAnimee } from '../lib/doux'
 export type EtatCharge = 'donnees' | 'attente' | 'chargement' | 'lent' | 'recharge'
 
 /** Rien de visible avant 300 ms (pas de clignotement si la réponse est rapide). */
-export const DELAI_VISIBLE = 300
+const DELAI_VISIBLE = 300
 /** Message « lent » à 10 s, au premier chargement seulement. */
-export const DELAI_LENT = 10000
+const DELAI_LENT = 10000
 
 export interface Chargement {
   etat: EtatCharge

@@ -74,7 +74,7 @@ export function formeEffective(s: Pick<SpecGraphe, 'forme' | 'n' | 'obj' | 'pile
 }
 
 /** Une carte a des données si une valeur N (ou une pile) existe. */
-export const aDesDonnees = (s: Pick<SpecGraphe, 'n' | 'piles'>) => s.n.some(nb) || !!s.piles?.some((p) => p.vals.some(nb))
+const aDesDonnees = (s: Pick<SpecGraphe, 'n' | 'piles'>) => s.n.some(nb) || !!s.piles?.some((p) => p.vals.some(nb))
 
 /** Formats de l'unité : valeur complète (bulle, chiffre clé), graduation, étiquette posée sur la marque. */
 function formats(s: SpecGraphe) {

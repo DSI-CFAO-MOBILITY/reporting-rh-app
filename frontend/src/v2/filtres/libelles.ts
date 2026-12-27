@@ -1,6 +1,6 @@
 import type { DimComparee } from '../../api/rapports'
 
-export type DimProfil = 'sexe' | 'age' | 'anciennete'
+type DimProfil = 'sexe' | 'age' | 'anciennete'
 
 export const LIBELLE_DIM: Record<DimComparee, string> = {
   departement: 'Département', service: 'Service', site: 'Site', type_site: 'Type de site',
@@ -8,7 +8,7 @@ export const LIBELLE_DIM: Record<DimComparee, string> = {
   sexe: 'Sexe', age: "Tranche d'âge", anciennete: "Tranche d'ancienneté",
 }
 
-export const LIBELLE_TYPE_SITE: Record<string, string> = { principal: 'Principal', agence: 'Agence', deporte: 'Déporté' }
+const LIBELLE_TYPE_SITE: Record<string, string> = { principal: 'Principal', agence: 'Agence', deporte: 'Déporté' }
 
 /** Filtres de profil : valeurs fixes (« nr » : non renseigné). */
 export const PROFIL: { id: DimProfil; libelle: string; court: string; valeurs: [string, string][] }[] = [

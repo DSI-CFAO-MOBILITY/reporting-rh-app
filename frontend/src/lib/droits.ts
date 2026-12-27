@@ -1,5 +1,5 @@
 /** Catalogue des permissions : copie de `backend/app/security/policy.py` (CATALOGUE, MODELES), le serveur reste l'autorité. */
-export interface PermissionCat {
+interface PermissionCat {
   code: string
   libelle: string
   explication: string
@@ -7,7 +7,7 @@ export interface PermissionCat {
 }
 
 export const LECTURE = 'lecture'
-export const GESTION_COMPTES = 'comptes'
+const GESTION_COMPTES = 'comptes'
 export const CATALOGUE: PermissionCat[] = [
   { code: LECTURE, libelle: 'Consulter les rapports', explication: 'Voir les tableaux de bord de ses données.', porteeTout: false },
   { code: 'nominatif', libelle: 'Voir les noms et fiches individuelles', explication: 'Voir le nom et la fiche de chaque salarié.', porteeTout: false },
@@ -19,7 +19,7 @@ export const CATALOGUE: PermissionCat[] = [
   { code: 'journal', libelle: 'Consulter le journal', explication: 'Voir qui s’est connecté et qui a modifié quoi.', porteeTout: true },
   { code: 'consultation', libelle: 'Tout consulter sans modifier', explication: 'Ouvrir toutes les pages d’administration sans rien pouvoir modifier.', porteeTout: true },
 ]
-export const ACCORDABLES = CATALOGUE.filter((p) => p.code !== LECTURE).map((p) => p.code)
+const ACCORDABLES = CATALOGUE.filter((p) => p.code !== LECTURE).map((p) => p.code)
 /** Actions ouvertes par chaque permission (copie de `CATALOGUE` dans backend/app/security/policy.py). */
 const ACTIONS: Record<string, readonly string[]> = {
   lecture: ['report:read', 'perimetre:read'],

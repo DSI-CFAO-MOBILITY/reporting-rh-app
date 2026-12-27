@@ -91,7 +91,7 @@ export class EchecFiche extends Error {
 
 /** Enregistre une fiche : création ou modification, puis noms du fichier de paie retirés et ajoutés.
  *  Rend l'id de l'élément ; lève `EchecFiche` en nommant l'étape qui a échoué. */
-export async function enregistrerFiche(f: FicheOrga): Promise<number> {
+async function enregistrerFiche(f: FicheOrga): Promise<number> {
   let departement_id: number | undefined
   if (f.departement) {
     try {

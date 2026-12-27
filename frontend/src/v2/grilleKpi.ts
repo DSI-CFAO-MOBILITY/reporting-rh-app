@@ -3,7 +3,7 @@
 // sinon → rangs de 4 cartes au plus, paires côte à côte jamais coupées, rang plus court élargi (pas de case vide).
 // Sans paires : même règle, cartes une à une (6 → 3 + 3).
 
-export interface GrilleKpi {
+interface GrilleKpi {
   /** Style du conteneur `.tuiles.kpis`. */
   grille: Record<string, string | number>
   /** Style de la carte i (rang et largeur), vide en colonnes de paires. */

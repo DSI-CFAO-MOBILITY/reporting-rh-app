@@ -19,7 +19,7 @@ const ONGLETS: { to: string; label: string; perm?: string; actif: RegExp }[] = [
 type Pop = 'aide' | 'notifs' | 'compte' | null
 
 /** Initiales de l'avatar : premières lettres des deux premiers mots du nom (sinon de l'adresse). */
-export const initiales = (nom: string) =>
+const initiales = (nom: string) =>
   nom
     .split(/[\s@.]+/)
     .filter(Boolean)
@@ -236,7 +236,6 @@ export default function BarreApp() {
                     >
                       Tout marquer comme lu
                     </a>
-                    <Link to="/preferences" onClick={() => setPop(null)}>Préférences d’envoi</Link>
                   </div>
                 </div>
               )}
@@ -252,8 +251,6 @@ export default function BarreApp() {
               {pop === 'compte' && (
                 <div className="deroulant" id="pop-compte" role="menu" aria-label="Mon compte">
                   <div className="dt" role="none"><b>{nom}</b>{me?.nom && <small>{me.email}</small>}</div>
-                  <Link to="/profil" role="menuitem" onClick={() => setPop(null)}>Mon profil</Link>
-                  <Link to="/preferences" role="menuitem" onClick={() => setPop(null)}>Préférences de notification</Link>
                   <Link to={`/changer-mot-de-passe?next=${ici}`} role="menuitem" onClick={() => setPop(null)}>Changer le mot de passe</Link>
                   <button type="button" role="menuitem" className="sortir" onClick={() => void logout()}>Se déconnecter</button>
                 </div>

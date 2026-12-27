@@ -5,7 +5,7 @@
  */
 const ELAST = { max: 0.06, k: 160, pause: 110, retour: 'transform 320ms cubic-bezier(.2, .8, .2, 1)' }
 
-export type Axe = 'x' | 'y'
+type Axe = 'x' | 'y'
 
 /** Vrai si la zone est au bout dans le sens du geste. */
 export function auBout(s: HTMLElement, axe: Axe, d: number): boolean {
@@ -65,7 +65,7 @@ const etireurs = new WeakMap<HTMLElement, (d: number) => void>()
 
 /** Étirement de la page (.app), partagé par la page et ses zones : barre, tiroir et bandeau immobiles, le reste s'étire
  *  depuis le bord atteint (sous la barre en haut). */
-export function etireurPage(app: HTMLElement): (d: number) => void {
+function etireurPage(app: HTMLElement): (d: number) => void {
   let f = etireurs.get(app)
   if (!f) {
     f = elastique(

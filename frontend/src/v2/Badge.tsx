@@ -9,7 +9,7 @@ const STATUTS = {
 export type GenreStatut = keyof typeof STATUTS
 
 /** Couleur d'un statut d'après son mot ; un mot inconnu est neutre. */
-export function genreStatut(texte: string): GenreStatut {
+function genreStatut(texte: string): GenreStatut {
   return (Object.keys(STATUTS) as GenreStatut[]).find((k) => (STATUTS[k] as readonly string[]).includes(texte)) ?? 'neutre'
 }
 

@@ -2,10 +2,32 @@
 
 Projet autonome (API, page web, base) ; seule la page web publie un port, la base aucun. Commandes depuis la racine du dépôt.
 
+## 0. Prérequis (à demander à la DSI)
+- Serveur Linux, Docker Engine 24+ avec `docker compose` v2, 2 vCPU, 2 Go de RAM libres, 20 Go de disque.
+- Accès au dépôt git (lecture) depuis le serveur, ou une archive de la version taguée (`git archive v1.0.0`).
+- Un nom DNS interne (ex. `reporting-rh.cfao.local`) et son certificat TLS, posés sur le proxy HTTPS (voir 1.3).
+- Le relais SMTP (valeurs d'Academy Assist, voir section 2).
+- Le dossier (ou partage monté) où la paie dépose `BrutFinalMMAA.csv`, en lecture-écriture pour l'uid 1000 (`IMPORT_DIR`).
+- Un disque ou partage hors du serveur pour les sauvegardes (`BACKUP_DIR`) et un cron (section 3).
+
 ## 1. Mise en service
 1. `cp .env.example .env` puis renseigner `POSTGRES_PASSWORD`, `SECRET_KEY` (≥ 32 car.), `ADMIN_EMAIL`, `ADMIN_PASSWORD` (≥ 8 car.). Ce mot de passe est provisoire : l'application impose d'en choisir un autre à la première connexion.
 2. `docker compose up -d --build` : les migrations Alembic et le seed (listes de valeurs, périmètres, compte administrateur si aucun compte actif ne gère les comptes) tournent au démarrage, idempotents.
-3. Mettre un proxy HTTPS devant `127.0.0.1:8080` (`WEB_PORT`) en transmettant `X-Forwarded-Proto` et `X-Forwarded-For`. Un seul proxy devant l'application : il ajoute l'adresse réelle du client en dernier (nginx : `$proxy_add_x_forwarded_for`). Le port web reste lié à 127.0.0.1 (`WEB_BIND`) : seul le proxy doit l'atteindre. Renseigner `APP_URL` avec l'adresse publique. Sans HTTPS, le cookie de session n'est pas accepté hors localhost.
+3. Mettre un proxy HTTPS devant `127.0.0.1:8080` (`WEB_PORT`) en transmettant `X-Forwarded-Proto` et `X-Forwarded-For`. Un seul proxy devant l'application : il ajoute l'adresse réelle du client en dernier (nginx : `$proxy_add_x_forwarded_for`). Le port web reste lié à 127.0.0.1 (`WEB_BIND`) : seul le proxy doit l'atteindre. Renseigner `APP_URL` avec l'adresse publique. Sans HTTPS, le cookie de session n'est pas accepté hors localhost. Exemple nginx sur la machine :
+   ```nginx
+   server {
+     listen 443 ssl; server_name reporting-rh.cfao.local;
+     ssl_certificate /etc/ssl/rh.crt; ssl_certificate_key /etc/ssl/rh.key;
+     client_max_body_size 21m;  # même limite que frontend/nginx.conf
+     location / {
+       proxy_pass http://127.0.0.1:8080;
+       proxy_set_header Host $host;
+       proxy_set_header X-Forwarded-Proto $scheme;
+       proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+     }
+   }
+   server { listen 80; server_name reporting-rh.cfao.local; return 301 https://$host$request_uri; }
+   ```
 4. Vérifier : `docker compose ps` (api healthy) et connexion avec le compte administrateur, puis choix d'un nouveau mot de passe (imposé).
 5. Retirer `ADMIN_PASSWORD` de `.env`, puis `docker compose up -d api`.
 

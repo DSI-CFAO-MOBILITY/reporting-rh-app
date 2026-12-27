@@ -37,7 +37,7 @@ export function avecCascade(patch: Patch, actuel: Partage): Patch {
  * Filtres partagés entre toutes les pages (lib/filtresPartages), recopiés dans l'URL de la page
  * courante. Un lien qui porte des filtres (?annee=…) les impose à l'ouverture.
  */
-export function usePartage() {
+function usePartage() {
   const stocke = useSyncExternalStore(abonnerPartage, lirePartage)
   const [sp, setSp] = useSearchParams()
   // Filtres portés par l'URL à l'ouverture : appliqués dès le premier rendu (pas de requête sur

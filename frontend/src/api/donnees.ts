@@ -21,7 +21,7 @@ export interface LigneTableau {
   exclusions: string
 }
 
-export interface Structure {
+interface Structure {
   /** Rubriques dans l'ordre des colonnes de la feuille. */
   colonnes: string[]
   /** Rubriques exclues du TOTAL, dans l'ordre des colonnes. */

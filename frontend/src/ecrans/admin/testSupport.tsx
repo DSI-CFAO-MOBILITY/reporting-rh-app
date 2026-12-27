@@ -13,7 +13,7 @@ export interface Appel {
 }
 
 /** Comme le serveur : une permission qui donne `x:write` donne aussi `x:read` (saisie, paramétrage, comptes, imports). */
-export const avecLecture = (perms: string[]) => [
+const avecLecture = (perms: string[]) => [
   ...new Set(perms.flatMap((p) => (/^(saisie|referentiel|users|import):write$/.test(p) ? [p, p.replace(':write', ':read')] : [p]))),
 ]
 

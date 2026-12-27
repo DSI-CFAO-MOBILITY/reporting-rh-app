@@ -15,10 +15,10 @@ export interface Forme { re: RegExp; message: string; valide?: (v: string) => bo
 
 /** Formes lues par le serveur : année à 4 chiffres, date jj/mm/aaaa (`regles.RE_DATE_JMA`), jours de 0 à 31
     (`regles.ABSENCES_MAX`, demi-journées comprises). */
-export const ANNEE: Forme = { re: /^\d{4}$/, message: 'Année à 4 chiffres (ex. 2026).' }
-export const DATE: Forme = { re: /^(0?[1-9]|[12]\d|3[01])[/-](0?[1-9]|1[0-2])[/-]\d{4}$/, message: 'Date au format jj/mm/aaaa (ex. 05/03/2024).',
+const ANNEE: Forme = { re: /^\d{4}$/, message: 'Année à 4 chiffres (ex. 2026).' }
+const DATE: Forme = { re: /^(0?[1-9]|[12]\d|3[01])[/-](0?[1-9]|1[0-2])[/-]\d{4}$/, message: 'Date au format jj/mm/aaaa (ex. 05/03/2024).',
   valide: (v) => { const [j, m, a] = v.split(/[/-]/).map(Number); const d = new Date(a, m - 1, j); return d.getFullYear() === a && d.getMonth() === m - 1 && d.getDate() === j } }
-export const JOURS: Forme = { re: /^(?:(?:[0-2]?\d|30)(?:[.,]\d+)?|31(?:[.,]0+)?)$/, message: 'Nombre de jours de 0 à 31.' }
+const JOURS: Forme = { re: /^(?:(?:[0-2]?\d|30)(?:[.,]\d+)?|31(?:[.,]0+)?)$/, message: 'Nombre de jours de 0 à 31.' }
 
 export interface Reponse {
   id: string
@@ -43,7 +43,7 @@ export interface Reponse {
 /** Valeurs connues proposées dans les listes (libellés actifs). */
 export interface Listes { sites: string[]; services: string[]; postes: string[]; activites: string[]; contrats: string[] }
 
-export const TYPES_SITE: Option[] = [
+const TYPES_SITE: Option[] = [
   { valeur: 'agence', lib: 'Agence' }, { valeur: 'deporte', lib: 'Site déporté' }, { valeur: 'principal', lib: 'Siège / principal' },
 ]
 
@@ -51,8 +51,8 @@ export const TYPES_SITE: Option[] = [
     virgule ou point décimal, autant de décimales que voulu. Sinon il serait rangé comme du texte. */
 const RE_MONTANT = /^-?\d{1,3}(?: ?\d{3})*(?:[.,]\d+)?$|^-?\d+(?:[.,]\d+)?$/
 /** Montant tel qu'envoy\u00e9 : espaces ins\u00e9cables (fine comprise) ramen\u00e9es \u00e0 une espace, comme le serveur les lit. */
-export const montantNet = (v: string) => v.replace(/[\u00a0\u202f]/g, ' ').trim()
-export const montantSaisiValide = (v: string) => RE_MONTANT.test(montantNet(v))
+const montantNet = (v: string) => v.replace(/[\u00a0\u202f]/g, ' ').trim()
+const montantSaisiValide = (v: string) => RE_MONTANT.test(montantNet(v))
 
 const formeTenue = (f: Forme, v: string) => f.re.test(v) && (!f.valide || f.valide(v))
 
@@ -253,7 +253,7 @@ function montants(p: PointControle): Reponse[] | null {
 }
 
 /** Mois tels que le serveur les lit (`regles.MOIS`). */
-export const MOIS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre']
+const MOIS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre']
 /** Longueurs maximales d'une saisie (serveur, TEXTE_TROP_LONG). */
 const MAX_MATRICULE = 30, MAX_TEXTE = 200
 

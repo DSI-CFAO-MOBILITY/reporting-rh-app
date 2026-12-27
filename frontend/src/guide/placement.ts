@@ -1,7 +1,7 @@
 /* Placement du trou et de la bulle (maquette, positionner() l.3324). Fonction pure : les mesures viennent du DOM. */
 
-export interface Boite { top: number; left: number; right: number; bottom: number }
-export interface Placement {
+interface Boite { top: number; left: number; right: number; bottom: number }
+interface Placement {
   trou: { top: number; left: number; width: number; height: number } | null
   x: number
   y: number

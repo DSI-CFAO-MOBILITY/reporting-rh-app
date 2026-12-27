@@ -14,11 +14,11 @@ import ListePersonnes from './ListePersonnes'
 export type AxeTableau = 'type' | 'site' | 'service' | 'eff'
 
 /** Libellés des colonnes A et B : périodes, ou deux sélections comparées. */
-export interface Libelles { a: string; b: string; sel: boolean }
+interface Libelles { a: string; b: string; sel: boolean }
 
 interface Entete { h: string; sous?: string; aide?: string }
 
-export function EnteteCol({ e, num: n }: { e: Entete; num: boolean }) {
+function EnteteCol({ e, num: n }: { e: Entete; num: boolean }) {
   return (
     <th scope="col" className={n ? 'num' : undefined} title={e.aide}>
       {e.h}

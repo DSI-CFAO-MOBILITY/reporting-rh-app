@@ -31,7 +31,7 @@ export interface ColonnePaie {
   /** Total du mois du dernier fichier, texte exact ; null si la colonne n'y figure pas. */
   total: string | null
 }
-export interface ColonnesPaie {
+interface ColonnesPaie {
   annee: number | null
   mois: number | null
   /** Le dernier fichier de paie attend encore son intégration. */
@@ -41,14 +41,14 @@ export interface ColonnesPaie {
   groupes: { etat: EtatColonne; nombre: number; total: string | null }[]
   a_traiter: string[]
 }
-export interface ATraiter {
+interface ATraiter {
   annee: number | null
   mois: number | null
   nombre: number
   colonnes: string[]
 }
 /** Additionner la colonne dans une rubrique, ou l'ignorer. */
-export type ChoixColonne = { colonne: string } & ({ rubrique_id: number } | { ignoree: true })
+type ChoixColonne = { colonne: string } & ({ rubrique_id: number } | { ignoree: true })
 
 export const useColonnesPaie = (actif = true) =>
   useQuery({
@@ -90,7 +90,7 @@ export interface LigneRubrique {
   colonnes_paie: string[] | null
   jamais_remplie: boolean
 }
-export interface Rubriques {
+interface Rubriques {
   annee: number
   annees: number[]
   /** Mois de l'année qui ont des données. */

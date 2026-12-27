@@ -102,7 +102,7 @@ function restrictions(p: Portee, perimetres?: Perimetre[]) {
 
 /** « Toutes les données », « Equipment ou Winpart », « (Equipment ou Winpart +1) et Douala » : OU dans une nature,
  *  ET entre natures (le serveur croise services et sites). `complet` : sans abréviation « +n ». */
-export function resumePortee(p: Portee, perimetres?: Perimetre[], complet = false) {
+function resumePortee(p: Portee, perimetres?: Perimetre[], complet = false) {
   if (p.tout) return 'Toutes les données'
   const r = restrictions(p, perimetres)
   const groupes = [r.service, r.site].filter((g) => g.length)

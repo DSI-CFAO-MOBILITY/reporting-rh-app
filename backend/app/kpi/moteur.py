@@ -556,9 +556,6 @@ def mensuel(cur: PeriodeData, prev: PeriodeData | None, refs: Refs, params: Para
         "front_back": _front_back(cur),
     }
 
-    def mont(rub):
-        return lambda pd, L: L.montants.get(rub, ZERO)
-
     a_type = [
         {"rubrique": r, "exclu": r in cur.exclues,
          **cell(cur.rubrique(r), prev.rubrique(r) if prev else None),

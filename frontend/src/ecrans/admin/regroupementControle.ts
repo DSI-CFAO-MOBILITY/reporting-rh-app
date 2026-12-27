@@ -4,7 +4,7 @@ import type { AnomalieLot, GroupeControle } from '../../api/saisie'
    un point par clé `cle` (serveur), six groupes dans l'ordre de traitement, corrections automatiques par nature. */
 
 /** Groupes dans l'ordre de traitement (serveur, `regles.GROUPES`) ; aide affichée sous le titre (maquette). */
-export const GROUPES: { id: GroupeControle; nom: string; aide: string }[] = [
+const GROUPES: { id: GroupeControle; nom: string; aide: string }[] = [
   { id: 'erreurs', nom: 'Données manquantes ou illisibles', aide: 'Ces lignes ne peuvent pas être intégrées telles quelles.' },
   { id: 'identite', nom: 'Identification des salariés', aide: 'Vérifiez les salariés que le fichier écrit autrement que le registre du personnel.' },
   { id: 'referentiels', nom: 'Valeurs inconnues de l’application', aide: 'Dites quoi faire des emplois et des sites que l’application ne connaît pas encore.' },
