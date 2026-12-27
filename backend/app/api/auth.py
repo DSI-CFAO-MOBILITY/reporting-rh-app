@@ -46,12 +46,16 @@ class ReinitIn(BaseModel):
 
 
 class ChangementIn(BaseModel):
-    actuel: str
+    actuel: str = ""
     nouveau: str
 
 
-def _set_cookies(response: Response, user: Utilisateur, remember: bool) -> None:
-    """Cookies de session (sans max_age) si remember est faux."""
+def _set_cookies(
+    response: Response, user: Utilisateur, remember: bool, lien: bool = False
+) -> None:
+    """Cookies de session (sans max_age) si remember est faux. lien : session ouverte par un
+    lien de connexion, porté par le jeton de rafraîchissement ; dispense du mot de passe actuel
+    au changement imposé (l'invité ne le connaît pas)."""
     opts = {"httponly": True, "secure": settings.COOKIE_SECURE, "samesite": "strict"}
     response.set_cookie(
         "access_token",
@@ -62,14 +66,25 @@ def _set_cookies(response: Response, user: Utilisateur, remember: bool) -> None:
     )
     response.set_cookie(
         "refresh_token",
-        make_token(user.id, "refresh", rem=remember, pwd=empreinte(user.password_hash)),
+        make_token(user.id, "refresh", rem=remember, pwd=empreinte(user.password_hash),
+                   **({"lien": True} if lien else {})),
         max_age=settings.REFRESH_TOKEN_DAYS * 86400 if remember else None,
         path=COOKIE_AUTH_PATH,
         **opts,
     )
 
 
-def _me(p: Principal) -> dict:
+def _par_lien(refresh_token: str | None, user: Utilisateur) -> bool:
+    """Session ouverte par un lien et changement de mot de passe encore imposé : l'invité
+    choisit son mot de passe sans donner l'actuel, qu'il ne connaît pas."""
+    claims = read_claims(refresh_token, "refresh") if refresh_token else None
+    return bool(
+        claims and claims.get("lien") and user.doit_changer_mdp
+        and claims.get("sub") == str(user.id) and claims.get("pwd") == empreinte(user.password_hash)
+    )
+
+
+def _me(p: Principal, via_lien: bool = False) -> dict:
     return {
         "id": p.user_id,
         "email": p.email,
@@ -77,6 +92,7 @@ def _me(p: Principal) -> dict:
         "fonction": p.fonction,
         "permissions": sorted(a for a in ACTIONS if is_allowed(p, a)),
         "doit_changer_mdp": p.doit_changer_mdp,
+        "via_lien": via_lien,
         "import_mode": settings.IMPORT_MODE,
         "fuseau": settings.FUSEAU,
     }
@@ -111,8 +127,8 @@ def connexion_par_lien(body: LienIn, response: Response, db: Session = Depends(g
         raise HTTPException(status_code=401, detail="Lien invalide ou expiré")
     audit.record(db, user.id, "login_lien", "utilisateur", user.id)
     db.commit()
-    _set_cookies(response, user, False)
-    return _me(to_principal(user))
+    _set_cookies(response, user, False, lien=True)
+    return _me(to_principal(user), via_lien=user.doit_changer_mdp)
 
 
 @router.post("/refresh")
@@ -130,7 +146,7 @@ def refresh(
         or claims.get("pwd") != empreinte(user.password_hash)
     ):
         raise HTTPException(status_code=401, detail="Session expirée")
-    _set_cookies(response, user, bool(claims.get("rem")))
+    _set_cookies(response, user, bool(claims.get("rem")), lien=bool(claims.get("lien")))
     return {"status": "ok"}
 
 
@@ -209,7 +225,7 @@ def changer_mot_de_passe(
     """Le nouveau hachage ferme les autres sessions ; celle-ci reçoit de nouveaux cookies.
     Mot de passe actuel faux : 400 et non 401, la session reste valable."""
     user = db.get(Utilisateur, principal.user_id)
-    if not verify_password(body.actuel, user.password_hash):
+    if not _par_lien(refresh_token, user) and not verify_password(body.actuel, user.password_hash):
         audit.record(db, user.id, "changement_mdp_echec", "utilisateur", user.id)
         db.commit()
         raise HTTPException(400, "Mot de passe actuel incorrect")
@@ -235,8 +251,15 @@ def logout(response: Response) -> dict:
 
 
 @router.get("/me")
-def me(principal: Principal = Depends(session_principal)) -> dict:
-    return _me(principal)
+def me(
+    principal: Principal = Depends(session_principal),
+    refresh_token: str | None = Cookie(default=None),
+    db: Session = Depends(get_db),
+) -> dict:
+    via_lien = principal.doit_changer_mdp and _par_lien(
+        refresh_token, db.get(Utilisateur, principal.user_id)
+    )
+    return _me(principal, via_lien=via_lien)
 
 
 # Droits qui ouvrent l'Administration (comme `DROITS_ADMIN` côté écran) : un seul suffit.

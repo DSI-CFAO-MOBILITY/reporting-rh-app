@@ -151,3 +151,10 @@ test('déconnexion possible sans changer le mot de passe', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Se déconnecter' }))
   await waitFor(() => expect(screen.getByText('page connexion')).toBeInTheDocument())
 })
+
+test('arrivée par un lien : le mot de passe actuel n’est pas demandé', async () => {
+  rendu('/changer-mot-de-passe', { ...ME, doit_changer_mdp: true, via_lien: true })
+  expect(await screen.findByLabelText('Nouveau mot de passe')).toBeInTheDocument()
+  expect(screen.queryByLabelText('Mot de passe actuel')).toBeNull()
+  expect(screen.getByText(/Choisissez votre mot de passe/)).toBeInTheDocument()
+})

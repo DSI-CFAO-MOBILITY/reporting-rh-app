@@ -78,6 +78,8 @@ export interface Me {
   fonction: string
   permissions: string[]
   doit_changer_mdp: boolean
+  /** Session ouverte par un lien de connexion : le mot de passe actuel n'est pas demandé. */
+  via_lien?: boolean
   /** « dossier » : les fichiers de paie arrivent par le dossier, plus de dépôt manuel. */
   import_mode: 'depot' | 'dossier'
   /** Fuseau des heures affichées (réglage serveur FUSEAU). */
