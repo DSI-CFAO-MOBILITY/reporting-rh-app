@@ -767,6 +767,7 @@ def test_comparer_deux_selections(charge):
     assert get(charge, "charges", **FEV).json()["cmp_sel"] is None
 
 
+@pytest.mark.usefixtures("sans_secret")
 def test_comparer_selections_perimetre_et_refus(charge, make_client):
     r = get(make_client(EQUIP), "charges", **JAN, cmp_dim="service",
             cmp_val="Administration").json()

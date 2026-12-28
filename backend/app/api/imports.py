@@ -15,7 +15,7 @@ from app.core import heure
 from app.db.session import get_db
 from app.exports.formules import neutraliser
 from app.imports import coffre, dossier, garde, historique, service
-from app.imports.lecture import MAX_OCTETS, verifier_extension
+from app.imports.lecture import MAX_OCTETS, verifier_contenu, verifier_extension
 from app.imports.regles import BLOQUANT, cle_de, en_attente, groupe_de, nature_de
 from app.models.donnees import Salarie
 from app.models.imports import FichierSource, ImportAnomalie, LotImport, StagingLigne
@@ -36,6 +36,7 @@ def creer_lot(
     authorize(p, "import:write")
     nom = verifier_extension(fichier.filename, ".xlsx", ".csv")
     contenu = fichier.file.read(MAX_OCTETS + 1)
+    verifier_contenu(nom, contenu)
     # Original au coffre dans la même transaction que le lot : validé avec lui, annulé avec un envoi
     # refusé (erreur levée avant toute validation).
     if len(contenu) <= MAX_OCTETS:

@@ -65,7 +65,8 @@ def test_routes_de_lecture_ouvertes(super_client):
 # Routes d'écriture propres au compte connecté (session, préférences, notifications).
 PERSONNELLES = {
     ("auth.py", f) for f in ("login", "connexion_par_lien", "refresh", "mot_de_passe_oublie",
-                             "reinitialiser", "changer_mot_de_passe", "logout", "ecrire_preference")
+                             "reinitialiser", "changer_mot_de_passe", "logout", "ecrire_preference",
+                             "fermer_mes_sessions")
 } | {("notifications.py", f) for f in ("tout_lu", "ecrire_preferences", "desabonner", "lue")}
 
 
@@ -85,6 +86,8 @@ def test_toute_route_d_ecriture_exige_une_action_d_ecriture():
             if not any(isinstance(d, ast.Call) and getattr(d.func, "attr", "") in
                        ("post", "put", "patch", "delete") for d in n.decorator_list):
                 continue
+            if (f.name, n.name) == ("reglages.py", "ecrire_reglage"):
+                continue  # permission lue dans REGLAGES, vérifiée ci-dessous
             if (f.name, n.name) in PERSONNELLES:
                 vues.add((f.name, n.name))
                 continue
@@ -95,6 +98,8 @@ def test_toute_route_d_ecriture_exige_une_action_d_ecriture():
                 fautives.append(f"{f.name}:{n.name}")
     assert fautives == []
     assert vues == PERSONNELLES  # une exemption qui ne correspond plus à rien se voit
+    from app.api.reglages import REGLAGES
+    assert all(perm.endswith(":write") for _, perm, _ in REGLAGES.values())
 
 
 def test_n_accorde_que_ses_propres_droits(super_client):

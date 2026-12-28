@@ -28,6 +28,17 @@ def verifier_extension(nom: str | None, *admises: str) -> str:
     return nom
 
 
+# Signatures de classeurs binaires : ZIP (xlsx, xlsm) et OLE (xls).
+_SIGNATURES_BINAIRES = (b"PK\x03\x04", b"\xd0\xcf\x11\xe0")
+
+
+def verifier_contenu(nom: str, contenu: bytes) -> None:
+    """Refuse un .csv dont le contenu est en fait un classeur ou une archive (ASVS 5.2.2) ; un .xlsx
+    est contrôlé par verifier_xlsx à la lecture."""
+    if nom.lower().endswith(".csv") and contenu.startswith(_SIGNATURES_BINAIRES):
+        raise HTTPException(422, "Type de fichier refusé : le contenu ne correspond pas à un .csv")
+
+
 def norm(v) -> str:
     """Texte comparable : sans NBSP/espaces multiples, sans accents, minuscule."""
     s = unicodedata.normalize("NFKD", str(v).replace(" ", " ").strip())
