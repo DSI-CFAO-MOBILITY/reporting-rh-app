@@ -147,7 +147,23 @@ test('réinitialiser le mot de passe : champ provisoire contrôlé puis envoyé 
   expect(ecritures(appels)).toEqual([])
   fireEvent.change(mdp, { target: { value: 'provisoire22' } })
   fireEvent.click(within(f).getByRole('button', { name: 'Enregistrer' }))
-  await waitFor(() => expect(ecritures(appels)).toEqual([['PUT', '/users/2', { password: 'provisoire22' }]]))
+  expect(await within(f).findByText('Saisissez votre mot de passe pour confirmer.')).toBeInTheDocument()
+  expect(ecritures(appels)).toEqual([])
+  fireEvent.change(within(f).getByLabelText(/Votre mot de passe/), { target: { value: 'monsecret' } })
+  fireEvent.click(within(f).getByRole('button', { name: 'Enregistrer' }))
+  await waitFor(() => expect(ecritures(appels)).toEqual([['PUT', '/users/2', { password: 'provisoire22', mot_de_passe_actuel: 'monsecret' }]]))
+})
+
+test('adresse changée : mot de passe de la personne connectée redemandé, refus du serveur sous le champ', async () => {
+  const appels = monter(<Utilisateurs />, TOUT, (a) => (a.method === 'PUT' ? erreurApi(400, 'Mot de passe actuel incorrect') : servir(a)), '/admin/utilisateurs')
+  const f = await ouvrir('Bob Lecteur')
+  expect(within(f).queryByLabelText(/Votre mot de passe/)).not.toBeInTheDocument()
+  fireEvent.change(within(f).getByLabelText(/Adresse e-mail/), { target: { value: 'bob2@x.fr' } })
+  fireEvent.change(within(f).getByLabelText(/Votre mot de passe/), { target: { value: 'faux' } })
+  fireEvent.click(within(f).getByRole('button', { name: 'Enregistrer' }))
+  const err = await within(f).findByText('Mot de passe actuel incorrect.')
+  expect(err).toHaveAttribute('id', 'u-actuel-e')
+  expect(ecritures(appels)).toEqual([['PUT', '/users/2', { email: 'bob2@x.fr', mot_de_passe_actuel: 'faux' }]])
 })
 
 test('désactiver : message avec « Annuler » qui réactive ; refus du serveur affiché', async () => {
@@ -195,6 +211,7 @@ test('refus du mot de passe par le serveur : affiché sous le champ', async () =
   const f = await ouvrir('Bob Lecteur')
   fireEvent.click(within(f).getByRole('button', { name: 'Réinitialiser le mot de passe' }))
   fireEvent.change(within(f).getByLabelText(/Nouveau mot de passe provisoire/), { target: { value: 'provisoire22' } })
+  fireEvent.change(within(f).getByLabelText(/Votre mot de passe/), { target: { value: 'monsecret' } })
   fireEvent.click(within(f).getByRole('button', { name: 'Enregistrer' }))
   const champ = await within(f).findByText('Mot de passe : 128 caractères maximum')
   expect(champ).toHaveAttribute('id', 'u-mdp-e')

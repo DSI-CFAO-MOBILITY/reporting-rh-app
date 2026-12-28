@@ -41,7 +41,7 @@ interface Saisie extends Portee {
   actif: boolean
   permissions: string[]
 }
-type Erreurs = Partial<Record<'nom' | 'email' | 'password' | 'serveur', string>>
+type Erreurs = Partial<Record<'nom' | 'email' | 'password' | 'actuel' | 'serveur', string>>
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Enregistrement impossible.')
 const memeEnsemble = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x))
@@ -124,6 +124,7 @@ export default function Utilisateurs() {
   const lecture = !ecriture
   const creer = useCreerCompte()
   const modifier = useModifierCompte()
+  const [actuel, setActuel] = useState('')
   const qc = useQueryClient()
   const chargement = useChargement(q.isLoading, !!q.data)
   const [recherche, setRecherche] = useState('')
@@ -159,6 +160,7 @@ export default function Utilisateurs() {
       setSaisie(saisieDe(el))
       setErreurs({})
       setNouvelle(null)
+      setActuel('')
       creer.reset()
       modifier.reset()
       garde.setModifie(false)
@@ -169,6 +171,7 @@ export default function Utilisateurs() {
       garde.setModifie(false)
       // Le mot de passe provisoire ne reste ni dans la saisie ni dans l'état des requêtes.
       setSaisie((s) => ({ ...s, password: '', reinit: false }))
+      setActuel('')
     })
     creer.reset()
     modifier.reset()
@@ -235,9 +238,13 @@ export default function Utilisateurs() {
   const modifie = choisie ? Object.keys(patchDe(saisie, ini)).length > 0 || (saisie.reinit && !!saisie.password) : JSON.stringify(saisie) !== JSON.stringify(ini)
   const { setModifie } = garde
   useEffect(() => setModifie(ouverte && modifie), [ouverte, modifie, setModifie])
+  // Le serveur redemande le mot de passe de la personne connectée avant de changer une adresse ou un mot de passe.
+  const aConfirmer = (p: Omit<ComptePatch, 'id'> | null) => !!p && ('email' in p || 'password' in p)
+  const confirmer = choisie ? aConfirmer(patchDe(saisie, ini)) : false
   const annuler = () => {
     if (!choisie) return fermer()
     setSaisie(ini)
+    setActuel('')
     setErreurs({})
   }
   /** Enregistre ; en cas d'erreur, le focus va au premier champ refusé. */
@@ -260,6 +267,7 @@ export default function Utilisateurs() {
     else if (comptes.some((c) => c.id !== choisie?.id && c.email === saisie.email.trim().toLowerCase())) e.email = 'Un compte utilise déjà cette adresse.'
     const refusMdp = !choisie || saisie.reinit ? erreurMdp(saisie.password) : null
     if (refusMdp) e.password = refusMdp
+    if (aConfirmer(patch) && !actuel) e.actuel = 'Saisissez votre mot de passe pour confirmer.'
     if (Object.keys(e).length) {
       setErreurs(e)
       return false
@@ -272,14 +280,16 @@ export default function Utilisateurs() {
         })
         id = c.id
       } else {
-        await modifier.mutateAsync({ id: choisie.id, ...patch })
+        await modifier.mutateAsync({ id: choisie.id, ...patch, ...(aConfirmer(patch) ? { mot_de_passe_actuel: actuel } : {}) })
         // Nom et fonction du menu profil.
         if (soi) void qc.invalidateQueries({ queryKey: ['me'] })
       }
     } catch (err) {
       const doublon = err instanceof ApiError && err.status === 409 && /doublon/i.test(err.message)
       const mdp = err instanceof ApiError && err.status === 422 && /^Mot de passe/.test(err.message)
-      setErreurs(doublon ? { email: 'Un compte utilise déjà cette adresse.' } : mdp ? { password: err.message } : { serveur: message(err) })
+      const actuelRefuse = err instanceof ApiError && err.status === 400 && /mot de passe/i.test(err.message)
+      setErreurs(doublon ? { email: 'Un compte utilise déjà cette adresse.' } : mdp ? { password: err.message }
+        : actuelRefuse ? { actuel: `${err.message}.` } : { serveur: message(err) })
       return false
     }
     if (!choisie) setNouvelle(String(id))
@@ -353,6 +363,11 @@ export default function Utilisateurs() {
               <p className="ligne-mdp"><Link className="btn lien compact" to="/changer-mot-de-passe?next=/admin/utilisateurs">Changer mon mot de passe <span className="chev" aria-hidden="true">›</span></Link></p>
             ) : saisie.reinit ? champMotDePasse('u-mdp', 'Nouveau mot de passe provisoire') : (
               <p className="ligne-mdp"><button type="button" className="btn compact" onClick={ouvrirMdp}>Réinitialiser le mot de passe</button></p>
+            )}
+            {confirmer && (
+              <Champ id="u-actuel" lib="Votre mot de passe" req erreur={erreurs.actuel} aide="Demandé pour changer une adresse e-mail ou un mot de passe.">
+                {(p) => <input {...p} type="password" autoComplete="current-password" value={actuel} onChange={(e) => { setActuel(e.target.value); setErreurs((x) => ({ ...x, actuel: undefined, serveur: undefined })) }} />}
+              </Champ>
             )}
             {choisie && (
               <label className="admin-case">
