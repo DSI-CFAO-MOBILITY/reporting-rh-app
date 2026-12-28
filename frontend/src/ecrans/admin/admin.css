@@ -1,4 +1,4 @@
-/* Administration (maquette refonte-interface l.717-864, copie) : moyeu, liste unique, fiche, frise, grilles de saisie, feuille Données. */
+﻿/* Administration (maquette refonte-interface l.717-864, copie) : moyeu, liste unique, fiche, frise, grilles de saisie, feuille Données. */
 .t-ok { color: var(--success); font-weight: 500; }
 .t-err { color: var(--error); font-weight: 500; }
 .avis { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; margin: 0 0 12px; padding: 10px 14px; background: var(--warning-soft); border-left: 3px solid var(--warning); color: var(--navy); }
@@ -250,7 +250,7 @@ table.t-admin tr.nouvelle td { background: var(--success-soft, var(--paper-3)); 
 .fiche-compte .garde { position: sticky; bottom: 0; z-index: 2; }
 /* Listes de paramétrage (ListeAdmin) : hauteur recommandée (--liste-h, calculée à l'écran), défilement dans le cadre, en-tête figé */
 .liste-limitee .defile { max-height: var(--liste-h, 560px); overflow: auto; }
-.mobile .liste-limitee .defile { max-height: none; overflow-x: auto; overflow-y: visible; }
+.mobile .liste-limitee .defile { max-height: none; overflow-x: auto; overflow-y: visible; overscroll-behavior-y: auto; } /* liste dans la page : la molette doit faire descendre la page */
 /* Fiche à droite : même hauteur maximale que la liste (bas alignés) ; ses champs défilent, titre, garde et pied restent visibles */
 @media (min-width: 1100px) {
   .grille-2.avec-fiche > .fiche-admin { max-height: var(--liste-h, 560px); }

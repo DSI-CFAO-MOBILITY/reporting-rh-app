@@ -11,6 +11,7 @@ import { doux } from '../../lib/doux'
 import { moisMin } from '../../lib/format'
 import LienDoux from '../../v2/LienDoux'
 import Progressif, { Val } from '../../v2/Progressif'
+import ZoneDefilante from '../../v2/ZoneDefilante'
 import { useChargement } from '../../v2/useChargement'
 import {
   clesRefus, groupeInitial, groupesDuControle, libLignes, ordrePoints, pl, type CorrectionAuto, type GroupeAffiche, type PointControle,
@@ -49,7 +50,8 @@ function Extrait({ lot, p }: { lot: number; p: PointControle }) {
   const lignes = q.data ?? []
   return (
     <>
-      <div className="defile">
+      <ZoneDefilante nom="Lignes du fichier">
+        <div className="defile">
         <table className="dense t-admin t-extrait">
           <thead><tr><th>Ligne</th>{COLONNES.map((c) => <th key={c.col} className={c.n ? 'n' : undefined}>{c.lib}</th>)}</tr></thead>
           <tbody>
@@ -74,7 +76,8 @@ function Extrait({ lot, p }: { lot: number; p: PointControle }) {
             ))}
           </tbody>
         </table>
-      </div>
+        </div>
+      </ZoneDefilante>
       {p.lignes.length > EXTRAIT_MAX && <p className="t-neutre ctrl-plus">Et {pl(p.lignes.length - EXTRAIT_MAX, 'autre ligne')}.</p>}
     </>
   )
@@ -467,7 +470,8 @@ export default function ControlePaie() {
   const corps = g.id === 'auto' ? (
     <>
       {g.auto.length ? (
-        <div className="defile">
+        <ZoneDefilante nom="Corrections automatiques">
+          <div className="defile">
           <table className="dense t-admin">
             <thead><tr><th>Correction</th><th>Exemple</th><th className="n">Lignes</th><th className="act"><span className="sr-only">Action</span></th></tr></thead>
             <tbody>
@@ -486,7 +490,8 @@ export default function ControlePaie() {
               ))}
             </tbody>
           </table>
-        </div>
+          </div>
+        </ZoneDefilante>
       ) : !regles.length && <p className="t-neutre ctrl-vide">Aucune correction automatique dans ce fichier.</p>}
       {erreurAuto && <p className="t-err ctrl-attente" role="alert">{erreurAuto}</p>}
       {regles.length > 0 && (

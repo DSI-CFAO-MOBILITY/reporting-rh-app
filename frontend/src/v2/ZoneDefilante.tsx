@@ -100,7 +100,11 @@ export default function ZoneDefilante({ children, y = false, xy = false, nom = '
       const nouveau = e.timeStamp - dernier > 200
       dernier = e.timeStamp
       const max = y ? s.scrollHeight - s.clientHeight : s.scrollWidth - s.clientWidth
-      if (max <= 1) return
+      if (max <= 1) {
+        // zone à peine plus haute que son contenu (arrondi) : l'enchaînement natif est coupé (overscroll none), la page est défilée ici
+        if (y && app && !auBout(app, 'y', d)) { zonesTraitees.add(e); e.preventDefault(); app.scrollBy(0, e.deltaMode === 1 ? d * 16 : d) }
+        return
+      }
       zonesTraitees.add(e) // la page n'y touche pas
       const bout = auBout(s, y ? 'y' : 'x', d)
       if (nouveau) interne = !bout

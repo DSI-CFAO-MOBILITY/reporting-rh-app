@@ -163,6 +163,9 @@ html.vt-onglet::view-transition-new(nav-trait) { animation: none; width: 100%; h
 .mobile .fz-replier { display: none; }
 .fz-grille { display: grid; grid-template-columns: repeat(var(--pistes, 5), minmax(0, 1fr)); gap: 8px; }
 .fz-tete .ch.donnee { flex: 0 1 220px; min-width: 0; }
+/* Tablette : la ligne des filtres passe à la ligne plutôt que de sortir de l'en-tête (coupé par son overflow-x). */
+@media (max-width: 1023px) { .fz-tete { flex-wrap: wrap; height: auto; min-height: 32px; row-gap: 8px; } }
+.fz-tete .ch.donnee { overflow: hidden; }
 .fz .ch { display: flex; align-items: center; gap: 4px; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid #8b8fa3; border-radius: 8px; background: #fff; color: var(--navy); font: inherit; text-align: left; cursor: pointer; }
 .fz-tete .ch { flex: none; }
 .fz .ch span { flex: none; color: var(--muted); }
@@ -237,6 +240,11 @@ h2.section small { font-size: var(--fs-sm); font-weight: 400; color: var(--muted
   .kpi:hover .chevron { transform: translateX(4px); transition: transform var(--duree-moyenne) var(--courbe-ressort); }
 }
 .mobile .tuiles.kpis { grid-template-rows: none !important; grid-auto-flow: row !important; }
+/* Tablette : quatre cartes par ligne ne laissent pas la place aux chiffres ; deux par ligne, ordre d'origine. */
+@media (max-width: 1023px) {
+  .tuiles.kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none !important; grid-auto-flow: row !important; }
+  .tuiles.kpis .kpi { grid-column: auto !important; grid-row: auto !important; }
+}
 .kpi > div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .kpi .lib { color: var(--navy-2); font-weight: 500; font-size: var(--fs-sm); white-space: nowrap; }
 .kpi .partiel { font-style: italic; font-weight: 400; color: var(--muted); font-size: var(--fs-xs); margin-left: 4px; }
@@ -302,6 +310,9 @@ table.dense :is(tr.ouverte, tr.choisi, tfoot tr, tbody tr:hover) .var.stable { c
    atteint puis revient ; en-têtes, 1re colonne et totaux figés ne bougent jamais. none : pas de rebond natif (pavé tactile Edge,
    toucher), qui déplacerait tout le contenu, éléments figés compris. */
 .zd > :first-child { overscroll-behavior: none; }
+/* Zone horizontale : la molette verticale n'est pas gérée par la zone ; sans enchaînement natif, la page cessait
+   de défiler dès que la souris passait sur le tableau (bas de page inatteignable). */
+.zd-x > :first-child { overscroll-behavior-y: auto; }
 .app { overscroll-behavior: contain; }
 .zd-x > :first-child > table { contain: paint; } /* cellules étirées depuis le bord gauche : coupées au tableau, sans agrandir la zone défilable (sinon défilement au-delà du tableau) */
 .zd-y tbody { will-change: transform; position: relative; z-index: 0; } /* corps étiré toujours sous l'en-tête et le total */
