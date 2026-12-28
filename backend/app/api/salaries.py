@@ -11,13 +11,13 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.imports import modeles
 from app.imports.garde import ANALYSES, FichierIllisible, verifier_ligne, verifier_xlsx
-from app.imports.lecture import MAX_LIGNES_VIDES, MAX_OCTETS, norm
+from app.imports.lecture import MAX_LIGNES_VIDES, MAX_OCTETS, norm, verifier_extension
 from app.models.donnees import Salarie
 from app.models.referentiel import Activite, Poste, RefAlias, Service, Site, TypeContrat
 from app.repos import presence as pr
 from app.repos.scope import scope_for
 from app.security import audit
-from app.security.deps import current_principal
+from app.security.deps import current_principal, limite_fichiers
 from app.security.policy import Principal, authorize, masquer_noms
 
 router = APIRouter(prefix="/salaries", tags=["salaries"])
@@ -195,7 +195,7 @@ def modifier(sid: int, f: FicheIn, p: Principal = Depends(current_principal),
     return _dict(s, idx)
 
 
-@router.get("/modele.xlsx")
+@router.get("/modele.xlsx", dependencies=[Depends(limite_fichiers)])
 def modele(p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     authorize(p, "saisie:read")
     idx = Index(db)
@@ -250,11 +250,12 @@ def _lignes_employes(wb) -> list[tuple[int, dict]]:
     return lignes
 
 
-@router.post("/import")
+@router.post("/import", dependencies=[Depends(limite_fichiers)])
 def importer(fichier: UploadFile, simuler: bool = Query(True),
              p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     """Synchrone : la lecture du classeur tourne hors de la boucle d'événements."""
     authorize(p, "saisie:write")
+    verifier_extension(fichier.filename, ".xlsx")
     contenu = fichier.file.read(MAX_OCTETS + 1)
     if len(contenu) > MAX_OCTETS:
         raise HTTPException(413, "Fichier trop volumineux")

@@ -8,7 +8,7 @@ from io import BytesIO
 from openpyxl import Workbook
 from openpyxl.styles import Font
 
-from app.exports.formules import neutraliser
+from app.exports.formules import neutraliser  # noqa: F401  (réexport)
 from app.kpi import exercice as ex
 
 MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août",
@@ -19,21 +19,21 @@ MOIS_COURTS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août
 CELL = ("m1", "m", "var", "var_pct")
 BUDGET = ("budget", "ecart", "ecart_pct")
 TOTAL = "TOTAL CHARGES"
-
-
 def _val(v):
     """Chaîne décimale -> Decimal (cellule numérique exacte) ; 'n/a' reste du texte ; None vide."""
     if isinstance(v, str):
         try:
-            return Decimal(v)
+            d = Decimal(v)
         except InvalidOperation:
             return v
+        return d if d.is_finite() else v  # « NaN », « Infinity » : du texte, pas un nombre
     return v
 
 
 def _non_nul(v) -> bool:
     """Règle de l'écran (BlocsRapport.nonNul) : ligne à zéro des deux côtés masquée."""
-    return v is not None and Decimal(str(v)) != 0
+    v = _val(v)
+    return v is not None and (isinstance(v, str) or v != 0)  # texte (« secret (< 3) ») : gardé
 
 
 def _feuille(wb: Workbook, titre: str, entetes: list[str], lignes: list[list]):

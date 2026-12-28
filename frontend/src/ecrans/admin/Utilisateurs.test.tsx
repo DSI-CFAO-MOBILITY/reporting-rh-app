@@ -62,10 +62,10 @@ test('création : contrôles, modèle appliqué, droits envoyés', async () => {
   fireEvent.click(within(f).getByRole('button', { name: 'Créer le compte' }))
   expect(await within(f).findByText('Indiquez le nom.')).toBeInTheDocument()
   expect(within(f).getByText('Adresse e-mail invalide.')).toBeInTheDocument()
-  expect(within(f).getByText('8 caractères minimum.')).toBeInTheDocument()
+  expect(within(f).getByText('12 caractères minimum.')).toBeInTheDocument()
   fireEvent.change(within(f).getByRole('textbox', { name: 'Nom' }), { target: { value: 'Zoé Martin' } })
   fireEvent.change(within(f).getByRole('textbox', { name: 'Adresse e-mail' }), { target: { value: 'u2@exemple.invalid' } })
-  fireEvent.change(within(f).getByLabelText(/Mot de passe provisoire/), { target: { value: 'provisoire1' } })
+  fireEvent.change(within(f).getByLabelText(/Mot de passe provisoire/), { target: { value: 'provisoire12' } })
   fireEvent.click(within(f).getByRole('radio', { name: 'Lecteur global' }))
   expect(within(f).getByRole('checkbox', { name: 'Tout' })).toBeChecked()
   fireEvent.click(within(f).getByRole('button', { name: 'Créer le compte' }))
@@ -73,7 +73,7 @@ test('création : contrôles, modèle appliqué, droits envoyés', async () => {
   fireEvent.change(within(f).getByRole('textbox', { name: 'Adresse e-mail' }), { target: { value: 'zoe@exemple.invalid' } })
   fireEvent.click(within(f).getByRole('button', { name: 'Créer le compte' }))
   await waitFor(() => expect(ecritures(appels)).toEqual([['POST', '/users', {
-    email: 'zoe@exemple.invalid', nom: 'Zoé Martin', fonction: '', password: 'provisoire1', permissions: ['nominatif', 'marge'], portee: portee(true),
+    email: 'zoe@exemple.invalid', nom: 'Zoé Martin', fonction: '', password: 'provisoire12', permissions: ['nominatif', 'marge'], portee: portee(true),
   }]]))
   expect(await screen.findByText('Compte de Zoé Martin créé.')).toBeInTheDocument()
 })
@@ -133,21 +133,21 @@ test('réinitialiser le mot de passe : champ provisoire contrôlé puis envoyé 
   const mdp = within(f).getByLabelText(/Nouveau mot de passe provisoire/)
   fireEvent.change(mdp, { target: { value: 'court' } })
   fireEvent.click(within(f).getByRole('button', { name: 'Enregistrer' }))
-  expect(await within(f).findByText('8 caractères minimum.')).toBeInTheDocument()
+  expect(await within(f).findByText('12 caractères minimum.')).toBeInTheDocument()
   // Mêmes refus que le serveur : espaces seuls, longueur en caractères (un émoji compte pour un).
-  fireEvent.change(mdp, { target: { value: '        ' } })
+  fireEvent.change(mdp, { target: { value: ' '.repeat(12) } })
   fireEvent.click(within(f).getByRole('button', { name: 'Enregistrer' }))
   expect(await within(f).findByText('Pas uniquement des espaces.')).toBeInTheDocument()
-  fireEvent.change(mdp, { target: { value: '😀😀😀😀' } })
+  fireEvent.change(mdp, { target: { value: '😀'.repeat(11) } })
   fireEvent.click(within(f).getByRole('button', { name: 'Enregistrer' }))
-  expect(await within(f).findByText('8 caractères minimum.')).toBeInTheDocument()
-  fireEvent.change(mdp, { target: { value: 'é'.repeat(37) } })
+  expect(await within(f).findByText('12 caractères minimum.')).toBeInTheDocument()
+  fireEvent.change(mdp, { target: { value: 'a'.repeat(129) } })
   fireEvent.click(within(f).getByRole('button', { name: 'Enregistrer' }))
-  expect(await within(f).findByText(/72 octets maximum/)).toBeInTheDocument()
+  expect(await within(f).findByText('128 caractères maximum.')).toBeInTheDocument()
   expect(ecritures(appels)).toEqual([])
-  fireEvent.change(mdp, { target: { value: 'provisoire2' } })
+  fireEvent.change(mdp, { target: { value: 'provisoire22' } })
   fireEvent.click(within(f).getByRole('button', { name: 'Enregistrer' }))
-  await waitFor(() => expect(ecritures(appels)).toEqual([['PUT', '/users/2', { password: 'provisoire2' }]]))
+  await waitFor(() => expect(ecritures(appels)).toEqual([['PUT', '/users/2', { password: 'provisoire22' }]]))
 })
 
 test('désactiver : message avec « Annuler » qui réactive ; refus du serveur affiché', async () => {
@@ -191,12 +191,12 @@ test('lecture seule : badge, nom cliquable, pas de « Nouveau compte »', async 
 })
 
 test('refus du mot de passe par le serveur : affiché sous le champ', async () => {
-  monter(<Utilisateurs />, TOUT, (a) => (a.method === 'PUT' ? erreurApi(422, 'Mot de passe : 72 octets maximum') : servir(a)), '/admin/utilisateurs')
+  monter(<Utilisateurs />, TOUT, (a) => (a.method === 'PUT' ? erreurApi(422, 'Mot de passe : 128 caractères maximum') : servir(a)), '/admin/utilisateurs')
   const f = await ouvrir('Bob Lecteur')
   fireEvent.click(within(f).getByRole('button', { name: 'Réinitialiser le mot de passe' }))
-  fireEvent.change(within(f).getByLabelText(/Nouveau mot de passe provisoire/), { target: { value: 'provisoire2' } })
+  fireEvent.change(within(f).getByLabelText(/Nouveau mot de passe provisoire/), { target: { value: 'provisoire22' } })
   fireEvent.click(within(f).getByRole('button', { name: 'Enregistrer' }))
-  const champ = await within(f).findByText('Mot de passe : 72 octets maximum')
+  const champ = await within(f).findByText('Mot de passe : 128 caractères maximum')
   expect(champ).toHaveAttribute('id', 'u-mdp-e')
 })
 

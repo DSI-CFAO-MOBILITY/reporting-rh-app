@@ -58,6 +58,17 @@ test('trop de tentatives : le message le dit au lieu de parler de panne', async 
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Trop de tentatives'))
 })
 
+test('délai après plusieurs échecs : temps restant et rappel du mot de passe oublié', async () => {
+  const detail = { code: 'trop_de_tentatives', attente: 240, message: 'Trop de tentatives. Réessayez dans 4 minutes.' }
+  repondre(JSON.stringify({ detail }), 429)
+  rendu()
+  fireEvent.change(connexion().getByLabelText('Adresse e-mail'), { target: { value: 'a@b.c' } })
+  fireEvent.change(connexion().getByLabelText('Mot de passe'), { target: { value: 'x' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Se connecter' }))
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Réessayez dans 4 minutes.'))
+  expect(screen.getByRole('alert')).toHaveTextContent('Mot de passe oublié')
+})
+
 test('serveur arrêté derrière la passerelle : le message le dit', async () => {
   repondre('<html>502</html>', 502)
   rendu()

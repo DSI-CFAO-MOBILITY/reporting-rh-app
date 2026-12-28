@@ -43,3 +43,31 @@ test('départ : import du fichier de paie proposé pour un mois sans paie', asyn
   await expect(page.locator('tr[data-ligne="paie"]').getByRole('button', { name: 'Importer le fichier de paie' })).toBeVisible()
   await page.screenshot({ path: 'test-results/saisie-depart.png' })
 })
+
+test('session expirée pendant la saisie : rien de lisible sur le poste, saisie reprise après reconnexion', async ({ page, context }) => {
+  await connecter(page, courriel('admin'))
+  await page.goto('admin/saisie')
+  await choisirMois(page, 'Mai')
+  await page.getByRole('button', { name: 'Étape 1 : choisir les employés de Mai 2026 →' }).click()
+  await page.getByRole('button', { name: 'Tout cocher' }).click()
+  await page.getByRole('button', { name: /^Continuer : saisir les montants \(\d+\) →$/ }).click()
+  const champ = () => page.getByRole('textbox', { name: /^Brut Réel, / }).first()
+  await champ().fill('98765')
+
+  const brouillon = () => page.evaluate(() => Object.entries(localStorage).find(([k]) => /^saisie:\d+:2026-05$/.test(k))?.[1] ?? null)
+  await expect.poll(brouillon).not.toBeNull()
+  expect(await brouillon()).not.toContain('98765')
+
+  // Session perdue (expiration, redémarrage du serveur) : retour à la connexion, brouillon intact.
+  await context.clearCookies()
+  await page.reload()
+  await expect(page).toHaveURL(/login/, { timeout: 15_000 })
+  expect(await brouillon()).not.toBeNull()
+
+  await connecter(page, courriel('admin'))
+  await page.goto('admin/saisie')
+  await choisirMois(page, 'Mai')
+  await page.getByRole('button', { name: 'Étape 1 : choisir les employés de Mai 2026 →' }).click()
+  await page.getByRole('button', { name: 'Reprendre cette saisie' }).click()
+  await expect(champ()).toHaveValue('98765')
+})

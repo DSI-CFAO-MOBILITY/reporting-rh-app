@@ -1,3 +1,4 @@
+import secrets
 from typing import Literal
 
 from pydantic import computed_field, model_validator
@@ -8,7 +9,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     APP_NAME: str = "Reporting RH"
-    ENV: str = "dev"  # dev | test | prod
+    # prod par défaut : une variable oubliée donne la configuration sûre (poste de dev : ENV=dev).
+    ENV: Literal["dev", "test", "prod"] = "prod"
     API_PREFIX: str = "/api/v1"
     COOKIE_PATH_PREFIX: str = ""  # seulement si servie sous un sous-chemin
 
@@ -22,10 +24,31 @@ class Settings(BaseSettings):
     SECRET_KEY: str = ""
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_MINUTES: int = 30
-    REFRESH_TOKEN_DAYS: int = 7
+    REFRESH_TOKEN_DAYS: int = 7  # durée absolue d'une session « se souvenir de moi »
+    # Sessions révocables (D-S4) : reconnexion après 8 h sans activité ou 12 h au total ;
+    # « se souvenir de moi » : REFRESH_TOKEN_DAYS au total, sans limite d'inactivité.
+    SESSION_INACTIVITE_HEURES: int = 8
+    SESSION_ABSOLUE_HEURES: int = 12
+    # Échecs de connexion par adresse : délai 1, 2, 4, 8… min (plafond) à partir du seuil.
+    # « observer » journalise sans bloquer ; « appliquer » renvoie 429 ; « inactif » ne compte rien.
+    LIMITE_TENTATIVES_MODE: Literal["observer", "appliquer", "inactif"] = "observer"
+    LIMITE_TENTATIVES_SEUIL: int = 5
+    LIMITE_TENTATIVES_MAX_MINUTES: int = 15
+    # Journal d'audit (30-g) : durée de conservation en jours (D-S5). 0 : tout est gardé ;
+    # en PostgreSQL, un déclencheur refuse toute modification et toute suppression plus récente.
+    AUDIT_CONSERVATION_JOURS: int = 0
+    ALERTE_ECHECS_CONNEXION: int = 20  # alerte aux administrateurs à partir de ce nombre d'échecs
+    # Longueur minimale des nouveaux mots de passe (30-e, D-S2), plancher 8 ; les comptes existants
+    # ne sont pas forcés, la règle s'applique au prochain changement.
+    MDP_LONGUEUR_MIN: int = 12
     COOKIE_SECURE: bool = True
 
     RESET_TOKEN_MINUTES: int = 30
+
+    # Requêtes par minute et par utilisateur (0 : sans limite) : toutes les routes, puis fichiers
+    # (imports, exports, modèles).
+    LIMITE_REQUETES_MINUTE: int = 600
+    LIMITE_FICHIERS_MINUTE: int = 30
 
     CORS_ORIGINS: list[str] = ["http://localhost:5173"]
 
@@ -51,6 +74,12 @@ class Settings(BaseSettings):
     IMPORT_MODE: Literal["depot", "dossier"] = "depot"
     # Fuseau des heures affichées (écran, rapports, messages) ; la base garde l'UTC.
     FUSEAU: str = "Africa/Douala"
+    # Plafonds d'un xlsx importé (bombe de décompression) : taille décompressée, ratio d'un
+    # élément, nombre d'éléments. Au moins 10 fois les vrais fichiers ; à relever si un vrai
+    # fichier est refusé.
+    IMPORT_ZIP_MAX_MO: int = 500
+    IMPORT_ZIP_MAX_RATIO: int = 200
+    IMPORT_ZIP_MAX_ENTREES: int = 1000
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -65,7 +94,11 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _secrets_en_prod(self) -> "Settings":
         if self.ENV == "prod" and len(self.SECRET_KEY) < 32:
-            raise ValueError("SECRET_KEY (32 caractères minimum) obligatoire en production")
+            raise ValueError("SECRET_KEY (32 caractères minimum) obligatoire en production ; "
+                             "sur un poste de développement, déclarer ENV=dev")
+        if not self.SECRET_KEY:
+            # dev / test sans clé : clé aléatoire, les sessions se ferment au redémarrage.
+            self.SECRET_KEY = secrets.token_urlsafe(48)
         if self.SMTP_USER and not self.SMTP_TLS:
             raise ValueError("SMTP_TLS obligatoire avec SMTP_USER (sinon mot de passe en clair)")
         if self.ENV == "prod" and self.SMTP_HOST and "localhost" in self.APP_URL:

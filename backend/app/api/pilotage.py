@@ -29,7 +29,7 @@ from app.models.referentiel import Rubrique
 from app.repos import saisies
 from app.repos.scope import Scope, scope_for
 from app.security.deps import current_principal
-from app.security.policy import Principal, authorize
+from app.security.policy import Principal, authorize, refuser
 
 router = APIRouter(prefix="/pilotage", tags=["pilotage"])
 
@@ -301,12 +301,12 @@ def _valider_saisies(ctx: saisies.Contexte, groupe: str,
     return out
 
 
-def _verifier_perimetre(ctx: saisies.Contexte, scope: Scope, cles) -> None:
+def _verifier_perimetre(p: Principal, ctx: saisies.Contexte, scope: Scope, cles) -> None:
     """403 si une ligne sort du périmètre (un périmètre restreint ne voit jamais le Total), sur
     les seules clés envoyées : avant tout contrôle qui lit d'autres lignes (un 422 d'excès ou de
     marge sans CA renseignerait sur des chiffres hors périmètre)."""
     if any(not saisies.case_visible(ctx, scope, si, se) for si, se in cles):
-        raise HTTPException(403, "Accès refusé")
+        refuser(p, "saisie:write")
 
 
 @router.put("/saisies")
@@ -324,7 +324,7 @@ def saisir_saisies(
     # chacune le contrôle d'excès sur un état périmé
     saisies.verrouiller_periodes(db, {pid} if pid else set())
     ctx = saisies.contexte(db, pid)
-    _verifier_perimetre(ctx, scope, [(c.site_id, c.service_id) for c in body.cases])
+    _verifier_perimetre(p, ctx, scope, [(c.site_id, c.service_id) for c in body.cases])
     valides = _valider_saisies(ctx, body.groupe, body.cases)  # 422 avant toute ouverture du mois
     if ctx.periode_id is None and all(v is None for vals in valides.values()
                                       for v in vals.values()):
@@ -358,7 +358,7 @@ def trancher_conflit(
     saisies.verrouiller_periodes(db, {pid} if pid else set())
     ctx = saisies.contexte(db, pid)
     if not saisies.case_visible(ctx, scope, body.site_id, body.service_id):
-        raise HTTPException(403, "Accès refusé")
+        refuser(p, "saisie:write")
     cle = (body.site_id, body.service_id)
     noeud = saisies.arbre(ctx, "ca_marge").noeuds.get(cle)
     v = noeud.valeurs[body.indicateur] if noeud else None
@@ -456,7 +456,7 @@ def repartir_objectif_annuel(
     pids = {an_m: saisies.periode_id(db, *an_m) for an_m in calendrier}
     saisies.verrouiller_periodes(db, {x for x in pids.values() if x})
     ref = saisies.contexte(db, None)
-    _verifier_perimetre(ref, scope, totaux)
+    _verifier_perimetre(p, ref, scope, totaux)
     if any((si is not None and si not in ref.sites) or (se is not None and se not in ref.services)
            for si, se in totaux):  # avant le calcul des mensuels
         raise HTTPException(422, "Site ou service inconnu")

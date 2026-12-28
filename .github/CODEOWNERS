@@ -1,0 +1,9 @@
+# Responsables des revues. Fichiers sensibles : chaîne d'intégration, images, dépendances, déploiement.
+*                       @EagleFox31
+/.github/               @EagleFox31
+**/Dockerfile*          @EagleFox31
+/docker-compose*.yml    @EagleFox31
+/backend/requirements*  @EagleFox31
+/frontend/package*.json @EagleFox31
+/scripts/               @EagleFox31
+/SECURITY.md            @EagleFox31

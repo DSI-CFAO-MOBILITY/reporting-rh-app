@@ -5,6 +5,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
+from fastapi import HTTPException
 from openpyxl import load_workbook
 
 from app.imports.garde import FichierIllisible as FichierIllisible
@@ -18,6 +19,13 @@ MAX_LIGNES_APRES = 20_000  # recherche de données oubliées après l'arrêt de 
 CLES_ENTETE = ("annee", "mois", "matricule")
 
 
+
+
+def verifier_extension(nom: str | None, *admises: str) -> str:
+    """Nom du fichier envoyé, refusé avant lecture si son extension n'est pas admise (ASVS 5.2.2)."""
+    if not nom or not nom.lower().endswith(admises):
+        raise HTTPException(422, f"Type de fichier refusé. Formats acceptés : {', '.join(admises)}")
+    return nom
 
 
 def norm(v) -> str:

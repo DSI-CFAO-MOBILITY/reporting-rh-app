@@ -39,6 +39,17 @@ Règle : toute demande hors périmètre du cycle en cours est consignée ici et 
 | B-033 | 2026-12-20 | Audit 40-dv (contrôle de la paie) | « Refuser » sur « Colonnes renommées » et « Colonnes ignorées » (maquette) : décision serveur à créer pour refuser ENTETE_ALIAS / ENTETE_INCONNU (colonne lue autrement ou à rattacher à la main) | 3 | À faire |
 | B-034 | 2026-12-20 | Audit 40-dv (publication) | Nombre d'abonnés aux notifications dans la question et l'avis de publication (« aux 9 abonnés », maquette) : à servir par l'API | 3 | À faire |
 | B-035 | 2026-12-27 | Gel v1 | Pages Mon profil, Préférences de notification et rapport PDF soigné (`/rapport`, choix des parties) : liens retirés pour la v1 ; l'export PDF garde l'impression du navigateur, le désabonnement reste dans le pied des e-mails | 2 | À faire |
+| B-041 | 2026-12-09 | 30-g (DSI B-027) | Page Journal dans Administration : `GET /audit` (filtres, pagination, IP) n'a pas encore d'écran ; pour l'instant `python -m app.comptes journal` | 2 | À faire |
+| B-042 | 2026-12-09 | 30-g (DSI B-028) | Récapitulatif quotidien des événements de sécurité mineurs (blocages temporaires, sessions fermées, déblocages) aux gestionnaires des comptes | 3 | À faire |
+| B-043 | 2026-12-10 | 30-l (DSI B-029) | Comptes : redemander le mot de passe avant de changer un e-mail ; page « Mes sessions » pour voir et fermer ses sessions (ASVS 7.5.1, 7.5.2) | 2 | Fait (42-a) |
+| B-044 | 2026-12-10 | 30-l (DSI B-030) | PostgreSQL : compte de l'API sans droit de superutilisateur ni de propriétaire, migrations avec un compte à part (ASVS 13.2.1, 13.2.2, 16.4.2) | 2 | Fait (41-a) |
+| B-045 | 2026-12-10 | 30-l (DSI B-031) | Hébergement : coffre pour les secrets, sorties réseau filtrées, TLS interne si les services changent d'hôte, disque chiffré (ASVS 12.3, 13.2.4, 13.2.5, 13.3.1, 14.2.4) | 3 | À faire |
+| B-046 | 2026-12-10 | 30-l (DSI B-032) | Matricule et texte recherché hors de l'URL, par l'identifiant interne du salarié (ASVS 14.2.1). Déjà masqués dans les journaux (41-a) | 3 | À faire |
+| B-047 | 2026-12-10 | 30-l (DSI B-033) | Montants dans le navigateur : gabarits de page sans valeurs, brouillons de saisie gardés côté serveur (ASVS 14.3.1, 14.3.3) | 3 | Fait (42-a) |
+| B-048 | 2026-12-10 | 30-l (DSI B-034) | Limite de débit par utilisateur sur les exports, imports et rapports (ASVS 2.4.1, 15.2.2) | 3 | Fait (41-a) |
+| B-049 | 2026-12-10 | 30-l (DSI B-035) | Imports : antivirus si CFAO en fournit un (ASVS 5.4.3). Extensions contrôlées (41-a) | 3 | À faire |
+| B-050 | 2026-12-10 | 30-l (DSI B-036) | Journaux de l'API : date, niveau et format commun, messages `info` visibles (ASVS 16.2.1, 16.2.4) | 3 | Fait (41-a) |
+| B-051 | 2026-12-10 | 41-a (DSI B-037) | PostgreSQL : migrations dans un service à part, pour que le conteneur `api` ne reçoive plus le compte propriétaire | 3 | À faire |
 
 - Filtre et regroupement par département dans les rapports (E7, `docs/etude-departements.md` § 4.7).
 | B-036 | 2026-12-27 | Audit sécurité gel v1 | Verrouillage par compte après échecs de connexion (5 échecs : délai croissant), liste de mots de passe courants refusés, 12 caractères pour les gestionnaires de comptes (`auth.py` login, `security/passwords.py`) | 1 | À faire |

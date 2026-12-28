@@ -18,7 +18,7 @@ from app.models.auth import (
     UtilisateurPortee,
 )
 from app.models.referentiel import Departement, Service, Site
-from app.security import audit
+from app.security import alertes, audit, sessions, tentatives
 from app.security.deps import current_principal, portee_de, to_principal
 from app.security.passwords import check_password, hash_password
 from app.security.policy import (
@@ -72,6 +72,8 @@ class UserPatch(BaseModel):
     fonction: str | None = None
     permissions: list[Code] | None = None
     portee: PorteeIn | None = None
+    # Celui de la personne connectée, exigé pour changer une adresse ou un mot de passe.
+    mot_de_passe_actuel: str | None = None
 
     _email = field_validator("email")(_email_valide)
 
@@ -252,7 +254,7 @@ def create_user(
     authorize(p, "users:write")
     _check_droits(db, body.permissions, body.portee)
     _borner_droits(p, body.permissions, body.portee.tout)
-    check_password(body.password)
+    check_password(body.password, body.email, body.nom)
     u = Utilisateur(
         email=body.email.strip().lower(),
         nom=body.nom,
@@ -264,6 +266,7 @@ def create_user(
     db.add(u)
     _flush(db)
     audit.record(db, p.user_id, "create", "utilisateur", u.id, None, _user_dict(u))
+    alertes.droits_sensibles(db, None, _user_dict(u))
     _commit(db)
     return _user_dict(u)
 
@@ -287,6 +290,10 @@ def update_user(
         # Quel que soit le rang du compte : on ne s'enferme pas dehors soi-même.
         raise HTTPException(409, "Impossible de désactiver son propre compte")
     _exiger_droits_inclus(p, u)
+    email = body.email.strip().lower() if body.email is not None else u.email
+    if email != u.email or body.password is not None:
+        tentatives.confirmer_mot_de_passe(
+            db, p.user_id, body.mot_de_passe_actuel, "modification_compte_echec")
     avant = _user_dict(u)
     if body.permissions is not None or body.portee is not None:
         perms = body.permissions if body.permissions is not None else avant["permissions"]
@@ -295,8 +302,7 @@ def update_user(
         _borner_droits(p, perms, portee.tout)
     etait_admin = _est_admin_actif(u)
     # La session porte l'id du compte : changer l'adresse ne déconnecte personne.
-    if body.email is not None:
-        u.email = body.email.strip().lower()
+    u.email = email
     if body.nom is not None:
         u.nom = body.nom
     if body.fonction is not None:
@@ -304,7 +310,7 @@ def update_user(
     if body.actif is not None:
         u.actif = body.actif
     if body.password is not None:
-        check_password(body.password)
+        check_password(body.password, u.email, u.nom)
         u.password_hash = hash_password(body.password)
         u.doit_changer_mdp = True
     _poser_droits(u, body.permissions, body.portee)
@@ -316,10 +322,46 @@ def update_user(
                 409, "Vos propres droits se modifient depuis un autre compte qui gère les comptes")
     if etait_admin and not _est_admin_actif(u):
         _exiger_autre_admin(db, u)
+    if body.actif is False or body.password is not None:
+        sessions.revoquer_toutes(db, u.id)
+    if body.password is not None:
+        tentatives.effacer(db, u.email)
     _flush(db)
     audit.record(db, p.user_id, "update", "utilisateur", u.id, avant, _user_dict(u))
+    alertes.droits_sensibles(db, avant, _user_dict(u))
     _commit(db)
     return _user_dict(u)
+
+
+@router.post("/users/{user_id}/sessions/fermer")
+def fermer_sessions(
+    user_id: int, p: Principal = Depends(current_principal), db: Session = Depends(get_db)
+) -> dict:
+    """Déconnecte le compte partout (appareil perdu, départ)."""
+    authorize(p, "users:write")
+    if db.get(Utilisateur, user_id) is None:
+        raise HTTPException(404, "Utilisateur introuvable")
+    if user_id == p.user_id:  # le mot de passe y est redemandé
+        raise HTTPException(422, "Pour votre propre compte, utilisez « Mes sessions »")
+    n = sessions.revoquer_toutes(db, user_id)
+    audit.record(db, p.user_id, "sessions_fermees", "utilisateur", user_id, apres={"nombre": n})
+    _commit(db)
+    return {"fermees": n}
+
+
+@router.post("/users/{user_id}/debloquer")
+def debloquer(
+    user_id: int, p: Principal = Depends(current_principal), db: Session = Depends(get_db)
+) -> dict:
+    """Lève le délai imposé après plusieurs échecs de connexion."""
+    authorize(p, "users:write")
+    u = db.get(Utilisateur, user_id)
+    if u is None:
+        raise HTTPException(404, "Utilisateur introuvable")
+    debloque = tentatives.effacer(db, u.email) > 0
+    audit.record(db, p.user_id, "deblocage", "utilisateur", user_id, apres={"debloque": debloque})
+    _commit(db)
+    return {"debloque": debloque}
 
 
 @router.delete("/users/{user_id}", status_code=204)
@@ -459,6 +501,7 @@ def list_audit(
             "entite_id": e.entite_id,
             "avant": lisible(e, e.avant),
             "apres": lisible(e, e.apres),
+            "ip": e.ip,
         }
         for e in db.scalars(q)
     ]

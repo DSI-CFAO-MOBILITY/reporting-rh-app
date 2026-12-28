@@ -1,3 +1,4 @@
+import pytest
 from sqlalchemy import select
 
 from app.models.auth import AuditEvent, PerimetreRegle
@@ -15,6 +16,7 @@ def sid(db, libelle):
     return db.scalar(select(Service.id).where(Service.libelle == libelle))
 
 
+@pytest.mark.usefixtures("sans_secret")
 def test_renommage_propage_perimetre_alias_audit(charge, make_client, db):
     c = charge
     rid = sid(db, "SAV PL")

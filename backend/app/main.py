@@ -20,11 +20,12 @@ from app.api.salaries import router as salaries_router
 from app.api.synthese import router as synthese_router
 from app.core.config import settings
 from app.imports import dossier
+from app.security.contexte import MemeOrigineMiddleware, OrigineMiddleware
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Surveillance du dossier de paie : jamais lancée par les tests (ENV=test)."""
+    """Surveillance du dossier de paie : jamais lancée par les tests."""
     if settings.ENV != "test":
         dossier.demarrer()
     yield
@@ -45,6 +46,8 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["Content-Type"],
 )
+app.add_middleware(MemeOrigineMiddleware)
+app.add_middleware(OrigineMiddleware)  # ajouté en dernier : s'exécute en premier
 app.include_router(health_router)
 app.include_router(auth_router, prefix=settings.API_PREFIX)
 app.include_router(admin_router, prefix=settings.API_PREFIX)

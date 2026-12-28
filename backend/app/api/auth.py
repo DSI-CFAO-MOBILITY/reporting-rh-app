@@ -2,7 +2,16 @@ import logging
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, HTTPException, Path, Response
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Cookie,
+    Depends,
+    HTTPException,
+    Path,
+    Request,
+    Response,
+)
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -11,16 +20,23 @@ from sqlalchemy.orm import Session
 from app import mail, mail_modeles
 from app.core.config import settings
 from app.db.session import SessionLocal, get_db
-from app.models.auth import AuditEvent, PreferenceUtilisateur, Utilisateur
-from app.security import audit, liens
-from app.security.deps import current_principal, session_principal, to_principal
-from app.security.passwords import check_password, hash_password, verify_password
+from app.models.auth import AuditEvent, PreferenceUtilisateur, SessionUtilisateur, Utilisateur
+from app.security import alertes, audit, liens, sessions, tentatives
+from app.security.deps import (
+    COOKIE_ACCES,
+    COOKIE_RAFRAICHISSEMENT,
+    current_principal,
+    session_principal,
+    to_principal,
+)
+from app.security.passwords import a_convertir, check_password, hash_password, verify_password
 from app.security.policy import ACTIONS, Principal, is_allowed
 from app.security.tokens import empreinte, make_token, read_claims
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/auth", tags=["auth"])
 COOKIE_AUTH_PATH = f"{settings.COOKIE_PATH_PREFIX}{settings.API_PREFIX}/auth"
+OPTIONS_COOKIE = {"httponly": True, "secure": settings.COOKIE_SECURE, "samesite": "strict"}
 
 # Hash factice : la durée de vérification ne révèle pas si l'e-mail existe.
 _DUMMY_HASH = hash_password("dummy-password")
@@ -50,27 +66,34 @@ class ChangementIn(BaseModel):
     nouveau: str
 
 
-def _set_cookies(
-    response: Response, user: Utilisateur, remember: bool, lien: bool = False
-) -> None:
-    """Cookies de session (sans max_age) si remember est faux. lien : session ouverte par un
-    lien de connexion, porté par le jeton de rafraîchissement ; dispense du mot de passe actuel
+class FermetureIn(BaseModel):
+    """`session` nulle : toutes les autres sessions du compte."""
+
+    mot_de_passe: str
+    session: str | None = None
+
+
+def _set_cookies(response: Response, user: Utilisateur, s: SessionUtilisateur,
+                 lien: bool = False) -> None:
+    """Cookies de session (sans max_age) sans « se souvenir de moi ». lien : session ouverte par
+    un lien de connexion, porté par le jeton de rafraîchissement ; dispense du mot de passe actuel
     au changement imposé (l'invité ne le connaît pas)."""
-    opts = {"httponly": True, "secure": settings.COOKIE_SECURE, "samesite": "strict"}
+    remember = s.se_souvenir
+    pwd = empreinte(user.password_hash)
     response.set_cookie(
-        "access_token",
-        make_token(user.id, "access", pwd=empreinte(user.password_hash)),
+        COOKIE_ACCES,
+        make_token(user.id, "access", pwd=pwd, sid=s.id),
         max_age=settings.ACCESS_TOKEN_MINUTES * 60 if remember else None,
         path="/",
-        **opts,
+        **OPTIONS_COOKIE,
     )
     response.set_cookie(
-        "refresh_token",
-        make_token(user.id, "refresh", rem=remember, pwd=empreinte(user.password_hash),
+        COOKIE_RAFRAICHISSEMENT,
+        make_token(user.id, "refresh", rem=remember, pwd=pwd, sid=s.id, jti=s.jti_courant,
                    **({"lien": True} if lien else {})),
         max_age=settings.REFRESH_TOKEN_DAYS * 86400 if remember else None,
         path=COOKIE_AUTH_PATH,
-        **opts,
+        **OPTIONS_COOKIE,
     )
 
 
@@ -82,6 +105,37 @@ def _par_lien(refresh_token: str | None, user: Utilisateur) -> bool:
         claims and claims.get("lien") and user.doit_changer_mdp
         and claims.get("sub") == str(user.id) and claims.get("pwd") == empreinte(user.password_hash)
     )
+
+
+def _ouvrir(db: Session, request: Request, response: Response, user: Utilisateur,
+            remember: bool, lien: bool = False) -> None:
+    """Nouvelle session (connexion ou lien), après purge des sessions terminées. La session que
+    ce navigateur avait déjà est fermée : ses cookies sont remplacés, plus rien ne la fermerait."""
+    sessions.purger(db)
+    tentatives.purger(db)
+    _fermer(db, request)
+    s = sessions.creer(db, user, remember, request.client.host if request.client else None,
+                       request.headers.get("user-agent"))
+    db.commit()
+    _set_cookies(response, user, s, lien=lien)
+
+
+def _uid(claims: dict | None) -> int | None:
+    return int(claims["sub"]) if claims and str(claims.get("sub", "")).isdigit() else None
+
+
+def _fermer(db: Session, request: Request) -> None:
+    """Révoque la session portée par les cookies de la requête (sans commit)."""
+    for nom, kind in ((COOKIE_RAFRAICHISSEMENT, "refresh"), (COOKIE_ACCES, "access")):
+        jeton = request.cookies.get(nom)
+        claims = read_claims(jeton, kind) if jeton else None
+        sid = claims.get("sid") if claims else None
+        s = db.get(SessionUtilisateur, sid) if isinstance(sid, str) else None
+        if s is not None and s.utilisateur_id == _uid(claims):
+            if s.revoquee_le is None:
+                sessions.revoquer(s)
+                audit.record(db, s.utilisateur_id, "logout", "utilisateur", s.utilisateur_id)
+            return
 
 
 def _me(p: Principal, via_lien: bool = False) -> dict:
@@ -99,21 +153,28 @@ def _me(p: Principal, via_lien: bool = False) -> dict:
 
 
 @router.post("/login")
-def login(body: LoginIn, response: Response, db: Session = Depends(get_db)) -> dict:
-    user = db.scalar(select(Utilisateur).where(Utilisateur.email == body.email.strip().lower()))
+def login(body: LoginIn, request: Request, response: Response,
+          db: Session = Depends(get_db)) -> dict:
+    email = body.email.strip().lower()
+    tentatives.verifier(db, email)
+    user = db.scalar(select(Utilisateur).where(Utilisateur.email == email))
     ok = verify_password(body.password, user.password_hash if user else _DUMMY_HASH)
     if not (user and ok and user.actif):
+        tentatives.echec(db, email, user and user.id)
         audit.record(db, user.id if user else None, "login_echec", "utilisateur", user and user.id)
         db.commit()
         raise HTTPException(status_code=401, detail="Identifiants invalides")
+    tentatives.effacer(db, email)
+    if a_convertir(user.password_hash):
+        user.password_hash = hash_password(body.password)
     audit.record(db, user.id, "login", "utilisateur", user.id)
-    db.commit()
-    _set_cookies(response, user, body.remember)
+    _ouvrir(db, request, response, user, body.remember)
     return _me(to_principal(user))
 
 
 @router.post("/lien")
-def connexion_par_lien(body: LienIn, response: Response, db: Session = Depends(get_db)) -> dict:
+def connexion_par_lien(body: LienIn, request: Request, response: Response,
+                       db: Session = Depends(get_db)) -> dict:
     """Connexion directe par lien (démo, invitation) : même session qu'une connexion normale."""
     try:
         user = liens.utiliser(db, body.jeton)
@@ -126,27 +187,47 @@ def connexion_par_lien(body: LienIn, response: Response, db: Session = Depends(g
         db.commit()
         raise HTTPException(status_code=401, detail="Lien invalide ou expiré")
     audit.record(db, user.id, "login_lien", "utilisateur", user.id)
-    db.commit()
-    _set_cookies(response, user, False, lien=True)
+    _ouvrir(db, request, response, user, False, lien=True)
     return _me(to_principal(user), via_lien=user.doit_changer_mdp)
 
 
 @router.post("/refresh")
 def refresh(
     response: Response,
-    refresh_token: str | None = Cookie(default=None),
+    refresh_token: str | None = Cookie(default=None, alias=COOKIE_RAFRAICHISSEMENT),
     db: Session = Depends(get_db),
 ) -> dict:
+    """Rotation : chaque jeton de rafraîchissement ne sert qu'une fois. Un jeton déjà tourné
+    (hors délai de grâce entre onglets) signale un vol : toute la session est fermée."""
     claims = read_claims(refresh_token, "refresh") if refresh_token else None
-    uid = int(claims["sub"]) if claims and str(claims.get("sub", "")).isdigit() else None
+    uid = _uid(claims)
+    sid, jti = (claims.get("sid"), claims.get("jti")) if claims else (None, None)
     user = db.get(Utilisateur, uid) if uid else None
+    s = (db.get(SessionUtilisateur, sid, with_for_update=True)
+         if isinstance(sid, str) and isinstance(jti, str) else None)
     if (
         user is None
         or not user.actif
         or claims.get("pwd") != empreinte(user.password_hash)
+        or s is None
+        or s.utilisateur_id != user.id
+        or not sessions.ouverte(s)
     ):
         raise HTTPException(status_code=401, detail="Session expirée")
-    _set_cookies(response, user, bool(claims.get("rem")), lien=bool(claims.get("lien")))
+    if sessions.inactive(s):
+        sessions.revoquer(s)
+        db.commit()
+        raise HTTPException(status_code=401, detail="Session expirée")
+    if jti == s.jti_courant:
+        sessions.tourner(s)
+    elif not sessions.jti_dans_grace(s, jti):
+        sessions.revoquer(s)
+        audit.record(db, user.id, "refresh_reutilise", "utilisateur", user.id)
+        alertes.session_reutilisee(db, user.id)
+        db.commit()
+        raise HTTPException(status_code=401, detail="Session expirée")
+    db.commit()
+    _set_cookies(response, user, s, lien=bool(claims.get("lien")))
     return {"status": "ok"}
 
 
@@ -198,17 +279,20 @@ def _traiter_oubli(email: str) -> None:
 @router.post("/reinitialiser")
 def reinitialiser(body: ReinitIn, db: Session = Depends(get_db)) -> dict:
     claims = read_claims(body.jeton, "reset")
-    uid = int(claims["sub"]) if claims and str(claims.get("sub", "")).isdigit() else None
-    user = db.get(Utilisateur, uid) if uid else None
+    uid = _uid(claims)
+    # Verrou : deux envois simultanés du même lien, un seul change le mot de passe.
+    user = db.get(Utilisateur, uid, with_for_update=True) if uid else None
     if user is None or not user.actif or claims.get("pwd") != empreinte(user.password_hash):
         raise HTTPException(status_code=400, detail="Lien invalide ou expiré")
-    check_password(body.password)
+    check_password(body.password, user.email, user.nom)
     if verify_password(body.password, user.password_hash):
         audit.record(db, user.id, "reinit_mdp_refuse", "utilisateur", user.id)
         db.commit()
         raise HTTPException(422, "Le nouveau mot de passe doit être différent de l'actuel")
     user.password_hash = hash_password(body.password)
     user.doit_changer_mdp = False
+    sessions.revoquer_toutes(db, user.id)
+    tentatives.effacer(db, user.email)
     audit.record(db, user.id, "reinit_mdp", "utilisateur", user.id)
     db.commit()
     return {"status": "ok"}
@@ -218,42 +302,46 @@ def reinitialiser(body: ReinitIn, db: Session = Depends(get_db)) -> dict:
 def changer_mot_de_passe(
     body: ChangementIn,
     response: Response,
-    refresh_token: str | None = Cookie(default=None),
     principal: Principal = Depends(session_principal),
+    refresh_token: str | None = Cookie(default=None, alias=COOKIE_RAFRAICHISSEMENT),
     db: Session = Depends(get_db),
 ) -> dict:
     """Le nouveau hachage ferme les autres sessions ; celle-ci reçoit de nouveaux cookies.
-    Mot de passe actuel faux : 400 et non 401, la session reste valable."""
+    Invité arrivé par lien (changement imposé) : l'actuel n'est pas demandé."""
     user = db.get(Utilisateur, principal.user_id)
-    if not _par_lien(refresh_token, user) and not verify_password(body.actuel, user.password_hash):
-        audit.record(db, user.id, "changement_mdp_echec", "utilisateur", user.id)
-        db.commit()
-        raise HTTPException(400, "Mot de passe actuel incorrect")
-    check_password(body.nouveau)
+    if not _par_lien(refresh_token, user):
+        user = tentatives.confirmer_mot_de_passe(
+            db, principal.user_id, body.actuel, "changement_mdp_echec")
+    check_password(body.nouveau, user.email, user.nom)
     if verify_password(body.nouveau, user.password_hash):
         audit.record(db, user.id, "changement_mdp_refuse", "utilisateur", user.id)
         db.commit()
         raise HTTPException(422, "Le nouveau mot de passe doit être différent de l'actuel")
     user.password_hash = hash_password(body.nouveau)
     user.doit_changer_mdp = False
+    sessions.revoquer_toutes(db, user.id, sauf=principal.sid)
+    tentatives.effacer(db, user.email)
     audit.record(db, user.id, "changement_mdp", "utilisateur", user.id)
     db.commit()
-    claims = read_claims(refresh_token, "refresh") if refresh_token else None
-    _set_cookies(response, user, bool(claims and claims.get("rem")))
-    return _me(to_principal(user))
+    _set_cookies(response, user, db.get(SessionUtilisateur, principal.sid))
+    return _me(to_principal(user, principal.sid))
 
 
 @router.post("/logout")
-def logout(response: Response) -> dict:
-    response.delete_cookie("access_token", path="/")
-    response.delete_cookie("refresh_token", path=COOKIE_AUTH_PATH)
+def logout(request: Request, response: Response, db: Session = Depends(get_db)) -> dict:
+    """Ferme la session côté serveur : ses jetons, même copiés, ne servent plus."""
+    _fermer(db, request)
+    db.commit()
+    # Mêmes options qu'à la pose : sans `Secure`, le navigateur garde un cookie préfixé.
+    response.delete_cookie(COOKIE_ACCES, path="/", **OPTIONS_COOKIE)
+    response.delete_cookie(COOKIE_RAFRAICHISSEMENT, path=COOKIE_AUTH_PATH, **OPTIONS_COOKIE)
     return {"status": "ok"}
 
 
 @router.get("/me")
 def me(
     principal: Principal = Depends(session_principal),
-    refresh_token: str | None = Cookie(default=None),
+    refresh_token: str | None = Cookie(default=None, alias=COOKIE_RAFRAICHISSEMENT),
     db: Session = Depends(get_db),
 ) -> dict:
     via_lien = principal.doit_changer_mdp and _par_lien(
@@ -279,6 +367,37 @@ def contact_aide(principal: Principal = Depends(session_principal),
     return {"support": False, "destinataires": [
         u.email for u in actifs
         if u.id != principal.user_id and is_allowed(to_principal(u), "import:write")]}
+
+
+@router.get("/sessions")
+def mes_sessions(p: Principal = Depends(current_principal), db: Session = Depends(get_db)) -> list:
+    """Sessions encore utilisables du compte connecté, la plus récente d'abord."""
+    return [
+        {"id": s.id, "courante": s.id == p.sid, "ouverte_le": sessions._utc(s.cree_le),
+         "derniere_activite": sessions._utc(s.derniere_activite), "ip": s.ip, "agent": s.agent}
+        for s in db.scalars(
+            select(SessionUtilisateur).where(SessionUtilisateur.utilisateur_id == p.user_id)
+            .order_by(SessionUtilisateur.derniere_activite.desc()))
+        if sessions.ouverte(s) and not sessions.inactive(s)
+    ]
+
+
+@router.post("/sessions/fermer")
+def fermer_mes_sessions(body: FermetureIn, p: Principal = Depends(current_principal),
+                        db: Session = Depends(get_db)) -> dict:
+    """Ferme une session de son propre compte, ou toutes sauf celle-ci."""
+    tentatives.confirmer_mot_de_passe(db, p.user_id, body.mot_de_passe, "sessions_fermees_echec")
+    if body.session is None:
+        n = sessions.revoquer_toutes(db, p.user_id, sauf=p.sid)
+    else:
+        s = db.get(SessionUtilisateur, body.session)
+        if s is None or s.utilisateur_id != p.user_id or not sessions.ouverte(s):
+            raise HTTPException(404, "Session introuvable ou déjà fermée")
+        sessions.revoquer(s)
+        n = 1
+    audit.record(db, p.user_id, "sessions_fermees", "utilisateur", p.user_id, apres={"nombre": n})
+    db.commit()
+    return {"fermees": n}
 
 
 # Réglages d'affichage de l'utilisateur connecté (chacun ne voit que les siens).

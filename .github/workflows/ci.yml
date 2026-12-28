@@ -1,30 +1,78 @@
 name: ci
+# Une branche est testée par sa PR ; `push` sans filtre lancerait la CI deux fois.
 on:
   push:
+    branches: [main]
   pull_request:
+  # Suite complète : failles publiées depuis le dernier changement de dépendances ou d'image.
+  schedule:
+    - cron: "41 3 * * 3"
+  workflow_dispatch:
 
+# Jeton en lecture seule par défaut ; un job n'élargit que ce dont il a besoin.
+permissions:
+  contents: read
+
+# Un nouveau push sur une PR annule son run précédent. Jamais sur main : chaque run n'y teste que
+# son propre changement.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+# Actions épinglées par SHA complet (le commentaire donne la version) ; Dependabot les met à jour.
 jobs:
-  backend:
+  # Fichiers modifiés → jobs utiles, selon .github/appfactory-impact.json. Chemin inconnu, run
+  # hebdomadaire ou manuel : tous les jobs.
+  impact:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      gates: ${{ steps.impact.outputs.gates }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: EagleFox31/appfactory-project-automation
+          ref: bf245d35184b6a33311e270f04f8c6ca4562e3c6
+          path: .appfactory-impact
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22, package-manager-cache: false }
+      - id: impact
+        run: node .appfactory-impact/scripts/impact/analyze.mjs --verify-checkout true
+
+  backend:
+    needs: impact
+    if: contains(fromJSON(needs.impact.outputs.gates), 'backend')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults: { run: { working-directory: backend } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: { python-version: "3.12", cache: pip }
-      - run: pip install -r requirements-dev.txt
+      # Lock à hashes : pip vérifie l'empreinte de chaque paquet.
+      - run: pip install --require-hashes -r requirements-dev.txt
       - run: ruff check .
+      - run: bandit -q -r app -ll
       # Les tests de parité (test_parite_v4, test_parite_golden, test_parite_annuel_resume,
       # test_import_pg) exigent le classeur V4 non versionné, et PostgreSQL pour le dernier :
       # ils sont ignorés ici et se lancent en local avant chaque livraison.
       - run: pytest -q
-      - run: pip-audit -r requirements.txt
+      - run: pip-audit --require-hashes --disable-pip -r requirements.txt
 
   frontend:
+    needs: impact
+    if: contains(fromJSON(needs.impact.outputs.gates), 'frontend')
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults: { run: { working-directory: frontend } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
       - run: npm ci
       - run: npm run build
@@ -32,13 +80,17 @@ jobs:
       - run: npm audit --audit-level=high
 
   e2e:
+    needs: impact
+    if: contains(fromJSON(needs.impact.outputs.gates), 'e2e')
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: { python-version: "3.12", cache: pip }
-      - run: python -m venv backend/.venv && backend/.venv/bin/pip install -r backend/requirements-dev.txt
-      - uses: actions/setup-node@v4
+      - run: python -m venv backend/.venv && backend/.venv/bin/pip install --require-hashes -r backend/requirements-dev.txt
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
       - run: npm ci
         working-directory: frontend
@@ -49,10 +101,137 @@ jobs:
         working-directory: frontend
 
   tools:
+    needs: impact
+    if: contains(fromJSON(needs.impact.outputs.gates), 'tools')
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: { python-version: "3.12" }
-      - run: pip install openpyxl pytest
-      - run: pytest -q tools/test_valider_import.py
+      # valider_import réutilise la configuration du backend : mêmes dépendances, ENV=test.
+      - run: pip install --require-hashes -r backend/requirements-dev.txt
+      - run: pytest -q tools/test_valider_import.py tools/test_verifier_licences.py
+        env: { ENV: test }
+
+  # Analyse statique de sécurité (Python, TS/React, workflows) ; Bandit tourne dans le job backend.
+  sast:
+    needs: impact
+    if: contains(fromJSON(needs.impact.outputs.gates), 'sast')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: semgrep/semgrep:1.187.0@sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      # Migrations exclues : SQL constant à paramètres liés, signalé à tort par avoid-sqlalchemy-text.
+      - run: >-
+          semgrep scan --error --metrics=off
+          --config p/python --config p/typescript --config p/react --config p/github-actions
+          --exclude backend/alembic/versions
+
+  # Détection de secrets sur tout l'historique.
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env: { GITLEAKS_VERSION: 8.30.1 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - run: |
+          f=gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz
+          curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$f"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $f" | sha256sum -c -
+          tar xzf "$f" gitleaks
+      - run: ./gitleaks git --redact --no-banner --exit-code 1 .
+
+  # Inventaire des composants (CycloneDX), dépendances d'exécution seulement.
+  sbom:
+    needs: impact
+    if: contains(fromJSON(needs.impact.outputs.gates), 'sbom')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: "3.12", cache: pip }
+      - run: |
+          python -m venv /tmp/sbom-venv
+          /tmp/sbom-venv/bin/pip install -q --require-hashes -r backend/requirements.txt
+          pip install -q cyclonedx-bom==9.0.2
+          cyclonedx-py environment /tmp/sbom-venv/bin/python --of JSON -o sbom-backend.cdx.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: |
+          npm ci --ignore-scripts
+          npx --yes @cyclonedx/cyclonedx-npm@7.0.1 --omit dev --output-file ../sbom-frontend.cdx.json
+        working-directory: frontend
+      # Licences interdites (AGPL, SSPL, BUSL…) : échec ; licence non déclarée : simple signalement.
+      - run: python tools/verifier_licences.py sbom-backend.cdx.json sbom-frontend.cdx.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: sbom-*.cdx.json
+          if-no-files-found: error
+          retention-days: 30
+
+  # Images Docker : lint des Dockerfile, construction, failles des images (corrigibles, CRITICAL/HIGH
+  # bloquantes) et SBOM de chaque image. La publication signée se fait sur tag (release.yml).
+  image:
+    needs: impact
+    if: contains(fromJSON(needs.impact.outputs.gates), 'image')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      HADOLINT: hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d
+      TRIVY: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: |
+          for f in backend/Dockerfile frontend/Dockerfile caddy/Dockerfile; do docker run --rm -i "$HADOLINT" < "$f"; done
+      - run: |
+          docker build -t rh-api:ci backend
+          docker build -t rh-web:ci frontend
+          docker build -t rh-https:ci caddy
+      - run: |
+          trivy() {
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$HOME/.cache/trivy:/root/.cache"               -v "$PWD:/out" "$TRIVY" image --quiet --timeout 15m "$@"
+          }
+          for i in api web https; do
+            ign=(); [ "$i" = https ] && ign=(--ignorefile /out/caddy/.trivyignore)
+            trivy --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 "${ign[@]}" "rh-$i:ci"
+            trivy --format cyclonedx --output "/out/sbom-image-$i.cdx.json" "rh-$i:ci"
+          done
+          # Image PostgreSQL reprise telle quelle. gosu (Go) ne sert qu'au démarrage, pour quitter root :
+          # il n'ouvre aucune connexion, les failles réseau de sa bibliothèque Go ne sont pas atteignables.
+          trivy --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 --skip-files usr/local/bin/gosu --ignorefile /out/.trivyignore            "$(grep -m1 -oE 'postgres:[^ ]+@sha256:[0-9a-f]{64}' docker-compose.yml)"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-images
+          path: sbom-image-*.cdx.json
+          if-no-files-found: error
+          retention-days: 30
+
+  # Verdict unique : un job attendu mais ignoré, annulé ou en échec fait échouer la CI.
+  verdict:
+    if: always()
+    needs: [impact, backend, frontend, e2e, tools, sast, secrets, sbom, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: EagleFox31/appfactory-project-automation
+          ref: bf245d35184b6a33311e270f04f8c6ca4562e3c6
+          persist-credentials: false
+      - run: node scripts/impact/verify-terminal.mjs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          TERMINAL_POLICY: >-
+            {"impactJob": "impact", "alwaysJobs": ["secrets"], "gateJobs": {
+            "backend": ["backend"], "frontend": ["frontend"], "e2e": ["e2e"], "tools": ["tools"],
+            "sast": ["sast"], "sbom": ["sbom"], "image": ["image"]}}

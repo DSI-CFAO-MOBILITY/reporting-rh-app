@@ -50,7 +50,7 @@ export default function ChangerMotDePasse() {
     } catch (err) {
       setError(
         err instanceof ApiError && err.status === 429
-          ? 'Trop d’essais. Réessayez dans une minute.'
+          ? err.info?.code === 'trop_de_tentatives' ? err.message : 'Trop d’essais. Réessayez dans une minute.'
           : err instanceof ApiError && (err.status === 400 || err.status === 422)
             ? err.message
             : 'Changement impossible pour le moment. Réessayez.',
@@ -97,7 +97,7 @@ export default function ChangerMotDePasse() {
         {!viaLien && (
           <ChampMotDePasse id="actuel" libelle="Mot de passe actuel" valeur={actuel} onChange={setActuel} autoComplete="current-password" />
         )}
-        <ChampMotDePasse id="nouveau" libelle="Nouveau mot de passe" valeur={nouveau} onChange={setNouveau} autoComplete="new-password" />
+        <ChampMotDePasse id="nouveau" libelle="Nouveau mot de passe" valeur={nouveau} onChange={setNouveau} autoComplete="new-password" min={MDP_MIN} />
         <ChampMotDePasse id="confirmation" libelle="Confirmer le mot de passe" valeur={confirmation} onChange={setConfirmation} autoComplete="new-password" />
         <button className="btn login-submit" type="submit" disabled={busy}>
           Enregistrer le mot de passe

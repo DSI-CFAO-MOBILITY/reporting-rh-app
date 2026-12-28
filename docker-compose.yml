@@ -4,6 +4,8 @@ name: reporting-rh
 x-commun: &commun
   restart: unless-stopped
   security_opt: ["no-new-privileges:true"]
+  # Aucune capacité noyau par défaut ; seule la base en reprend quelques-unes.
+  cap_drop: [ALL]
   logging:
     driver: json-file
     options: { max-size: "10m", max-file: "3" }
@@ -11,8 +13,12 @@ x-commun: &commun
 services:
   db:
     <<: *commun
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+    # Sans le détail des erreurs, qui cite des valeurs (« Key (matricule)=(…) »).
+    command: ["postgres", "-c", "log_error_verbosity=terse"]
     mem_limit: 512m
+    # Initialisation et lancement de PostgreSQL (passage à l'utilisateur postgres, droits du volume).
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     cpus: 1
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-reporting_rh}
@@ -30,7 +36,11 @@ services:
 
   api:
     <<: *commun
+    # Production : API_IMAGE=ghcr.io/…@sha256:… et `up -d --no-build` (voir docs/RUNBOOK.md).
+    image: ${API_IMAGE:-reporting-rh-api:local}
     build: ./backend
+    read_only: true
+    tmpfs: [/tmp]
     mem_limit: 768m
     cpus: 1
     environment:
@@ -41,6 +51,21 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-reporting_rh}
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY obligatoire}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      # Réglages de sécurité (voir .env.example) : mêmes valeurs par défaut que l'application.
+      REFRESH_TOKEN_DAYS: ${REFRESH_TOKEN_DAYS:-7}
+      SESSION_INACTIVITE_HEURES: ${SESSION_INACTIVITE_HEURES:-8}
+      SESSION_ABSOLUE_HEURES: ${SESSION_ABSOLUE_HEURES:-12}
+      LIMITE_TENTATIVES_MODE: ${LIMITE_TENTATIVES_MODE:-observer}
+      LIMITE_TENTATIVES_SEUIL: ${LIMITE_TENTATIVES_SEUIL:-5}
+      LIMITE_TENTATIVES_MAX_MINUTES: ${LIMITE_TENTATIVES_MAX_MINUTES:-15}
+      LIMITE_REQUETES_MINUTE: ${LIMITE_REQUETES_MINUTE:-600}
+      LIMITE_FICHIERS_MINUTE: ${LIMITE_FICHIERS_MINUTE:-30}
+      AUDIT_CONSERVATION_JOURS: ${AUDIT_CONSERVATION_JOURS:-0}
+      ALERTE_ECHECS_CONNEXION: ${ALERTE_ECHECS_CONNEXION:-20}
+      MDP_LONGUEUR_MIN: ${MDP_LONGUEUR_MIN:-12}
+      IMPORT_ZIP_MAX_MO: ${IMPORT_ZIP_MAX_MO:-500}
+      IMPORT_ZIP_MAX_RATIO: ${IMPORT_ZIP_MAX_RATIO:-200}
+      IMPORT_ZIP_MAX_ENTREES: ${IMPORT_ZIP_MAX_ENTREES:-1000}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       APP_URL: ${APP_URL:-http://localhost:8080}
@@ -57,6 +82,8 @@ services:
       IMPORT_MODE: ${IMPORT_MODE:-depot}
       FUSEAU: ${FUSEAU:-Africa/Douala}
       IMPORT_SCRUTATION_SECONDES: ${IMPORT_SCRUTATION_SECONDES:-0}
+      # En-têtes X-Forwarded-* acceptés seulement depuis le réseau `public` (conteneur web).
+      FORWARDED_ALLOW_IPS: ${RESEAU_PUBLIC:-172.31.250.0/24}
     # Dossier de dépôt de la paie, en lecture-écriture : chaque fichier reçu est rangé en base puis retiré.
     volumes:
       - ${IMPORT_DIR:-./import}:/data/import
@@ -73,27 +100,129 @@ services:
 
   web:
     <<: *commun
+    image: ${WEB_IMAGE:-reporting-rh-web:local}
     build: ./frontend
+    read_only: true
+    tmpfs: [/tmp]
     mem_limit: 128m
     cpus: 0.5
     # Page web et passage vers l'API. Par défaut seule la machine y accède :
-    # le HTTPS est assuré devant (voir docs/RUNBOOK.md).
+    # le HTTPS est assuré devant, par le service `https` (voir docs/RUNBOOK.md).
     ports:
-      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8080}:80"
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8080}:8080"
     depends_on:
       api:
         condition: service_healthy
     networks: [public]
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/health"]
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/health"]
       interval: 15s
       timeout: 5s
       retries: 5
+
+  # HTTPS pour les postes du réseau interne. Activé par COMPOSE_PROFILES=https dans .env.
+  https:
+    <<: *commun
+    profiles: [https]
+    image: ${HTTPS_IMAGE:-reporting-rh-https:local}
+    build: ./caddy
+    read_only: true
+    mem_limit: 128m
+    cpus: 0.5
+    # Un « / » final dans APP_URL ferait servir des pages vides : il est retiré.
+    command:
+      - sh
+      - -c
+      - |
+        [ "$$HTTPS_PORT" = 443 ] && port= || port=":$$HTTPS_PORT"
+        export APP_URL="$${APP_URL%/}"
+        export HTTPS_HOTE="$${APP_URL#https://}"
+        HTTPS_HOTE="$${HTTPS_HOTE%$$port}"
+        case "$$HTTPS_HOTE" in ""|*[:/]*) HTTPS_HOTE=nom-du-serveur ;; esac
+        if [ "$$APP_URL" != "https://$$HTTPS_HOTE$$port" ]; then
+          echo "APP_URL=https://$$HTTPS_HOTE$$port attendu dans .env (HTTPS_PORT=$$HTTPS_PORT)" >&2; exit 1
+        fi
+        exec caddy run --config /etc/caddy/Caddyfile
+    # Ports 80 et 443.
+    cap_add: [NET_BIND_SERVICE]
+    environment:
+      APP_URL: ${APP_URL:-}
+      HTTPS_PORT: ${HTTPS_PORT:-443}
+      HTTPS_CERTIFICAT: ${HTTPS_CERTIFICAT:-internal}
+    # Le port 80 (redirection) n'est publié qu'avec le port 443 : si HTTPS_PORT est renseigné,
+    # les deux lignes sont identiques et Docker Compose n'en garde qu'une.
+    ports:
+      - "${HTTPS_PORT:-443}:${HTTPS_PORT:-443}"
+      - "${HTTPS_PORT:-80}:${HTTPS_PORT:-80}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./certs:/certs:ro
+      # Autorité interne : perdre ce volume oblige à réinstaller le certificat racine sur les postes.
+      - rh_caddy:/data
+    depends_on:
+      web:
+        condition: service_healthy
+    networks: [public]
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 $$HTTPS_PORT"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  # Une sauvegarde par jour dans BACKUP_DIR, sans cron sur la machine. Activé par COMPOSE_PROFILES (`sauvegarde`).
+  # Vérifié toutes les 10 minutes : un arrêt du serveur ou un échec est rattrapé au passage suivant.
+  sauvegarde:
+    <<: *commun
+    profiles: [sauvegarde]
+    image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+    read_only: true
+    mem_limit: 256m
+    cpus: 0.5
+    init: true
+    command:
+      - sh
+      - -c
+      - |
+        while :; do
+          sh /scripts/sauvegarde-recente.sh 1430 || sh /scripts/sauvegarde.sh || echo "Sauvegarde en échec" >&2
+          sleep 600
+        done
+    environment:
+      PG_EXEC: ""
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-reporting_rh}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-reporting_rh}
+      POSTGRES_USER: ${POSTGRES_USER:-reporting_rh}
+      POSTGRES_DB: ${POSTGRES_DB:-reporting_rh}
+      BACKUP_DIR: /backups
+      RETENTION_JOURS: ${RETENTION_JOURS:-30}
+      # `age` n'est pas dans cette image : une clé renseignée fait échouer la sauvegarde au lieu de l'écrire en clair.
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
+    volumes:
+      - ./scripts:/scripts:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [interne]
+    # En défaut si aucune sauvegarde n'a réussi depuis 26 heures.
+    healthcheck:
+      test: ["CMD", "sh", "/scripts/sauvegarde-recente.sh", "1560"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+      start_interval: 5s
 
 networks:
   interne:
     internal: true
   public:
+    ipam:
+      config:
+        - subnet: ${RESEAU_PUBLIC:-172.31.250.0/24}
 
 volumes:
   rh_pgdata:
+  rh_caddy:

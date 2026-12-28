@@ -15,17 +15,17 @@ from app.core import heure
 from app.db.session import get_db
 from app.exports.formules import neutraliser
 from app.imports import coffre, dossier, garde, historique, service
-from app.imports.lecture import MAX_OCTETS
+from app.imports.lecture import MAX_OCTETS, verifier_extension
 from app.imports.regles import BLOQUANT, cle_de, en_attente, groupe_de, nature_de
 from app.models.donnees import Salarie
 from app.models.imports import FichierSource, ImportAnomalie, LotImport, StagingLigne
-from app.security.deps import current_principal
+from app.security.deps import current_principal, limite_fichiers
 from app.security.policy import Principal, authorize, is_allowed, masquer_noms
 
 router = APIRouter(prefix="/imports", tags=["imports"])
 
 
-@router.post("", status_code=201)
+@router.post("", status_code=201, dependencies=[Depends(limite_fichiers)])
 def creer_lot(
     fichier: UploadFile, reprise: str | None = Query(None, pattern="^(reprendre|recommencer)$"),
     annee: int | None = Query(None, ge=2000, le=2100), mois: int | None = Query(None, ge=1, le=12),
@@ -34,8 +34,8 @@ def creer_lot(
 ):
     """Synchrone : l'analyse du fichier tourne hors de la boucle d'événements."""
     authorize(p, "import:write")
+    nom = verifier_extension(fichier.filename, ".xlsx", ".csv")
     contenu = fichier.file.read(MAX_OCTETS + 1)
-    nom = fichier.filename or "import.xlsx"
     # Original au coffre dans la même transaction que le lot : validé avec lui, annulé avec un envoi
     # refusé (erreur levée avant toute validation).
     if len(contenu) <= MAX_OCTETS:
@@ -55,7 +55,7 @@ def fichiers_du_dossier(p: Principal = Depends(current_principal), db: Session =
     return {"actif": dossier.lister_possible(), "fichiers": dossier.lister(db)}
 
 
-@router.post("/recus/{source_id}", status_code=201)
+@router.post("/recus/{source_id}", status_code=201, dependencies=[Depends(limite_fichiers)])
 def analyser_fichier_recu(
     source_id: int, annee: int | None = Query(None, ge=2000, le=2100),
     mois: int | None = Query(None, ge=1, le=12),
@@ -338,7 +338,7 @@ def annuler_modification(lot_id: int, ordre: int, p: Principal = Depends(current
     return service.lot_dict(service.publier_si_auto(db, lot))
 
 
-@router.get("/{lot_id}/rapport.xlsx")
+@router.get("/{lot_id}/rapport.xlsx", dependencies=[Depends(limite_fichiers)])
 def rapport(lot_id: int, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     # Le rapport contient la feuille lue (noms des salariés) : mêmes droits que les originaux.
     _autoriser_originaux(p)
@@ -379,7 +379,7 @@ def rapport(lot_id: int, p: Principal = Depends(current_principal), db: Session 
             ws3.cell(ws3.max_row, 2).number_format = "dd/mm/yyyy hh:mm"
     ws3.freeze_panes = "A2"
     buf = io.BytesIO()
-    neutraliser(wb).save(buf)
+    neutraliser(wb).save(buf)  # valeurs brutes du fichier importé : jamais de formule
     buf.seek(0)
     return StreamingResponse(
         buf,

@@ -11,7 +11,7 @@ pg() {
   $PY -m alembic downgrade base
   $PY -m alembic upgrade head
   $PY -m alembic downgrade base
-  $PY -m pytest -q tests/test_import_pg.py tests/test_coffre_pg.py
+  $PY -m pytest -q tests/test_import_pg.py tests/test_coffre_pg.py tests/test_demarrage_pg.py
   unset DATABASE_URL ENV SECRET_KEY
 }
 back() {
@@ -37,7 +37,7 @@ e2e() {
 audit() {
   echo "== Failles connues des dépendances"
   cd /repo/backend
-  .venv/bin/pip-audit -r requirements.txt
+  .venv/bin/pip-audit --require-hashes --disable-pip -r requirements.txt
   cd /repo/frontend
   npm audit --audit-level=high
 }

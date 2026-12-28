@@ -75,7 +75,7 @@ def test_f2_bombe_zip_refusee():
     src = classeur()
     bombe = remplacer(src, "", b"", {"xl/media/bombe.xml": bytes(garde.MAX_PARTIE + 1)})
     assert len(bombe) < 1024 * 1024  # quelques dizaines de Ko compressés
-    with pytest.raises(FichierIllisible, match="décompressé"):
+    with pytest.raises(FichierIllisible, match="compressé"):
         lire(bombe)
 
 
@@ -186,7 +186,7 @@ def test_f7_xlsm_refuse(make_client):
     with pytest.raises(FichierIllisible, match="macros"):
         lire(xlsm)
     c = make_client(ADMIN)
-    r = c.post(f"{API}/imports", files={"fichier": ("p.xlsm", xlsm, "application/octet-stream")})
+    r = c.post(f"{API}/imports", files={"fichier": ("p.xlsx", xlsm, "application/octet-stream")})  # macros sous un nom .xlsx
     assert r.status_code == 422 and "macros" in r.text
 
 

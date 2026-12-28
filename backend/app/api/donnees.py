@@ -1,3 +1,5 @@
+import hashlib
+import hmac
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -5,6 +7,7 @@ from fastapi.responses import Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.db.session import get_db
 from app.imports import modeles
 from app.imports.regles import (
@@ -21,7 +24,7 @@ from app.kpi.moteur import CA_INDIVIDUEL, MARGE_INDIVIDUELLE, total_ligne
 from app.models.donnees import Montant, Periode, Salarie, SituationMensuelle
 from app.models.referentiel import Activite, Poste, Rubrique, Service, Site, TypeContrat
 from app.repos.scope import scope_for
-from app.security.deps import current_principal
+from app.security.deps import current_principal, limite_fichiers
 from app.security.policy import Principal, authorize, is_allowed, masquer_noms
 
 router = APIRouter(prefix="/donnees", tags=["donnees"])
@@ -137,7 +140,7 @@ def tableau(annee: int | None = Query(None, ge=2000, le=2100),
                 matricule=matricule, avec_marge=marge))}
 
 
-@router.get("/modele.xlsx")
+@router.get("/modele.xlsx", dependencies=[Depends(limite_fichiers)])
 def modele_mensuel(annee: int | None = Query(None, ge=2000, le=2100),
                    mois: int | None = Query(None, ge=1, le=12),
                    matricules: list[str] | None = Query(None),
@@ -188,3 +191,12 @@ def derniere_periode(p: Principal = Depends(current_principal), db: Session = De
                      .group_by(Periode.annee, Periode.mois)
                      .order_by(Periode.annee.desc(), Periode.mois.desc()).limit(1)).first()
     return None if row is None else {"annee": row[0], "mois": row[1], "lignes": row[2]}
+
+
+@router.get("/cle-brouillon")
+def cle_brouillon(p: Principal = Depends(current_principal)) -> dict:
+    """Clé AES-256 des brouillons de saisie du compte : sur le poste, ils ne se lisent qu'avec une
+    session ouverte. Jamais stockée ; changer SECRET_KEY rend les brouillons illisibles."""
+    authorize(p, "saisie:write")
+    return {"cle": hmac.new(settings.SECRET_KEY.encode(), f"brouillon:{p.user_id}".encode(),
+                            hashlib.sha256).hexdigest()}

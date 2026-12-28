@@ -101,6 +101,8 @@ test.fixme('export PDF des charges : le rapport s’ouvre avec les filtres de l�
   await page.getByRole('button', { name: 'Exporter en PDF' }).click()
   const [rapport] = await Promise.all([page.waitForEvent('popup'), page.getByRole('button', { name: 'Exporter', exact: true }).click()])
   await expect(rapport).toHaveURL(/\/rapport\?(?=.*periode=)(?=.*sections=charges(&|$))/)
-  await expect(rapport.locator('.snap-section').first()).toBeVisible()
+  // Partie « charges » du rapport rendue avec ses données : les cartes par axe.
+  await expect(rapport.getByRole('heading', { name: 'RÉPARTITION DES CHARGES' })).toBeVisible()
+  await expect(rapport.getByRole('region', { name: 'Indicateurs par groupe' })).toBeVisible()
   await expect(rapport.getByRole('navigation', { name: 'Rapports' })).toHaveCount(0)
 })

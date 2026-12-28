@@ -6,23 +6,27 @@ os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///:memory:")
 os.environ.setdefault("SECRET_KEY", secrets.token_urlsafe(48))
 os.environ["COOKIE_SECURE"] = "false"
 
-import bcrypt  # noqa: E402
 import pytest  # noqa: E402
+from argon2 import PasswordHasher  # noqa: E402
+
+from app.security import passwords  # noqa: E402
+
+# Vrai Argon2id au coût minimal : chaque test recrée 9 comptes. Avant l'import de app.main, qui
+# calcule le hachage factice de la connexion.
+passwords._ph = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
+
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import select  # noqa: E402
 
 import app.models  # noqa: E402,F401
 from app.db.session import Base, SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
-from app.models.auth import Utilisateur  # noqa: E402
+from app.models.auth import ReglageGlobal, Utilisateur  # noqa: E402
+from app.security import debit  # noqa: E402
 from app.seed import run  # noqa: E402
 from tests.identites import DOMAINE, courriel, mot_de_passe  # noqa: E402
 
 PW = mot_de_passe()
-
-# Vrai bcrypt au coût minimal : chaque test recrée 9 comptes, soit 5 s de préparation au coût normal.
-_gensalt = bcrypt.gensalt
-bcrypt.gensalt = lambda rounds=4, prefix=b"2b": _gensalt(rounds, prefix)
 
 
 def mot_de_passe_choisi(db, email: str) -> None:
@@ -39,6 +43,18 @@ def db():
     with SessionLocal() as session:
         run(session, courriel("admin"), PW, PW, mdp_provisoire=False, demo_domaine=DOMAINE)
         yield session
+
+
+@pytest.fixture(autouse=True)
+def _debit_remis_a_zero():
+    debit._appels.clear()
+
+
+@pytest.fixture()
+def sans_secret(db):
+    """Secret statistique coupé : jeux d'essai d'un ou deux salariés lus sans droit nominatif."""
+    db.add(ReglageGlobal(cle="secret_seuil", valeur=0))
+    db.commit()
 
 
 @pytest.fixture()

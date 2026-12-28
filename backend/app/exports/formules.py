@@ -17,12 +17,23 @@ def _texte_sans_controle(self, value):
 Cell.check_string = _texte_sans_controle
 
 
+# Débuts de texte qu'un tableur peut prendre pour une formule (injection de formule, CWE-1236).
+AMORCES_FORMULE = ("=", "+", "-", "@", "\t", "\r")
+
+
+def cellule(c: Cell) -> None:
+    """Une donnée n'est jamais une formule : un texte qui commence par = + - @, une tabulation ou un
+    retour chariot reste du texte affiché tel quel, même si on ressaisit la cellule dans Excel."""
+    if c.data_type == "f" or (isinstance(c.value, str) and c.value.startswith(AMORCES_FORMULE)):
+        c.data_type = "s"
+        c.quotePrefix = True
+
+
 def neutraliser(wb: Workbook) -> Workbook:
     """Aucune cellule écrite par l'application n'est une formule : un texte venu des données
     (nom, valeur d'un fichier, libellé) qui commence par « = » reste un texte dans Excel."""
     for ws in wb.worksheets:
         for ligne in ws.iter_rows():
             for c in ligne:
-                if c.data_type == "f":
-                    c.data_type = "s"
+                cellule(c)
     return wb

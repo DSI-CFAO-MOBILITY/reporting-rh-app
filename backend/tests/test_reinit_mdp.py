@@ -49,7 +49,8 @@ def admin_change_mdp(make_client):
     def _go(email=DRH, mdp=NOUVEAU):
         admin, user = make_client(ADMIN), make_client(email)
         uid = user.get(f"{API}/auth/me").json()["id"]
-        assert admin.put(f"{API}/users/{uid}", json={"password": mdp}).status_code == 200
+        assert admin.put(f"{API}/users/{uid}", json={
+            "password": mdp, "mot_de_passe_actuel": PW}).status_code == 200
         return user
 
     return _go
@@ -225,6 +226,6 @@ def test_reinit_jeton_perime_apres_changement_de_mot_de_passe(make_client, db, a
 def test_reinit_mot_de_passe_trop_court(make_client, db):
     r = _reinit(make_client(), _jeton_reset(db), "court")
     assert r.status_code == 422
-    assert r.json()["detail"] == "Mot de passe : 8 caractères minimum"
+    assert r.json()["detail"] == "Mot de passe : 12 caractères minimum"
     # Le mot de passe n'a pas changé : le jeton reste utilisable.
     assert _reinit(make_client(), _jeton_reset(db)).status_code == 200

@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api import reglages
 from app.core.montants import somme
 from app.db.session import get_db
 from app.exports import graphiques as graphes_xlsx
@@ -15,13 +16,13 @@ from app.imports.regles import COMPOSANTES_BRUT, norm
 from app.kpi import chargement as ch
 from app.kpi import charges as charges_kpi
 from app.kpi import exercice as ex
-from app.kpi import formules, moteur
+from app.kpi import formules, moteur, secret
 from app.kpi.exercice import Calendrier
 from app.models.donnees import Periode, Salarie
 from app.models.referentiel import Departement, Rubrique, Service
 from app.repos.scope import restreindre, scope_for
 from app.security import audit
-from app.security.deps import current_principal
+from app.security.deps import current_principal, limite_fichiers
 from app.security.policy import Principal, authorize, is_allowed
 
 router = APIRouter(prefix="/rapports", tags=["rapports"])
@@ -82,8 +83,37 @@ def _sans_marge(x):
     return x
 
 
-def _sortie(p: Principal, data: dict | list) -> dict | list:
-    return jsonable(data if is_allowed(p, "marge:read") else _sans_marge(data))
+def _sortie(p: Principal, data: dict | list, seuil: int = 0) -> dict | list:
+    data = data if is_allowed(p, "marge:read") else _sans_marge(data)
+    return jsonable(secret.masquer(data, seuil))
+
+
+def _seuil(db: Session, p: Principal) -> int:
+    """Seuil du secret statistique (30-j) : 0 (rien de masqué) avec le droit nominatif."""
+    return 0 if is_allowed(p, "nominatif:read") else reglages.seuil_secret(db)
+
+
+def _garde(seuil: int, ids) -> None:
+    """Sélection entière sous le seuil : montants refusés plutôt qu'un rapport tout masqué."""
+    if 0 < len(ids) < seuil:
+        raise HTTPException(403, {
+            "code": "secret_statistique",
+            "message": f"Moins de {seuil} salariés dans cette sélection : leurs montants sont "
+                       "réservés au droit nominatif. Élargissez les filtres."})
+
+
+def _apparies(pds: list, n: list) -> list:
+    """Mois comparés dont le mois de N a des données : les seuls que /charges additionne."""
+    return [b for a, b in zip(n, pds, strict=True) if a is not None and a.lignes]
+
+
+def _comparables(seuil: int, pds: list, n: list | None = None) -> list:
+    """Mois comparés sans leurs lignes de paie s'ils réunissent moins de `seuil` salariés : pas de
+    montant N-1 plutôt qu'un total qui les désigne. CA et marge saisis restent. `n` : mois de la
+    période, si seuls les mois appariés comptent."""
+    if not 0 < len(secret.salaries(pds if n is None else _apparies(pds, n))) < seuil:
+        return pds
+    return [pd and replace(pd, lignes=()) for pd in pds]
 
 
 def _activite_tous(lignes) -> dict:
@@ -282,10 +312,14 @@ def _mensuel(db, p, annee, mois, service, site, ref_annee=None, ref_mois=None,
     cur = ch.filtrer(ch.charger_periode(db, scope, annee, mois), service, site, **crit)
     if cur is None or not cur.lignes:
         raise HTTPException(404, "Aucune donnée pour cette période")
+    seuil = _seuil(db, p)
+    _garde(seuil, cur.ids)
     ref = _reference(annee, mois, ref_annee, ref_mois)
-    prev = ch.filtrer(ch.charger_periode(db, scope, *ref), service, site, **crit)
-    return _sortie(p, _calcul_mensuel(db, scope, cur, prev, annee, mois, service, site, type_site,
-                                      crit))
+    [prev] = _comparables(seuil, [
+        ch.filtrer(ch.charger_periode(db, scope, *ref), service, site, **crit)])
+    res = _calcul_mensuel(db, scope, cur, prev, annee, mois, service, site, type_site, crit)
+    secret.masquer_rubriques(res, seuil, [cur], [prev])
+    return _sortie(p, res, seuil)
 
 
 @router.get("/mensuel")
@@ -310,7 +344,7 @@ def mensuel(
                     departement=departement)
 
 
-@router.get("/mensuel/export")
+@router.get("/mensuel/export", dependencies=[Depends(limite_fichiers)])
 def mensuel_export(
     annee: int = Query(ge=2000, le=2100),
     mois: int = Query(ge=1, le=12),
@@ -529,6 +563,9 @@ def _calcul_annuel(db, p, annee, mois, service, site, ref_annee=None, type_site=
     n = annee_pds(annee)
     if not moteur.avec_donnees(n):
         raise HTTPException(404, "Aucune donnée pour cette année")
+    seuil = _seuil(db, p)
+    periode = set(range(d, fin + 1))
+    _garde(seuil, secret.salaries(n.get(r) for r in periode))
     # budgets et paramètres des 12 mois : la série des objectifs couvre toute l'année ; les blocs
     # du cumul ne retiennent que les mois qui ont des données
     budgets = {r: ch.charger_budgets(db, scope, *reels[r - 1], service, site, **crit) for r in n}
@@ -554,8 +591,20 @@ def _calcul_annuel(db, p, annee, mois, service, site, ref_annee=None, type_site=
         y, m = ex.mois_exercice(ref, calendrier)[d - 1]
         k = y * 12 + m - 1
     n1 = annee_pds(ref) if serie_ref is None else serie_ref
+    # secret statistique (30-j) : mois comparés vidés de leur paie s'ils réunissent moins de
+    # `seuil` salariés sur la période
+    n1 = dict(zip(n1, _comparables(seuil, list(n1.values())), strict=True))
+    if comparaison:
+        comparaison = dict(zip(comparaison, _comparables(seuil, list(comparaison.values())),
+                               strict=True))
     res = moteur.annuel(n, n1, fin, refs, params_fin, budgets, params_mois, d, comparaison,
                         nb_rangs)
+    cumul = [pd for r, pd in n.items() if r in periode]
+    compares = [pd for r, pd in (n1 if comparaison is None else comparaison).items()
+                if r in periode]
+    secret.masquer_rubriques(res, seuil, cumul, compares)
+    secret.masquer_serie(res["serie_n"], seuil, n, periode, cumul)
+    secret.masquer_serie(res["serie_n1"], seuil, n1, periode, compares)
     res = ex.en_mois_reels(res, annee, ref, calendrier, nb_rangs)
     # période et comparaison effectives, au format du calendrier (« AAAA-MM »)
     res |= {"du": ex.texte(debut_reel), "au": ex.texte(debut_reel + fin - d),
@@ -593,7 +642,7 @@ def _masquer_profil(p: Principal, res: dict) -> dict:
 
 
 def _annuel(db, p, *args, **kwargs) -> dict:
-    return _sortie(p, _masquer_profil(p, _calcul_annuel(db, p, *args, **kwargs)))
+    return _sortie(p, _masquer_profil(p, _calcul_annuel(db, p, *args, **kwargs)), _seuil(db, p))
 
 
 @router.get("/annuel")
@@ -627,7 +676,7 @@ def annuel(
                    du, au, cmp_du, cmp_au, cmp_dim, cmp_val, profil=profil)
 
 
-@router.get("/annuel/export")
+@router.get("/annuel/export", dependencies=[Depends(limite_fichiers)])
 def annuel_export(
     annee: int | None = Query(None, ge=2000, le=2100),
     mois: int | None = Query(None, ge=1, le=12),
@@ -784,6 +833,10 @@ def charges(
                "activite": activite, "type_contrat": type_contrat, "departement": departement}
     n, n1, periode, n1_primes, n1_periode = _mois_compares(
         db, p, filtres, matricule, profil, du, au, cmp_du, cmp_au, cmp_dim, cmp_val)
+    seuil = _seuil(db, p)
+    _garde(seuil, secret.salaries(n))
+    n1 = _comparables(seuil, n1, n)
+    n1_primes = n1_primes and _comparables(seuil, n1_primes, n)
     scope, svc, st, ts, crit = _criteres_filtres(db, p, filtres, matricule, profil)
     debut = ex.indice(du)
     ctx = _contexte_charges(db, p, svc, st, ts, crit, debut, departement)
@@ -797,6 +850,7 @@ def charges(
         # entre deux sélections, entrées et sorties n'ont pas de sens
         rapport = charges_kpi.sans_mouvements(rapport)
     out = {**periode, **rapport}
+    secret.masquer_types(out, seuil, n, _apparies(n1, n), n1_primes and _apparies(n1_primes, n))
     # carte Activité : seuls le périmètre, le département, le service, le site et le type de site
     # s'appliquent ; une sélection B sur un autre filtre n'y change rien, sa colonne reste vide
     b_activite = cmp_dim in ("departement", "service", "site", "type_site")
@@ -812,7 +866,7 @@ def charges(
         res = _calcul_mensuel(db, scope, n[0], n1_periode[0], int(du[:4]), int(du[5:]), svc, st,
                               ts, crit)
         out["controles"] = res["controles"]
-    return _sortie(p, out)
+    return _sortie(p, out, seuil)
 
 
 @router.get("/charges/personnes")

@@ -105,6 +105,9 @@ class AuditEvent(Base):
     entite_id: Mapped[str | None] = mapped_column(String(50), nullable=True)
     avant: Mapped[dict | None] = mapped_column(JsonType, nullable=True)
     apres: Mapped[dict | None] = mapped_column(JsonType, nullable=True)
+    # Origine de la requête (30-g) ; vide pour une commande console ou une tâche de fond.
+    ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    agent: Mapped[str | None] = mapped_column(String(300), nullable=True)
 
 
 class PreferenceUtilisateur(Base):
@@ -146,3 +149,36 @@ class LienConnexion(Base):
     derniere_utilisation: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True)
     nb_utilisations: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+
+
+class SessionUtilisateur(Base):
+    """Session de connexion révocable (30-c). `jti_precedent` reste accepté quelques secondes
+    après une rotation : deux onglets qui rafraîchissent ensemble ne ferment pas la session."""
+
+    __tablename__ = "session_utilisateur"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    utilisateur_id: Mapped[int] = mapped_column(
+        ForeignKey("utilisateur.id", ondelete="CASCADE"), index=True)
+    jti_courant: Mapped[str] = mapped_column(String(64))
+    jti_precedent: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    rotation_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    se_souvenir: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    derniere_activite: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    expire_absolu: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revoquee_le: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    agent: Mapped[str | None] = mapped_column(String(300), nullable=True)
+
+
+class TentativeConnexion(Base):
+    """Échecs de connexion par adresse (30-d). `cle` est l'empreinte SHA-256 de l'e-mail
+    normalisé, y compris pour une adresse inconnue : la table ne révèle aucun compte."""
+
+    __tablename__ = "tentative_connexion"
+
+    cle: Mapped[str] = mapped_column(String(64), primary_key=True)
+    echecs: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    dernier_echec: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    bloque_jusqua: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

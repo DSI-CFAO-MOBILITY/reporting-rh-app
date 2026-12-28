@@ -2,13 +2,13 @@ import { expect, test } from 'vitest'
 import { erreurMdp, longueurMdp } from './connexion'
 
 // Mêmes refus que check_password (backend/app/security/passwords.py), dans le même ordre.
-test('mot de passe : longueur en caractères, espaces seuls, 72 octets', () => {
+test('mot de passe : longueur en caractères (12 à 128), espaces seuls', () => {
   expect(longueurMdp('😀😀😀😀')).toBe(4)
-  expect(erreurMdp('court')).toBe('8 caractères minimum.')
-  expect(erreurMdp('😀😀😀😀')).toBe('8 caractères minimum.')
-  expect(erreurMdp('        ')).toBe('Pas uniquement des espaces.')
-  expect(erreurMdp('a'.repeat(72))).toBeNull()
-  expect(erreurMdp('a'.repeat(73))).toMatch(/72 octets maximum/)
-  expect(erreurMdp('é'.repeat(37))).toMatch(/72 octets maximum/)
-  expect(erreurMdp('provisoire1')).toBeNull()
+  expect(erreurMdp('court')).toBe('12 caractères minimum.')
+  expect(erreurMdp('😀'.repeat(11))).toBe('12 caractères minimum.')
+  expect(erreurMdp(' '.repeat(12))).toBe('Pas uniquement des espaces.')
+  expect(erreurMdp('a'.repeat(128))).toBeNull()
+  expect(erreurMdp('a'.repeat(129))).toBe('128 caractères maximum.')
+  expect(erreurMdp('é'.repeat(100))).toBeNull()
+  expect(erreurMdp('provisoire12')).toBeNull()
 })

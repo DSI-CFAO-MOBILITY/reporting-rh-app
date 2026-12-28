@@ -1,6 +1,7 @@
 from decimal import Decimal as D
 from io import BytesIO
 
+import pytest
 from openpyxl import load_workbook
 from sqlalchemy import select
 
@@ -87,6 +88,7 @@ def test_annuel_identique_a_l_ecran(charge):
     assert syn["Mois avec marge saisie"][0] == ecran["nb_mois_marge"]
 
 
+@pytest.mark.usefixtures("sans_secret")
 def test_perimetre_et_marge_respectes(make_client, charge):
     equip = make_client(EQUIP)
     wb = classeur(get(equip, "mensuel/export", annee=2026, mois=2))
@@ -143,6 +145,7 @@ def test_export_mensuel_budget_sur_ca_marge_et_ligne_frais_de_mission(charge, db
     assert noms.count("Frais de mission") == 1
 
 
+@pytest.mark.usefixtures("sans_secret")
 def test_export_sans_droit_marge_ni_ca_ni_marge_ni_leur_objectif(make_client, charge, db):
     objectifs_janvier(db)
     equip = make_client(EQUIP)
@@ -166,6 +169,7 @@ def test_export_annuel_budget_cumule(charge, db):
     assert D(str(g["dont Frais de mission"][4])) == 123
 
 
+@pytest.mark.usefixtures("sans_secret")
 def test_graphes_en_vrais_graphiques_excel(make_client, charge):
     """Retours N2 (2) : une feuille par graphe, données + graphique Excel lié ; droits respectés."""
     ecran = get(charge, "annuel", annee=2026, mois=2).json()

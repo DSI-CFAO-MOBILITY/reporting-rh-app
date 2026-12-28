@@ -1,4 +1,4 @@
-import { budgetValide, cls, clsCharge, comparer, compact, ecartAbsolu, fcfa, ilYa, montantEntier, montantExact, montantSigneValide, montantValide, moyenne, pct, signe, somme, valeurBrute } from './format'
+import { budgetValide, cls, clsCharge, comparer, compact, decimal2, ecartAbsolu, fcfa, ilYa, montantEntier, montantExact, montantSigneValide, montantValide, moyenne, pct, signe, somme, valeurBrute } from './format'
 
 test('fcfa : séparateur, absent et n/a', () => {
   expect(fcfa('1234567')).toBe('1\u00a0234\u00a0567')
@@ -133,4 +133,10 @@ test('ancienneté courte des notifications', () => {
   expect(ilYa(avant(8 * J), t)).toBe('Il y a 1 sem.')
   expect(ilYa(avant(65 * J), t)).toBe('Il y a 2 mois')
   expect(ilYa('pas une date', t)).toBe('')
+})
+
+test('montant masqué : texte du serveur affiché tel quel, sans couleur', () => {
+  const s = 'secret (< 3)'
+  for (const f of [fcfa, montantExact, montantEntier, decimal2, compact, pct]) expect(f(s)).toBe(s)
+  for (const c of [cls, clsCharge]) expect(c(s)).toBe('num')
 })

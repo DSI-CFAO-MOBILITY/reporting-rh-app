@@ -131,8 +131,8 @@ export interface Perimetre {
   libelle: string
   regles: { dimension: 'service' | 'site'; valeur: string }[]
 }
-type CompteIn = Pick<Compte, 'email' | 'nom' | 'fonction' | 'permissions' | 'portee'> & { password: string }
-export type ComptePatch = { id: number } & Partial<Omit<Compte, 'id'> & { password: string }>
+export type CompteIn = Pick<Compte, 'email' | 'nom' | 'fonction' | 'permissions' | 'portee'> & { password: string }
+export type ComptePatch = { id: number } & Partial<Omit<Compte, 'id'> & { password: string; mot_de_passe_actuel: string }>
 
 export const useComptes = () =>
   useQuery({ queryKey: ['admin', 'users'], queryFn: () => api<Compte[]>('/users'), retry: queryRetry })

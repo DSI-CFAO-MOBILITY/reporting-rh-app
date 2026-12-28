@@ -26,25 +26,49 @@ class FichierIllisible(ValueError):
     """Fichier refusé ou illisible ; le message est destiné à l'utilisateur."""
 
 
+def _limites_zip():
+    """Réglages de l'API ; valeurs par défaut pour tools/valider_import.py, qui n'a qu'openpyxl."""
+    try:
+        from app.core.config import settings
+    except (ImportError, ValueError):
+        from types import SimpleNamespace
+        return SimpleNamespace(IMPORT_ZIP_MAX_MO=500, IMPORT_ZIP_MAX_RATIO=200, IMPORT_ZIP_MAX_ENTREES=1000)
+    return settings
+
+
 def verifier_xlsx(contenu: bytes) -> None:
     """Refuse un classeur qui n'est pas une archive valide, qui contient des macros, ou dont la taille
     décompressée dépasse les plafonds. Les tailles lues dans l'archive sont fiables : zipfile ne
-    décompresse jamais plus que la taille déclarée (au-delà, erreur de contrôle)."""
+    décompresse jamais plus que la taille déclarée (au-delà, erreur de contrôle). Bombe de
+    décompression (CWE-409) : plafonds réglables IMPORT_ZIP_* (nombre d'éléments, volume, ratio),
+    au moins 10 fois les vrais fichiers (modèle : 2,7 Mo, ratio 21, 15 entrées)."""
     try:
         z = zipfile.ZipFile(BytesIO(contenu))
         infos = z.infolist()
     except (zipfile.BadZipFile, OSError, ValueError) as e:
         raise FichierIllisible("Fichier xlsx illisible.") from e
+    s = _limites_zip()
+    refaire = " Réenregistrer le fichier depuis Excel."
+    if len(infos) > s.IMPORT_ZIP_MAX_ENTREES:
+        raise FichierIllisible(f"Fichier refusé : archive anormale ({len(infos)} éléments, "
+                               f"{s.IMPORT_ZIP_MAX_ENTREES} au maximum).{refaire}")
     total = 0
     for i in infos:
         nom = i.filename.lower()
         if "vbaproject" in nom or nom.startswith("xl/macrosheets/"):
             raise FichierIllisible("Classeur à macros refusé : enregistrez-le au format .xlsx sans macros.")
+        # Un petit élément très compressé est sans danger : seul un gros élément compte.
+        if i.file_size > 2**20 and i.file_size > s.IMPORT_ZIP_MAX_RATIO * max(i.compress_size, 1):
+            raise FichierIllisible(
+                f"Fichier refusé : contenu anormalement compressé (archive piégée ?).{refaire}")
         if i.file_size > MAX_PARTIE:
             raise FichierIllisible("Fichier trop volumineux une fois décompressé.")
         total += i.file_size
-    if total > MAX_DECOMPRESSE:
-        raise FichierIllisible("Fichier trop volumineux une fois décompressé.")
+    plafond = min(MAX_DECOMPRESSE, s.IMPORT_ZIP_MAX_MO * 1024 * 1024)
+    if total > plafond:
+        raise FichierIllisible(
+            f"Fichier refusé : son contenu décompressé est anormalement volumineux ({total // 2**20} Mo, "
+            f"{plafond // 2**20} Mo au maximum).{refaire}")
     try:
         types = z.read("[Content_Types].xml") if "[Content_Types].xml" in z.namelist() else b""
     except (zipfile.BadZipFile, OSError, ValueError) as e:

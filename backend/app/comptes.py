@@ -13,6 +13,7 @@ import argparse
 import getpass
 import json
 import os
+import secrets
 import sys
 
 from fastapi import HTTPException
@@ -34,7 +35,7 @@ from app.api.admin import (
 from app.core.config import settings
 from app.db.session import SessionLocal
 from app.models.auth import AuditEvent, Perimetre, Utilisateur
-from app.security import audit, liens
+from app.security import alertes, audit, liens, sessions, tentatives
 from app.security.deps import portee_de
 from app.security.passwords import check_password, hash_password
 from app.security.policy import MODELES
@@ -98,8 +99,13 @@ def _modifier(
         _poser_droits(u, perms, portee)
     if etait_admin and not _est_admin_actif(u):
         _exiger_autre_admin(db, u)
+    if actif is False or pw is not None:
+        sessions.revoquer_toutes(db, u.id)
+    if pw is not None:
+        tentatives.effacer(db, u.email)
     _flush(db)
     audit.record(db, None, "update", "utilisateur", u.id, avant, _user_dict(u))
+    alertes.droits_sensibles(db, avant, _user_dict(u))
     _commit(db)
 
 
@@ -128,17 +134,19 @@ def creer(db: Session, args: argparse.Namespace) -> None:
     if db.scalar(select(Utilisateur).where(Utilisateur.email == email)):
         raise Erreur(f"Le compte {email} existe déjà")
     fonction, perms, portee = _droits(db, args)
+    pw = secrets.token_urlsafe(24) if args.sans_mot_de_passe else _mot_de_passe()
     u = Utilisateur(
         email=email,
         nom=args.nom,
         fonction=fonction,
-        password_hash=hash_password(_mot_de_passe()),
+        password_hash=hash_password(pw),
         doit_changer_mdp=True,
     )
     _poser_droits(u, perms, portee)
     db.add(u)
     _flush(db)
     audit.record(db, None, "create", "utilisateur", u.id, None, _user_dict(u))
+    alertes.droits_sensibles(db, None, _user_dict(u))
     _commit(db)
     print(f"Compte créé : {email}")
 
@@ -181,7 +189,7 @@ def lien(db: Session, args: argparse.Namespace) -> None:
     adresse = liens.url(args.base or settings.APP_URL, jeton)
     print(adresse)
     if args.envoyer:
-        c = mail_modeles.invitation(adresse, u.email, args.jours)
+        c = mail_modeles.invitation(adresse, u.email, args.jours, mail_modeles.prenom_de(u.nom))
         envoye = mail.envoyer(u.email, c.sujet, c.texte, html=c.html)
         print(f"Mail envoyé à {u.email}" if envoye else "Mail non envoyé : SMTP_HOST non réglé")
 
@@ -201,11 +209,19 @@ def journal(db: Session, args: argparse.Namespace) -> None:
         q = q.where(AuditEvent.entite == args.entite)
     for e in db.scalars(q):
         qui = emails.get(e.utilisateur_id, "console") if e.utilisateur_id else "console"
-        print(f"{e.ts:%Y-%m-%d %H:%M:%S}  {qui:30} {e.action:10} {e.entite} {e.entite_id or ''}")
+        print(f"{e.ts:%Y-%m-%d %H:%M:%S}  {qui:30} {e.action:10} {e.entite} {e.entite_id or ''}"
+              f"{f'  ({e.ip})' if e.ip else ''}")
         if args.detail:
             for cle, val in (("avant", e.avant), ("après", e.apres)):
                 if val is not None:
                     print(f"    {cle} : {json.dumps(val, ensure_ascii=False, default=str)}")
+
+
+def purger_journal(db: Session, args: argparse.Namespace) -> None:
+    if settings.AUDIT_CONSERVATION_JOURS <= 0:
+        print("AUDIT_CONSERVATION_JOURS vaut 0 : le journal est conservé sans limite.")
+        return
+    print(f"{audit.purger(db)} entrée(s) supprimée(s)")
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -223,6 +239,8 @@ def _parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("creer", help="nouveau compte (mot de passe demandé)")
     sp.add_argument("email")
     sp.add_argument("--nom", required=True)
+    sp.add_argument("--sans-mot-de-passe", action="store_true",
+                    help="mot de passe aléatoire ; la personne le choisit via `lien`")
     avec_droits(sp)
     sp.set_defaults(fn=creer)
 
@@ -257,6 +275,9 @@ def _parser() -> argparse.ArgumentParser:
     sp.add_argument("--entite", help="ex. utilisateur, periode, budget")
     sp.add_argument("--detail", action="store_true", help="affiche avant / après")
     sp.set_defaults(fn=journal)
+
+    sub.add_parser("purger-journal", help="supprime les entrées au-delà de la conservation "
+                   "(tâche mensuelle)").set_defaults(fn=purger_journal)
     return ap
 
 

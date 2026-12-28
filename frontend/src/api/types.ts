@@ -1,6 +1,6 @@
 /** Montant décimal exact sérialisé en chaîne. */
 export type Dec = string
-/** Valeur d'un indicateur : décimal, 'n/a' (division par zéro) ou null (donnée absente). */
+/** Valeur d'un indicateur : décimal, 'n/a' (division par zéro), null (donnée absente) ou « secret (< 3) » (estSecret). */
 export type Val = Dec | 'n/a' | null
 
 export interface Budget {

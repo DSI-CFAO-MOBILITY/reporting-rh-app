@@ -1,0 +1,5 @@
+# Failles des bibliothèques Go compilées dans Caddy 2.11.9, en attente d'une version de Caddy corrigée.
+# Non atteignables ici : le Caddyfile n'a ni `encode` ni `templates` (pas de décodage zstd, pas d'analyse HTML).
+# L'échéance force à revoir la liste : passé cette date, le scan bloque de nouveau.
+CVE-2026-116591 exp:2027-01-31
+CVE-2026-78661 exp:2027-01-31
