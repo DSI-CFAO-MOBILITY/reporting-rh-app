@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
-import { Route, Routes } from 'react-router-dom'
+import { Route, Routes, useLocation } from 'react-router-dom'
 import { monter, type Appel } from '../ecrans/admin/testSupport'
 import { GuideProvider } from '../guide/Guide'
 import { cleBrouillon, ecrireBrouillon, importerCleBrouillon } from '../lib/brouillon'
@@ -12,13 +12,15 @@ window.matchMedia ??= ((q: string) => ({ matches: false, media: q, addEventListe
 afterEach(() => { vi.restoreAllMocks(); localStorage.clear() })
 
 const servir = (a: Appel) => (a.url.includes('/notifications') ? { non_lues: 0, items: [] } : {})
-const ouvrirSortie = async () => {
+const Adresse = () => { const l = useLocation(); return <p data-testid="adresse">{l.pathname + l.search}</p> }
+const ouvrirSortie = async (depart = '/accueil') => {
   const appels = monter(
     <GuideProvider>
       <BarreApp />
       <Routes><Route path="/admin/saisie/donnees" element={<p>Écran Données du mois</p>} /><Route path="*" element={null} /></Routes>
+      <Adresse />
     </GuideProvider>,
-    ['saisie:write'], servir, '/accueil',
+    ['saisie:write'], servir, depart,
   )
   await waitFor(() => expect(document.querySelector('.nom-compte')?.textContent).toBeTruthy()) // profil chargé
   fireEvent.click(screen.getByRole('button', { name: /Mon compte/ }))
@@ -57,4 +59,12 @@ test('« Les abandonner et me déconnecter » efface le brouillon ; « Annuler �
   fireEvent.click(await screen.findByRole('button', { name: 'Les abandonner et me déconnecter' }))
   await waitFor(() => expect(deconnexions(appels)).toHaveLength(1))
   expect(localStorage.getItem('saisie:1:2026-03')).toBeNull()
+})
+
+test('« Les enregistrer » déjà sur le mois concerné : menu fermé, page et vue gardées', async () => {
+  await poser(1, 3)
+  await ouvrirSortie('/admin/saisie/donnees?annee=2026&mois=3&vue=ra')
+  fireEvent.click(await screen.findByRole('button', { name: 'Les enregistrer' }))
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+  expect(screen.getByTestId('adresse').textContent).toBe('/admin/saisie/donnees?annee=2026&mois=3&vue=ra')
 })

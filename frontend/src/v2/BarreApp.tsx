@@ -277,6 +277,9 @@ export default function BarreApp() {
                         <button type="button" className="btn principal compact" onClick={() => {
                           const b = sortie[0]!
                           setSortie(null); setPop(null)
+                          // Déjà sur ce mois : la saisie est à l'écran, la vue en cours est gardée.
+                          const q = new URLSearchParams(search)
+                          if (pathname === '/admin/saisie/donnees' && q.get('annee') === String(b.annee) && q.get('mois') === String(b.mois)) return
                           navigate(`/admin/saisie/donnees?annee=${b.annee}&mois=${b.mois}`)
                         }}>Les enregistrer</button>
                         <button type="button" className="btn compact" onClick={() => {
