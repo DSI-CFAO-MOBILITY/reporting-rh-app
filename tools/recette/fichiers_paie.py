@@ -8,6 +8,8 @@ La base est produite avant par `reinit.py --base <fichier.db> --fin 2026-08` (hi
 août 2026). Le script lit les situations d'août 2026 et leurs montants, puis écrit dans <dossier_sortie> :
 - BrutFinal0926.csv : copie d'août avec un départ, une arrivée (NEW0926) et une mutation de site ;
 - BrutFinal1026.csv : septembre avec des erreurs réalistes (une par salarié), un départ, une arrivée (NEW1026) ;
+- avec --revise, « BrutFinal0926 (1).csv » : septembre avec trois montants de déplacement changés ;
+- avec --depuis AAAA-MM, les mêmes fichiers pour les deux mois qui suivent ce mois de base ;
 - manifeste.json : défauts visés (colonne, valeur saisie, valeur correcte), effectif et sommes attendus
   après correction (Decimal en chaîne).
 Format des fichiers : celui de app/imports/paie.py (« ; », décimale virgule, Latin-1, CRLF).
@@ -29,7 +31,30 @@ from pathlib import Path
 ICI = Path(__file__).resolve().parent
 BACKEND = ICI.parent.parent / "backend"
 DESTINATAIRE = "ibmbowou-ext@cfao.com"
-ANNEE, MOIS_BASE = 2026, 8
+ANNEE, MOIS_BASE = 2026, 8  # mois de base : --depuis AAAA-MM
+NOMS_MOIS = ["JANVIER", "FÉVRIER", "MARS", "AVRIL", "MAI", "JUIN", "JUILLET", "AOÛT", "SEPTEMBRE", "OCTOBRE",
+             "NOVEMBRE", "DÉCEMBRE"]
+
+
+def _suivant(n: int) -> tuple[int, int]:
+    """(année, mois) n mois après le mois de base."""
+    k = MOIS_BASE - 1 + n
+    return ANNEE + k // 12, k % 12 + 1
+
+
+def _nom(n: int) -> str:
+    a, m = _suivant(n)
+    return f"BrutFinal{m:02d}{a % 100:02d}.csv"
+
+
+def _matricule(n: int) -> str:
+    a, m = _suivant(n)
+    return f"NEW{m:02d}{a % 100:02d}"
+
+
+def _mois(n: int) -> str:
+    a, m = _suivant(n)
+    return f"{a}-{m:02d}"
 
 
 def _formater(v: Decimal | None) -> str:
@@ -130,7 +155,7 @@ def _ecrire(chemin: Path, entetes: list[str], lignes: list[list[str]]) -> None:
     chemin.write_bytes(texte.encode("latin-1", "replace"))
 
 
-def generer(sortie: Path) -> dict:
+def generer(sortie: Path, revise: bool = False) -> dict:
     from app.referentiels_init import CORRESPONDANCE_PAIE
 
     cols_de = {rub: list(cols) for rub, cols in CORRESPONDANCE_PAIE.items()}
@@ -150,22 +175,37 @@ def generer(sortie: Path) -> dict:
     modele = ch.prendre(20)
     mute = ch.prendre(10, lambda x: len(sites) > 1)
     nouveau = _copie(modele)
-    nouveau.update(matricule="NEW0926", nom="NOUVEL ARRIVANT SEPTEMBRE")
+    nouveau.update(matricule=_matricule(1), nom=f"NOUVEL ARRIVANT {NOMS_MOIS[_suivant(1)[1] - 1]}")
     ancien_site = mute["site"]
     mute["site"] = sites[(sites.index(ancien_site) + 1) % len(sites)]
     sept = [x for x in sept if x["matricule"] != depart["matricule"]] + [nouveau]
     sept.sort(key=lambda x: x["matricule"])
-    _ecrire(sortie / "BrutFinal0926.csv", entetes, [_cellules(x, entetes) for x in sept])
+    _ecrire(sortie / _nom(1), entetes, [_cellules(x, entetes) for x in sept])
     s_col, s_rub = _sommes(sept, colonnes, cols_de)
-    manifeste["fichiers"]["BrutFinal0926.csv"] = {
-        "mois": "2026-09", "nb_lignes": len(sept), "defauts": [],
-        "mouvements": {"depart": [depart["matricule"]], "arrivee": ["NEW0926"],
+    manifeste["fichiers"][_nom(1)] = {
+        "mois": _mois(1), "nb_lignes": len(sept), "defauts": [],
+        "mouvements": {"depart": [depart["matricule"]], "arrivee": [_matricule(1)],
                        "mutation": [{"matricule": mute["matricule"], "site_avant": ancien_site,
                                      "site_apres": mute["site"]}]},
         "effectif_attendu": len({x["matricule"] for x in sept}),
         "sommes_colonnes": s_col, "sommes_rubriques": s_rub}
 
-    # ---- BrutFinal1026 : septembre avec des erreurs réalistes, un départ, une arrivée
+    # ---- Révision du premier fichier (--revise) : même mois, trois montants de déplacement changés
+    if revise:
+        rev = [_copie(x) for x in sept]
+        changements = []
+        ch_rev = Choix(rev)
+        for x in [ch_rev.prendre(5 + 7 * k, lambda x: x["col"].get("DEPALCEMENT PRO") is not None) for k in range(3)]:
+            avant = x["col"]["DEPALCEMENT PRO"]
+            x["col"]["DEPALCEMENT PRO"] = avant + Decimal(12345)
+            changements.append({"matricule": x["matricule"], "colonne": "DEPALCEMENT PRO",
+                                "avant": format(avant.normalize(), "f"),
+                                "apres": format((avant + Decimal(12345)).normalize(), "f")})
+        nom_rev = _nom(1).replace(".csv", " (1).csv")
+        _ecrire(sortie / nom_rev, entetes, [_cellules(x, entetes) for x in rev])
+        manifeste["fichiers"][_nom(1)]["revision"] = {"fichier": nom_rev, "changements": changements}
+
+    # ---- Second fichier : le premier mois suivant avec des erreurs réalistes, un départ, une arrivée
     octo = [_copie(x) for x in sept]
     ch = Choix(octo)
     defauts, surcharges, doublons = [], {}, {}
@@ -215,7 +255,7 @@ def generer(sortie: Path) -> dict:
     h = ch.prendre(100)
     modele2 = ch.prendre(110)
     nouveau2 = _copie(modele2)
-    nouveau2.update(matricule="NEW1026", nom="NOUVEL ARRIVANT OCTOBRE")
+    nouveau2.update(matricule=_matricule(2), nom=f"NOUVEL ARRIVANT {NOMS_MOIS[_suivant(2)[1] - 1]}")
 
     # Version correcte (effectif et sommes attendus) : départ retiré, arrivée ajoutée, défauts corrigés
     correct = [x for x in octo if x["matricule"] != h["matricule"]] + [nouveau2]
@@ -227,7 +267,7 @@ def generer(sortie: Path) -> dict:
         sorties.append(_cellules(x, entetes, surcharges.get(mat)))
         if mat in doublons:
             sorties.append(_cellules(x, entetes, doublons[mat]))
-    _ecrire(sortie / "BrutFinal1026.csv", entetes, sorties)
+    _ecrire(sortie / _nom(2), entetes, sorties)
     # Numéros de ligne du fichier (en-tête = ligne 1), repérés sur le matricule d'origine
     ordre = []
     for x in correct:
@@ -240,9 +280,9 @@ def generer(sortie: Path) -> dict:
         if dfc["type"] == "matricule_en_double":
             dfc["ligne_doublon"] = ordre.index(mat) + 3
     s_col, s_rub = _sommes(correct, colonnes, cols_de)
-    manifeste["fichiers"]["BrutFinal1026.csv"] = {
-        "mois": "2026-10", "nb_lignes": len(sorties), "defauts": defauts,
-        "mouvements": {"depart": [h["matricule"]], "arrivee": ["NEW1026"], "mutation": []},
+    manifeste["fichiers"][_nom(2)] = {
+        "mois": _mois(2), "nb_lignes": len(sorties), "defauts": defauts,
+        "mouvements": {"depart": [h["matricule"]], "arrivee": [_matricule(2)], "mutation": []},
         "effectif_attendu": len({x["matricule"] for x in correct}),
         "sommes_colonnes": s_col, "sommes_rubriques": s_rub}
     manifeste["colonnes_montant"] = colonnes
@@ -285,9 +325,14 @@ def regler_admin_mail() -> None:
 
 
 def main() -> None:
+    global ANNEE, MOIS_BASE
     ap = argparse.ArgumentParser()
     ap.add_argument("sortie", type=Path, help="dossier de sortie")
     ap.add_argument("--base", required=True, help="fichier SQLite produit par reinit.py --fin 2026-08")
+    ap.add_argument("--depuis", default=f"{ANNEE}-{MOIS_BASE:02d}",
+                    help="mois de base AAAA-MM (dernier mois publié) ; fichiers des deux mois suivants")
+    ap.add_argument("--revise", action="store_true",
+                    help="écrit aussi une révision du premier fichier (« BrutFinalMMAA (1).csv »)")
     ap.add_argument("--admin-mail", action="store_true",
                     help=f"seul l'admin reçoit des e-mails, à l'adresse {DESTINATAIRE}")
     args = ap.parse_args()
@@ -301,7 +346,8 @@ def main() -> None:
     os.environ.setdefault("SECRET_KEY", secrets.token_urlsafe(48))
     os.chdir(BACKEND)
     sys.path.insert(0, str(BACKEND))
-    m = generer(args.sortie)
+    ANNEE, MOIS_BASE = (int(x) for x in args.depuis.split("-"))
+    m = generer(args.sortie, revise=args.revise)
     for nom, f in m["fichiers"].items():
         print(f"{nom} : {f['nb_lignes']} lignes, effectif attendu {f['effectif_attendu']}, "
               f"{len(f['defauts'])} défaut(s)")

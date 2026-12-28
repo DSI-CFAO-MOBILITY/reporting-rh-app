@@ -36,7 +36,7 @@ export default defineConfig({
       cwd: '../backend',
       env: ENV_API,
       url: `http://localhost:${API_PORT}/health`,
-      reuseExistingServer: false,
+      reuseExistingServer: !!process.env.E2E_REUSE,
       timeout: 300_000,
     },
     {
@@ -44,7 +44,7 @@ export default defineConfig({
       command: `npx vite ${process.env.E2E_PREVIEW ? 'preview ' : ''}--port ${WEB_PORT} --strictPort`,
       env: { API_PORT },
       url: `http://localhost:${WEB_PORT}/`,
-      reuseExistingServer: false,
+      reuseExistingServer: !!process.env.E2E_REUSE,
       timeout: 60_000,
     },
   ],

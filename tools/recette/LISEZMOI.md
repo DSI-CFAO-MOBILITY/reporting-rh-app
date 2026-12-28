@@ -26,7 +26,7 @@ Comptes : `comptes.exemple.csv` (suivi) décrit les profils par identifiant, san
 | `budgets.csv` | Quelques budgets 2024-2025, budgets de mai (services) et juin 2026 (services, sites, toutes les rubriques payées en juin : budgets par famille salaire / primes / avantages / charges affichés), au-dessus et en dessous du réel. |
 
 L'historique est 100 % fictif (`donnees_fictives.py`, graine fixe) : 98 salariés sur 7 services, de janvier 2024 au dernier mois clos (`--fin AAAA-MM` pour changer). Il couvre entrées, sorties, pause, changements de service, de site, de contrat et de poste, stages, régularisation négative, absences, primes saisonnières ; la liste des cas s'affiche à la fin.
-La recette Playwright s'arrête à juin 2026 (`--fin 2026-06`) : juillet et août sont importés en direct (`fichier_erreurs.py`).
+La recette Playwright s'arrête à juin 2026 (`--fin 2026-06`) : juillet et août sont importés en direct (`fichiers_paie.py --depuis 2026-06 --revise`).
 
 ## Ce que chaque profil doit voir
 
@@ -48,7 +48,7 @@ Réinitialise la base, puis parcourt chaque compte : onglets, marge, services vi
 Individuel, Administration, refus de l'API, déconnexion ; plus un mauvais mot de passe.
 Parcours de l'administrateur à l'écran, avec leurs effets (rapports, journal d'audit, API) : import avec erreurs puis
 corrigé (juillet), import et réimport d'août, CA / marge / budgets, employés, utilisateurs et périmètres, correction
-d'une valeur par la saisie, refus d'écriture aux lecteurs (drh, dps). Les fichiers viennent de `fichier_erreurs.py`.
+d'une valeur par la saisie, refus d'écriture aux lecteurs (drh, dps). Les fichiers viennent de `fichiers_paie.py`.
 Ces parcours remplissent juillet et août et ajoutent comptes et employés de test : `reinit.py` repart de zéro.
 
 À savoir pour la démo : les filtres sont partagés entre les pages. Un service choisi sur Répartition des charges reste actif
@@ -62,6 +62,14 @@ un dossier surveillé, relève les chiffres avant, parcourt chaque écran sans p
 Sortie dans `C:/tmp/parcours-complet` : `rapport.md`, `rapport.json`, `captures/`, `api.log`. Code de sortie 1 si un écart chiffré est trouvé.
 Sécurité : les e-mails ne peuvent viser que `ibmbowou-ext@cfao.com` (`MAIL_DESTINATAIRES_AUTORISES`) ; sans SMTP, aucun envoi.
 Passage réel sur le réseau CFAO : `PARCOURS_SMTP=1 SMTP_HOST=smtp.cfao.corp SMTP_PORT=25 SMTP_TLS=false SMTP_FROM=helpdeskcm@cfao.com node ../tools/recette/parcours-complet.mjs`.
+
+## Recette à l'écran (suite du parcours complet)
+
+À lancer après `parcours-complet.mjs` (septembre et octobre publiés dans `backend/recette-parcours.db`).
+Depuis `frontend/` : `node ../tools/recette/recette-ecran.mjs [--sans-fenetre] [--sans-tailles]` (ports 8013 et 5176, base copiée dans `backend/recette-ecran.db`).
+Fichiers de novembre tirés d'octobre (`fichier_mois.py` : propre, avec anomalies, autre contenu) ; import manuel et toutes ses variantes
+(reprendre, recommencer, garder l'actuel, remplacer, annuler), compte créé à l'écran, profils avant et après publication automatique, tailles d'écran et clavier.
+Sortie dans `C:/tmp/recette-ecran` : `rapport.md`, `rapport.json`, `captures/`, `api.log`. Code de sortie 1 si un point est KO.
 
 ## Fichier de paie chargé d'anomalies
 

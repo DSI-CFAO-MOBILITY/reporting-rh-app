@@ -159,10 +159,16 @@ export function useFiltres({ avecMois = true, comparaison, avecCalendrier = fals
   const premierMois = periodes.data?.[0]
   const min = premierMois && indice(premierMois.annee, premierMois.mois)
   const max = derniere && indice(derniere.annee, derniere.mois)
+  // Période de l'adresse écartée si elle commence après le dernier mois publié : un mois pas encore publié
+  // (lien gardé, adresse saisie) ramène au dernier mois disponible au lieu d'un écran en erreur.
+  const lire = (t: string | undefined) => {
+    const s = lireTexte(t, max)
+    return s && max !== undefined && s.d <= max ? s : null
+  }
   const periode: PeriodeChoisie | null = (() => {
     if (comparaison !== 'annee' || !derniere || min === undefined || max === undefined) return null
-    const sel = lireTexte(p.periode, max) ?? migrer(p, derniere, max) ?? moisSel(max)
-    const cmp = lireTexte(p.comparee, max) ?? (lireTexte(p.periode, max) ? null : migrerComparaison(p, sel))
+    const sel = lire(p.periode) ?? migrer(p, derniere, max) ?? moisSel(max)
+    const cmp = lire(p.comparee) ?? (lire(p.periode) ? null : migrerComparaison(p, sel))
     return { sel, cmp: cmp && longueur(cmp) === longueur(sel) ? cmp : defautCmp(sel), min, max }
   })()
   const calendrier: Calendrier = periode
@@ -191,9 +197,9 @@ export function useFiltres({ avecMois = true, comparaison, avecCalendrier = fals
   const anciennes = ['vue', 'debut', 'fin', 'cmp', 'cmp_annee', 'cmp_periode'] as const
   const aMigrer = !!periode && anciennes.some((k) => p[k])
   const texteSel = periode && versTexte(periode.sel)
-  const periodeLue = max !== undefined && !!lireTexte(p.periode, max)
+  const periodeLue = !!lire(p.periode)
   const texteCmp = periode && versTexte(periode.cmp)
-  const cmpMigree = !!p.cmp_periode && !lireTexte(p.comparee, max)
+  const cmpMigree = !!p.cmp_periode && !lire(p.comparee)
   useEffect(() => {
     if (!aMigrer || !texteSel) return
     set({

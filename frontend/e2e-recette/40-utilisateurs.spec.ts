@@ -1,5 +1,5 @@
 import { expect, type APIRequestContext, type Browser, type Page, test } from '@playwright/test'
-import { ADMIN, compte, connecter, courriel, lireJson, motDePasse, ONGLETS, TOUS_SERVICES, verifierServices } from './outils'
+import { ADMIN, compte, connecter, courriel, lireJson, motDePasse, ONGLETS, TOUS_SERVICES, verifierServices, carteKpi } from './outils'
 
 // Gestion des utilisateurs : pas d'écran, tout passe par l'API d'administration ; on contrôle ensuite ce que
 // voit chaque nouveau compte dans l'application.
@@ -26,7 +26,7 @@ const utilisateurs = (r: APIRequestContext) => lireJson<User[]>(r, 'users')
 const utilisateur = async (r: APIRequestContext, email: string) => (await utilisateurs(r)).find((u) => u.email === email)
 const creer = (r: APIRequestContext, email: string, nom: string, droits: Droits, password = MDP) =>
   r.post('api/v1/users', { data: { email, nom, password, ...droits } })
-const TOUTES = ['comptes', 'import', 'journal', 'marge', 'nominatif', 'referentiel', 'saisie']
+const TOUTES = ['comptes', 'consultation', 'import', 'journal', 'marge', 'nominatif', 'referentiel', 'saisie']
 const ADMIN_DROITS: Droits = { fonction: 'Administrateur RH', permissions: TOUTES, portee: { tout: true } }
 const GLOBAL: Portee = { tout: true }
 const portee = (p: Portee): Required<Portee> => ({ tout: false, perimetres: [], departements: [], services: [], sites: [], ...p })
@@ -45,7 +45,8 @@ async function session(browser: Browser, baseURL: string | undefined, email: str
 
 async function voir(page: Page, attendus: { onglets: string[]; services: string[]; marge: boolean }) {
   await expect(onglets(page)).toHaveText(attendus.onglets)
-  await expect(page.locator('.tuile .micro', { hasText: /^Marge(partiel)?$/ })).toHaveCount(attendus.marge ? 1 : 0)
+  await expect(carteKpi(page, 'Masse salariale')).toHaveCount(1)
+  await expect(carteKpi(page, 'Marge')).toHaveCount(attendus.marge ? 1 : 0)
   await verifierServices(page, attendus.services)
 }
 
@@ -83,7 +84,7 @@ test.describe.serial('gestion des utilisateurs', () => {
     const nominatif = await session(browser, baseURL, EMAIL.global)
     await voir(nominatif.page, { onglets: BASE_ONGLETS, services: TOUS, marge: true })
     await nominatif.page.goto('individuel')
-    await expect(nominatif.page.getByRole('region', { name: 'Reporting individuel' })).toBeVisible()
+    await expect(nominatif.page.getByRole('heading', { level: 1, name: 'Individuel', exact: true })).toBeVisible()
     await nominatif.page.goto('admin')
     // Page non accordée : redirection vers le résumé (pas de 403 affiché)
     await expect(nominatif.page).toHaveURL(/resume$/)
@@ -115,7 +116,7 @@ test.describe.serial('gestion des utilisateurs', () => {
 
     const { context, page: p } = await session(browser, baseURL, EMAIL.perimetre)
     await voir(p, { onglets: BASE_ONGLETS.slice(0, 3), services: ['Pneumatique'], marge: false })
-    await expect(p.locator('#contenu')).toBeVisible()
+    await expect(p.locator('main')).toBeVisible()
     await p.goto('individuel')
     // Page non accordée : redirection vers le résumé (pas de 403 affiché)
     await expect(p).toHaveURL(/resume$/)
@@ -283,7 +284,7 @@ test.describe.serial('gestion des utilisateurs', () => {
     const s = await session(browser, baseURL, EMAIL.admin)
     const soi = await modifier(s.page.request, temp.id, { actif: false })
     expect(soi.status()).toBe(409)
-    expect(await soi.json()).toMatchObject({ detail: expect.stringContaining('soi-même') })
+    expect(await soi.json()).toMatchObject({ detail: expect.stringContaining('son propre compte') })
     expect((await modifier(s.page.request, temp.id, { permissions: ['marge'] })).status()).toBe(409)
     await s.context.close()
     // Un autre gestionnaire peut le désactiver

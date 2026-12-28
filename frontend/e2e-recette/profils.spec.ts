@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { expect, type Page, test } from '@playwright/test'
-import { compte, ONGLETS, reinitialiserFiltres, TOUS_SERVICES, verifierServices } from './outils'
+import { carteKpi, choisirEmploye, compte, connecter as seConnecter, ONGLETS, ouvrirCompte, reinitialiserFiltres, TOUS_SERVICES, verifierServices } from './outils'
 
 const BASE_ONGLETS = ONGLETS
 const TOUS = TOUS_SERVICES
@@ -19,14 +19,7 @@ const PROFILS: Profil[] = [
   { identifiant: 'sites.deportes', nominatif: false, services: ['Sites Déportés'] },
 ]
 
-async function connecter(page: Page, identifiant: string) {
-  const { email, mdp } = compte(identifiant)
-  await page.goto('login')
-  await page.getByRole('group', { name: 'Connexion' }).getByLabel('Adresse e-mail').fill(email)
-  await page.getByRole('group', { name: 'Connexion' }).getByLabel('Mot de passe', { exact: true }).fill(mdp)
-  await page.getByRole('button', { name: 'Se connecter' }).click()
-  await expect(page.getByRole('navigation', { name: 'Rapports' })).toBeVisible()
-}
+const connecter = (page: Page, identifiant: string) => seConnecter(page, compte(identifiant).email)
 
 const onglets = (page: Page) => page.getByRole('navigation', { name: 'Rapports' }).getByRole('link')
 
@@ -40,28 +33,25 @@ for (const p of PROFILS) {
     const attendus = p.nominatif ? BASE_ONGLETS : BASE_ONGLETS.slice(0, 3)
     await expect(onglets(page)).toHaveText(p.admin ? [...attendus, 'Administration'] : attendus)
     // Résumé chargé d'abord (sinon un compte à 0 passe avant l'affichage) ; badge « partiel » toléré après les saisies incomplètes
-    const tuile = (titre: RegExp) => page.locator('.tuile .micro', { hasText: titre })
-    await expect(tuile(/^Masse salariale$/)).toHaveCount(1, { timeout: 15_000 })
-    await expect(page.locator('section.resume-excel[aria-busy]')).toHaveCount(0, { timeout: 15_000 })
-    await expect(tuile(/^Marge(partiel)?$/)).toHaveCount(p.nominatif ? 1 : 0)
-    await expect(tuile(/^Chiffre d’affaires(partiel)?$/)).toHaveCount(p.nominatif ? 1 : 0)
+    await expect(carteKpi(page, 'Masse salariale')).toHaveCount(1, { timeout: 15_000 })
+    await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 15_000 })
+    await expect(carteKpi(page, 'Marge')).toHaveCount(p.nominatif ? 1 : 0)
+    await expect(carteKpi(page, 'Chiffre d’affaires')).toHaveCount(p.nominatif ? 1 : 0)
 
     for (const rapport of ['Graphes', 'Répartition des charges']) {
       await page.getByRole('link', { name: rapport, exact: true }).click()
       await expect(page.getByRole('alert')).toHaveCount(0)
     }
     await verifierServices(page, p.services)
-    await expect(page.locator('#contenu')).toBeVisible()
+    await expect(page.locator('main')).toBeVisible()
 
     await page.goto('individuel')
     if (p.nominatif) {
-      await expect(page.getByRole('region', { name: 'Reporting individuel' })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1, name: 'Individuel', exact: true })).toBeVisible()
       // Filtres partagés entre pages : un service choisi sur Répartition masquerait EMP015
       await reinitialiserFiltres(page)
-      await page.getByRole('combobox', { name: 'Employé' }).fill('EMP015')
-      await page.locator('li[role=option]').first().click()
-      await expect(page.getByRole('combobox', { name: 'Employé' })).toHaveValue(/\(EMP015\)$/)
-      await expect(page.getByRole('definition').filter({ hasText: /^EMP015$/ })).toBeVisible()
+      await choisirEmploye(page, 'EMP015')
+      await expect(page.getByRole('region', { name: 'Salarié' }).getByRole('definition').filter({ hasText: /^EMP015$/ })).toBeVisible()
     } else {
       // Page non accordée : redirection vers le résumé (pas de 403 affiché)
       await expect(page).toHaveURL(/resume$/)
@@ -81,9 +71,9 @@ for (const p of PROFILS) {
       expect(r.status(), url).toBe(p.admin ? 200 : 403)
     }
 
-    await page.getByRole('button', { name: 'Profil' }).click()
-    await expect(page.locator('#profil-menu').getByText(compte(p.identifiant).email)).toBeVisible()
-    await page.getByRole('button', { name: 'Déconnexion' }).click()
+    const menu = await ouvrirCompte(page)
+    await expect(menu.getByText(compte(p.identifiant).email)).toBeVisible()
+    await menu.getByRole('menuitem', { name: 'Se déconnecter' }).click()
     await expect(page.getByRole('button', { name: 'Se connecter' })).toBeVisible()
     expect(erreurs).toEqual([])
   })

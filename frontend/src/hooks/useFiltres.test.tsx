@@ -75,6 +75,15 @@ test('un lien qui porte la période et la comparaison les impose dès le premier
   expect(result.current.filtres).toMatchObject({ cmp_du: '2024-04', cmp_au: '2025-03' })
 })
 
+test('un lien vers un mois pas encore publié ramène au dernier mois disponible', async () => {
+  const { result } = renderHook(() => useFiltres({ avecMois: false, comparaison: 'annee' }), {
+    wrapper: enveloppe('/?periode=2026-03'),
+  })
+  await waitFor(() => expect(result.current.filtres).toMatchObject({
+    annee: 2026, mois: 2, du: '2026-02', au: '2026-02', cmp_du: '2026-01', cmp_au: '2026-01',
+  }))
+})
+
 test('anciens liens : année, vue et mois traduits en période, puis anciennes clés retirées', async () => {
   const { result } = renderHook(() => useFiltres({ avecMois: false, comparaison: 'annee' }), {
     wrapper: enveloppe('/?annee=2025&vue=mois&fin=3&cmp_annee=2024'),

@@ -17,6 +17,15 @@ export default function Coque() {
     a.addEventListener('scroll', maj, { passive: true })
     return () => a.removeEventListener('scroll', maj)
   }, [])
+  // Mode mobile sous 720 px (seuil de la maquette, `rendre`) : active les règles `.mobile …` de socle.css.
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return
+    const mq = window.matchMedia('(max-width: 720px)')
+    const maj = () => document.documentElement.classList.toggle('mobile', mq.matches)
+    maj()
+    mq.addEventListener('change', maj)
+    return () => { mq.removeEventListener('change', maj); document.documentElement.classList.remove('mobile') }
+  }, [])
   return (
     <GuideProvider>
       <div className="app" ref={app}>
