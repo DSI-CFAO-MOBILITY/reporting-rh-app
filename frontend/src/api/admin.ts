@@ -141,6 +141,9 @@ export const usePerimetres = () =>
 export const useCreerCompte = () => useEcriture((b: CompteIn) => api<Compte>('/users', json('POST', b)))
 export const useModifierCompte = () =>
   useEcriture(({ id, ...b }: ComptePatch) => api<Compte>(`/users/${id}`, json('PUT', b)))
+/** Lève le délai imposé après plusieurs échecs de connexion. */
+export const useDebloquer = () =>
+  useMutation({ mutationFn: (id: number) => api<{ debloque: boolean }>(`/users/${id}/debloquer`, { method: 'POST' }) })
 
 // ---- accueil de l'Administration ----
 /** État d'une case du tableau « Données de l'année » (calculé par le serveur). */

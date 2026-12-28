@@ -119,6 +119,7 @@ test('son propre compte : avis, droits grisés, « Changer mon mot de passe », 
   expect(within(f).getByRole('checkbox', { name: 'Compte actif' })).toBeDisabled()
   expect(within(f).getByRole('link', { name: 'Changer mon mot de passe' })).toHaveAttribute('href', '/changer-mot-de-passe?next=/admin/utilisateurs')
   expect(within(f).queryByRole('button', { name: 'Désactiver ce compte' })).not.toBeInTheDocument()
+  expect(within(f).queryByRole('button', { name: 'Débloquer la connexion' })).not.toBeInTheDocument()
   expect(within(f).queryByRole('button', { name: 'Réinitialiser le mot de passe' })).not.toBeInTheDocument()
   // Un nom corrigé part seul : ni droits ni mot de passe.
   fireEvent.change(within(f).getByRole('textbox', { name: 'Nom' }), { target: { value: 'Moi A.' } })
@@ -172,6 +173,24 @@ test('désactiver : message avec « Annuler » qui réactive ; refus du serveur 
   expect(await screen.findByText('Compte de Bob Lecteur désactivé.')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Annuler' }))
   await waitFor(() => expect(ecritures(appels)).toEqual([['PUT', '/users/2', { actif: false }], ['PUT', '/users/2', { actif: true }]]))
+})
+
+test('débloquer la connexion : message bas d’écran, requête envoyée', async () => {
+  const appels = monter(<Utilisateurs />, TOUT, (a) => (a.url.endsWith('/debloquer') ? { debloque: true } : servir(a)), '/admin/utilisateurs')
+  fireEvent.click(within(await ouvrir('Bob Lecteur')).getByRole('button', { name: 'Débloquer la connexion' }))
+  expect(await screen.findByText('Connexion de Bob Lecteur débloquée.')).toBeInTheDocument()
+  expect(ecritures(appels).map((e) => e.slice(0, 2))).toEqual([['POST', '/users/2/debloquer']])
+})
+
+test('débloquer sans blocage en cours, puis refus du serveur dans la fiche', async () => {
+  let refus = false
+  monter(<Utilisateurs />, TOUT, (a) => (a.url.endsWith('/debloquer') ? (refus ? erreurApi(404, 'Utilisateur introuvable') : { debloque: false }) : servir(a)), '/admin/utilisateurs')
+  const f = await ouvrir('Bob Lecteur')
+  fireEvent.click(within(f).getByRole('button', { name: 'Débloquer la connexion' }))
+  expect(await screen.findByText('Aucun blocage en cours pour Bob Lecteur.')).toBeInTheDocument()
+  refus = true
+  fireEvent.click(within(f).getByRole('button', { name: 'Débloquer la connexion' }))
+  expect(await within(f).findByRole('alert')).toHaveTextContent('Utilisateur introuvable')
 })
 
 test('refus du serveur : message dans la fiche', async () => {

@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  useComptes, useCreerCompte, useModifierCompte, usePerimetres, type Compte, type ComptePatch, type Perimetre, type Portee,
+  useComptes, useCreerCompte, useDebloquer, useModifierCompte, usePerimetres, type Compte, type ComptePatch, type Perimetre, type Portee,
 } from '../../api/admin'
 import { ApiError } from '../../api/client'
 import { normNom } from '../../api/referentiels'
@@ -124,6 +124,7 @@ export default function Utilisateurs() {
   const lecture = !ecriture
   const creer = useCreerCompte()
   const modifier = useModifierCompte()
+  const deblocage = useDebloquer()
   const [actuel, setActuel] = useState('')
   const qc = useQueryClient()
   const chargement = useChargement(q.isLoading, !!q.data)
@@ -298,6 +299,17 @@ export default function Utilisateurs() {
     return true
   }
 
+  // ---- déblocage : lève le délai imposé après plusieurs échecs de connexion ----
+  const debloquer = async (c: Compte) => {
+    setErreurs({})
+    try {
+      const r = await deblocage.mutateAsync(c.id)
+      msg.afficher(r.debloque ? `Connexion de ${c.nom} débloquée.` : `Aucun blocage en cours pour ${c.nom}.`)
+    } catch (err) {
+      setErreurs({ serveur: message(err) })
+    }
+  }
+
   // ---- désactivation : sans confirmation, « Annuler » dans le message (8 s) ----
   const basculer = async (c: Compte) => {
     const actif = !c.actif
@@ -421,6 +433,9 @@ export default function Utilisateurs() {
             <button type="button" className="btn compact lien-err" disabled={envoi || dernierAdmin}
               aria-describedby={dernierAdmin ? 'u-avis' : undefined} onClick={() => void basculer(choisie)}>
               {choisie.actif ? 'Désactiver ce compte' : 'Réactiver ce compte'}
+            </button>
+            <button type="button" className="btn compact" disabled={envoi || deblocage.isPending} onClick={() => void debloquer(choisie)}>
+              Débloquer la connexion
             </button>
           </div>
         )}
