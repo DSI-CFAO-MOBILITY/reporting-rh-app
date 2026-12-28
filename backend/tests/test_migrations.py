@@ -1,4 +1,5 @@
-"""Migration de départ 0001 : schéma égal aux modèles, données de départ, original immuable, descente."""
+"""Chaîne en service 0001 -> 0032 + 0033 (schéma local) : schéma égal aux modèles, données de départ,
+original immuable, descente, passage d'une base 0032 avec données."""
 import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.config import Config
@@ -99,3 +100,26 @@ def test_0032_origine_du_journal_et_descente(tmp_path, monkeypatch):
     with eng.begin() as c:
         assert c.execute(text("SELECT count(*) FROM audit_event")).scalar() == 1
     command.upgrade(cfg, "head")
+
+
+def test_0033_base_en_service_gardee(tmp_path, monkeypatch):
+    url = f"sqlite+pysqlite:///{tmp_path / 's.db'}"
+    monkeypatch.setattr(settings, "DATABASE_URL", url)
+    cfg = Config("alembic.ini")
+    command.upgrade(cfg, "0032")
+    eng = create_engine(url)
+    with eng.begin() as c:
+        c.execute(text("INSERT INTO salarie (matricule, matricule_norm, nom, actif) "
+                       "VALUES ('A1', 'A1', 'Essai', 1)"))
+    command.upgrade(cfg, "0033")
+    with eng.connect() as c:
+        assert c.execute(text("SELECT matricule, sexe, date_naissance, date_embauche FROM salarie")
+                         ).one() == ("A1", None, None, None)
+    command.downgrade(cfg, "0032")
+    tables = set(inspect(eng).get_table_names())
+    assert not tables & {"fichier_source", "import_modification"}
+    assert "sexe" not in {x["name"] for x in inspect(eng).get_columns("salarie")}
+    with eng.connect() as c:
+        assert c.execute(text("SELECT count(*) FROM salarie")).scalar() == 1
+    command.upgrade(cfg, "head")
+    eng.dispose()
