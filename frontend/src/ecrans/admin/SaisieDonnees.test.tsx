@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { CaseSaisie, CibleBudget, Groupe, Pilotage, ValeurSaisie, VueSaisies } from '../../api/pilotage'
 import SaisieDonnees, { enregistresLe } from './SaisieDonnees'
@@ -201,6 +201,24 @@ test('garde : « Annuler » avec des chiffres tapés demande confirmation ; « R
   fireEvent.click(screen.getByRole('button', { name: 'Rester' }))
   expect(screen.queryByText(/Quitter sans enregistrer \?/)).toBeNull()
   expect(c).toHaveProperty('value', '50')
+})
+
+test('brouillon chiffré : chiffres tapés repris après une fermeture, effacé une fois enregistré', async () => {
+  const servirCle = (a: Appel) => (a.url.endsWith('/donnees/cle-brouillon') ? { cle: 'ab'.repeat(32) } : servir(a))
+  monter(<SaisieDonnees />, TOUT, servirCle, CHEMIN)
+  fireEvent.change(await valeur(/^Chiffre d’affaires, réalisé, Yaoundé$/, /^100$/), { target: { value: '150' } })
+  await waitFor(() => expect(localStorage.getItem('saisie:1:2026-01')).not.toBeNull())
+  expect(localStorage.getItem('saisie:1:2026-01')).not.toContain('150')
+  // Onglet fermé ou session expirée : l'écran rouvert reprend la saisie.
+  cleanup(); vi.restoreAllMocks()
+  const appels = monter(<SaisieDonnees />, TOUT, servirCle, CHEMIN)
+  await valeur(/^Chiffre d’affaires, réalisé, Yaoundé$/, /^150$/)
+  expect(screen.getByText(/^Saisie non enregistrée du .+ reprise\./)).toBeTruthy()
+  enregistrer()
+  await screen.findByText(/^Résultats financiers de janvier enregistrés/)
+  expect(puts(appels).map((a) => a.body)).toEqual([{ annee: 2026, mois: 1, groupe: 'ca_marge', cases: [{ site_id: 2, service_id: null, valeurs: { ca: '150' } }] }])
+  await waitFor(() => expect(localStorage.getItem('saisie:1:2026-01')).toBeNull())
+  localStorage.clear()
 })
 
 test('sans marge:read : groupes financiers ni demandés ni affichés, la carte financière demandée cède la place', async () => {

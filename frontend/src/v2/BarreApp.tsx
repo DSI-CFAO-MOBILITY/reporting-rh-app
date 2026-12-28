@@ -2,9 +2,10 @@ import { useEffect, useState, type MouseEvent as ClicReact } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useContactAide, useMarquerLue, useNotifications, useToutLu } from '../api/notifications'
 import { useAuth } from '../auth/AuthContext'
+import { brouillonsDuCompte, effacerBrouillon } from '../lib/brouillon'
 import { doux, naviguerDoux } from '../lib/doux'
 import { accesAdmin } from '../lib/droits'
-import { ilYa } from '../lib/format'
+import { ilYa, moisMin } from '../lib/format'
 import { aideEcran, chapitres, dureeVisite, etapesVisite } from '../guide/contenu'
 import { chapitreEcran, useGuide } from '../guide/Guide'
 
@@ -49,10 +50,24 @@ export default function BarreApp() {
   const nom = me?.nom || me?.email || ''
   const nonLues = data?.non_lues ?? 0
 
+  // Déconnexion volontaire avec une saisie non enregistrée : l'enregistrer, l'abandonner ou annuler (une session expirée n'y touche pas).
+  const [sortie, setSortie] = useState<ReturnType<typeof brouillonsDuCompte> | null>(null)
+  const deconnecter = () => {
+    const en = me ? brouillonsDuCompte(me.id) : []
+    if (en.length) setSortie(en)
+    else void logout()
+  }
+
   const basculer = (k: Exclude<Pop, null>) => {
+    setSortie(null)
     doux(() => setPop((p) => (p === k ? null : k)))
   }
   const fermer = () => doux(() => { setPop(null); setMenu(false) })
+
+  useEffect(() => {
+    if (sortie) racine.current?.querySelector<HTMLElement>('.garde-sortie button')?.focus()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sortie])
 
   // Ouverture : focus sur le premier élément du déroulant (maquette l.2997).
   useEffect(() => {
@@ -64,7 +79,8 @@ export default function BarreApp() {
     if (!pop && !menu) return
     const clic = (e: MouseEvent) => {
       const t = e.target as Element
-      if (pop && !t.closest('.deroulant') && !t.closest('[data-pop]')) doux(() => setPop(null))
+      // Élément retiré par le clic lui-même (« Se déconnecter » remplacé par la question) : clic intérieur.
+      if (pop && t.isConnected && !t.closest('.deroulant') && !t.closest('[data-pop]')) doux(() => setPop(null))
     }
     const touche = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
@@ -253,7 +269,26 @@ export default function BarreApp() {
                   <div className="dt" role="none"><b>{nom}</b>{me?.nom && <small>{me.email}</small>}</div>
                   <Link to={`/changer-mot-de-passe?next=${ici}`} role="menuitem" onClick={() => setPop(null)}>Changer le mot de passe</Link>
                   <Link to="/mes-sessions" role="menuitem" aria-current={pathname === '/mes-sessions' ? 'page' : undefined} onClick={() => setPop(null)}>Mes sessions</Link>
-                  <button type="button" role="menuitem" className="sortir" onClick={() => void logout()}>Se déconnecter</button>
+                  {sortie ? (
+                    <div className="garde garde-sortie" role="alertdialog" aria-labelledby="sortie-t" aria-describedby="sortie-d">
+                      <strong id="sortie-t">Des saisies ne sont pas enregistrées</strong>
+                      <p id="sortie-d">Données du mois de {sortie.map((b) => `${moisMin(b.mois)} ${b.annee}`).join(', ')} : les enregistrer, les abandonner ou annuler.</p>
+                      <div className="actions">
+                        <button type="button" className="btn principal compact" onClick={() => {
+                          const b = sortie[0]!
+                          setSortie(null); setPop(null)
+                          navigate(`/admin/saisie/donnees?annee=${b.annee}&mois=${b.mois}`)
+                        }}>Les enregistrer</button>
+                        <button type="button" className="btn compact" onClick={() => {
+                          for (const b of sortie) effacerBrouillon(b.cle)
+                          setSortie(null); void logout()
+                        }}>Les abandonner et me déconnecter</button>
+                        <button type="button" className="btn compact" onClick={() => setSortie(null)}>Annuler</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button type="button" role="menuitem" className="sortir" onClick={deconnecter}>Se déconnecter</button>
+                  )}
                 </div>
               )}
             </div>

@@ -5,6 +5,7 @@ import { BrowserRouter } from 'react-router-dom'
 import { queryRetry } from './api/client'
 import App from './App'
 import { AuthProvider } from './auth/AuthContext'
+import { purgerBrouillons } from './lib/brouillon'
 import { connexionPerdue } from './lib/etatConnexion'
 import '@fontsource/dm-sans/latin-300.css'
 import '@fontsource/dm-sans/latin-400.css'
@@ -31,6 +32,9 @@ const queryClient = new QueryClient({
     mutations: { networkMode: 'always' },
   },
 })
+
+// Brouillons de saisie de plus de 7 jours, de tous les comptes du poste.
+purgerBrouillons()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

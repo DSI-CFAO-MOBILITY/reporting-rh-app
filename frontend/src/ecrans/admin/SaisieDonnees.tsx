@@ -5,8 +5,9 @@ import { ApiError } from '../../api/client'
 import {
   apresSaisies, AXES, enregistrerSaisies, reglerConflit, usePilotage, useSaisies, type CaseEnvoyee, type Groupe, type ValeurSaisie, type VueSaisies,
 } from '../../api/pilotage'
-import { useHistoriquePaie, type StatutHistorique } from '../../api/saisie'
-import { usePeut } from '../../auth/AuthContext'
+import { useCleBrouillon, useHistoriquePaie, type StatutHistorique } from '../../api/saisie'
+import { useAuth, usePeut } from '../../auth/AuthContext'
+import { cleBrouillon, ecrireBrouillon, effacerBrouillon, lireBrouillon, type CasesBrouillon } from '../../lib/brouillon'
 import { aligner, comparer, de, depuisEntier, moisMin, moyenne, pct, sansEspaces, sansZerosFinaux, signe, somme, valeurBrute } from '../../lib/format'
 import CarteKpi, { type Kpi } from '../../v2/CarteKpi'
 import Progressif from '../../v2/Progressif'
@@ -209,6 +210,36 @@ export default function SaisieDonnees() {
   const [saleBudgets, setSaleBudgets] = useState(false)
   const sale = !lecture && (saleBudgets || lignes.some((l) => colsSaisies.some((c) => !c.calc && change(l.id, c.cle))))
 
+  // Brouillon chiffré dans le navigateur (lié au compte et au mois, 7 jours) : une session expirée, un onglet fermé
+  // ou une panne ne font pas perdre les chiffres tapés. Repris à l'ouverture du mois, effacé une fois enregistré ou abandonné.
+  const compte = useAuth().me?.id ?? 0
+  const cleB = cleBrouillon(compte, annee, mois)
+  const chiffrement = useCleBrouillon(compte, !lecture && compte > 0)
+  const repris = useRef<string | null>(null)
+  useEffect(() => {
+    if (lecture || !tout || !chiffrement.isFetched || repris.current === cleB) return
+    let perime = false
+    void lireBrouillon(chiffrement.data ?? null, cleB).then((b) => {
+      if (perime) return
+      repris.current = cleB
+      if (!b) return
+      const cases = Object.entries(b.cases).flatMap(([id, cs]) => Object.entries(cs).map(([c, x]) => [id, c, x] as const))
+      for (const [id, c, x] of cases) base.current[`${id}|${c}`] = x.b
+      setBrouillon((cur) => { const n = { ...cur }; for (const [id, c, x] of cases) n[id] = { ...n[id], [c]: x.t }; return n })
+      const quand = b.date ? ` du ${new Date(b.date).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}` : ''
+      setAvis({ ok: true, texte: `Saisie non enregistrée${quand} reprise. Enregistrez-la, ou « Annuler » pour l’abandonner.` })
+    })
+    return () => { perime = true }
+  }, [lecture, tout, chiffrement.isFetched, chiffrement.data, cleB])
+  useEffect(() => {
+    if (lecture || !chiffrement.data || repris.current !== cleB) return
+    const cases: CasesBrouillon = {}
+    for (const l of lignes) for (const c of colsSaisies) {
+      if (!c.calc && change(l.id, c.cle)) (cases[l.id] ??= {})[c.cle] = { t: brouillon[l.id]?.[c.cle] ?? '', b: base.current[`${l.id}|${c.cle}`] ?? null }
+    }
+    void ecrireBrouillon(chiffrement.data, cleB, cases)
+  }, [lecture, chiffrement.data, cleB, lignes, colsSaisies, change, brouillon])
+
   // Ligne détaillée ou saisie, par tableau : détaillée d'office si une ligne du dessous a un chiffre du serveur.
   const [dets, setDets] = useState<Record<string, boolean>>({})
   const det = useMemo(() => {
@@ -342,7 +373,7 @@ export default function SaisieDonnees() {
       }
       const quoi = (faits.length ? faits : [V.groupe]).map((g) => NOM_G[g]).join(', ')
       setAvis({ ok: true, texte: `${quoi} ${de(moisMin(mois))} enregistrés, chaque ligne à son niveau. Les rapports sont à jour.` })
-      setGarde(false)
+      setGarde(false); effacerBrouillon(cleB)
       focusApres.current = '[data-arbre="enregistrer"]'
     } catch (err) {
       const msg = err instanceof ApiError || err instanceof Error ? err.message : 'Erreur inattendue'
@@ -384,7 +415,7 @@ export default function SaisieDonnees() {
   const quitter = () => {
     const v = quitterVers.current ?? retour
     quitterVers.current = null
-    base.current = {}; setBrouillon({}); setGarde(false); setSaleBudgets(false)
+    base.current = {}; setBrouillon({}); setGarde(false); setSaleBudgets(false); effacerBrouillon(cleB)
     navigate(v)
   }
 

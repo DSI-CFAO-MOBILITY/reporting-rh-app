@@ -1,6 +1,18 @@
 import { useQuery } from '@tanstack/react-query'
 import { api, queryRetry, telecharger } from './client'
 import { qs } from './rapports'
+import { importerCleBrouillon } from '../lib/brouillon'
+
+/** Clé du compte pour chiffrer les brouillons de saisie, en mémoire seulement ; null : navigateur sans chiffrement (HTTP simple). */
+export const useCleBrouillon = (compte: number, actif: boolean) =>
+  useQuery({
+    queryKey: ['cle-brouillon', compte],
+    queryFn: async () =>
+      globalThis.crypto?.subtle ? importerCleBrouillon((await api<{ cle: string }>('/donnees/cle-brouillon')).cle) : null,
+    enabled: actif,
+    staleTime: Infinity,
+    retry: queryRetry,
+  })
 
 interface Lot {
   id: number
