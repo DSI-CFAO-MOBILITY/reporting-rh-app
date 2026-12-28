@@ -27,6 +27,7 @@ import SaisieDonnees, { VersBudgets } from './ecrans/admin/SaisieDonnees'
 import Graphes from './ecrans/graphes/Graphes'
 import Individuel from './ecrans/individuel/Individuel'
 import Coque from './v2/Coque'
+import MesSessions from './ecrans/compte/MesSessions'
 import Vitrine from './v2/Vitrine'
 
 /** Écran réservé à un droit (ou à l'un d'une liste). */
@@ -53,6 +54,7 @@ export default function App() {
         <Route path="/mensuel" element={<VersCharges />} />
         <Route path="/annuel" element={<VersCharges />} />
         <Route path="/graphes" element={<Graphes />} />
+        <Route path="/mes-sessions" element={<MesSessions />} />
         <Route path="/individuel" element={<Reserve perm="nominatif:read"><Individuel /></Reserve>} />
         <Route path="/admin" element={<Reserve perm={DROITS_ADMIN}><Admin /></Reserve>} />
         <Route path="/admin/donnees" element={<Reserve perm="saisie:read"><Donnees /></Reserve>} />

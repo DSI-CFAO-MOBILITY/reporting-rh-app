@@ -259,3 +259,5 @@ table.t-admin tr.nouvelle td { background: var(--success-soft, var(--paper-3)); 
 }
 .mobile .grille-2.avec-fiche > .fiche-admin { max-height: none; }
 .mobile .grille-2.avec-fiche > .fiche-admin > .zd > .panneau-corps { overflow: visible; }
+/* Mes sessions : adresse sous l'appareil (maquette mes-sessions). */
+.t-sessions .ip { display: block; color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }

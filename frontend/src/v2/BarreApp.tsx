@@ -252,6 +252,7 @@ export default function BarreApp() {
                 <div className="deroulant" id="pop-compte" role="menu" aria-label="Mon compte">
                   <div className="dt" role="none"><b>{nom}</b>{me?.nom && <small>{me.email}</small>}</div>
                   <Link to={`/changer-mot-de-passe?next=${ici}`} role="menuitem" onClick={() => setPop(null)}>Changer le mot de passe</Link>
+                  <Link to="/mes-sessions" role="menuitem" aria-current={pathname === '/mes-sessions' ? 'page' : undefined} onClick={() => setPop(null)}>Mes sessions</Link>
                   <button type="button" role="menuitem" className="sortir" onClick={() => void logout()}>Se déconnecter</button>
                 </div>
               )}
