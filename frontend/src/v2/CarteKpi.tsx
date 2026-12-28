@@ -3,6 +3,7 @@ import { type To } from 'react-router-dom'
 import type { SensEcran } from '../lib/doux'
 import LienDoux from './LienDoux'
 import { ChargementCtx, Val } from './Progressif'
+import { estSecret } from '../lib/format'
 
 /** Carte KPI (maquette, carteKpi() l.1504, registre §5 bis) : trois lignes fixes (titre / valeur, ligne 2, pied). */
 export interface Kpi {
@@ -78,7 +79,7 @@ export default function CarteKpi({ c, ms, style, vers, action = 'voir le détail
         </span>
         <span className="val">
           <Val ms={ms}>{absent ? <Manque /> : c.val}</Val>
-          {!absent && c.unite && <small>{c.unite}</small>}
+          {!absent && c.unite && !estSecret(c.val) && <small>{c.unite}</small>}
         </span>
       </div>
       <div className="ligne"><span>{c.g}</span><span>{x(c.d)}</span></div>

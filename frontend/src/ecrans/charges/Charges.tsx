@@ -5,6 +5,8 @@ import CarteKpi from '../../v2/CarteKpi'
 import EnteteEcran from '../../v2/EnteteEcran'
 import FiltresV2 from '../../v2/filtres/FiltresV2'
 import { grilleKpi } from '../../v2/grilleKpi'
+import { raisonSecret } from '../../api/client'
+import NoteSecret from '../../v2/NoteSecret'
 import Progressif, { CONTEXTE_VT, Val } from '../../v2/Progressif'
 import { texteCharge } from '../../v2/useChargement'
 import { useCharges } from './useCharges'
@@ -28,6 +30,7 @@ export default function Charges() {
         <Progressif
           chargement={chargement}
           erreur={!!(f.erreur || (q.error && !q.data))}
+          refus={raisonSecret(q.error)}
           onReessayer={() => (f.erreur ? f.relancer() : void q.refetch())}
           vide={f.vide ? { titre: 'Aucune donnée', texte: 'Aucune période de paie n’a encore été importée.' } : false}
         >
@@ -52,6 +55,7 @@ export default function Charges() {
           <p className="apres-tableau">
             ▲▼ comparé à {cmpLib}. Charges : hausse en rouge, baisse en vert, seulement pour les écarts forts (≥ 20 %). Ouvrir une carte pour la répartition détaillée.
           </p>
+          <NoteSecret rapport={q.data} />
         </Progressif>
       </main>
     </>

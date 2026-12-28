@@ -7,11 +7,13 @@ import LienDoux from '../../v2/LienDoux'
 import type { Annuel, Val as Valeur } from '../../api/types'
 import { telechargerCsv } from '../../lib/csv'
 import { dec, vide } from '../../lib/annuel'
-import { MOIS, MOIS_COURTS, SEP } from '../../lib/format'
+import { estSecret, MOIS, MOIS_COURTS, SEP } from '../../lib/format'
 import { libelleExercicePeriode } from '../../lib/periode'
 import { type Kpi, Manque } from '../../v2/CarteKpi'
 import EnteteEcran from '../../v2/EnteteEcran'
 import FiltresV2 from '../../v2/filtres/FiltresV2'
+import { raisonSecret } from '../../api/client'
+import NoteSecret from '../../v2/NoteSecret'
 import Progressif, { LigneContexte, Val } from '../../v2/Progressif'
 import ZoneDefilante from '../../v2/ZoneDefilante'
 import '../../v2/budget.css'
@@ -25,13 +27,13 @@ const SERIE: Record<string, 'ca' | 'marge' | 'commissions' | 'primes' | 'ms' | '
   ca: 'ca', marge: 'marge', commissions: 'commissions', primes: 'primes', ms: 'ms', effectif: 'effectif',
 }
 const AVEC_OBJ = new Set(['ca', 'marge', 'commissions', 'ms'])
-const num = (v: Valeur | number | undefined) => (v == null ? null : Number(v))
+const num = (v: Valeur | number | undefined) => (v == null || estSecret(v) ? null : Number(v))
 
 const NF1 = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 const NFP = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
 const esp = (t: string) => t.replace(/ | /g, SEP)
 /** Valeur d'une répartition : millions ou milliers de FCFA à une décimale, ou nombre de salariés. */
-const valRep = (v: Valeur | undefined, u: Fiche['unite']) => (vide(v) ? '—' : u === 'n' ? dec(v) : esp(NF1.format(Number(v) / (u === 'K' ? 1e3 : 1e6))))
+const valRep = (v: Valeur | undefined, u: Fiche['unite']) => (vide(v) ? '—' : estSecret(v) ? v : u === 'n' ? dec(v) : esp(NF1.format(Number(v) / (u === 'K' ? 1e3 : 1e6))))
 const UNITE_REP: Record<Fiche['unite'], string> = { M: 'millions de FCFA', K: 'milliers de FCFA', n: 'salariés' }
 
 /** Graphe du détail (même composant que la page Graphes) : barres N / N-1 et objectif ; masse salariale en aire ;
@@ -85,7 +87,7 @@ function Resume({ c, f, manque, neutre, att, tete }: { c: Kpi; f: Fiche | null; 
       <div className="res-tete" ref={tete}>
         <div className="res-l1">
           <span className="nom">{c.l}{c.partiel && !att && <> <em className="partiel">partiel</em></>}</span>
-          <span className="val">{d(c.val)}{!manque && c.unite && <small>{c.unite}</small>}</span>
+          <span className="val">{d(c.val)}{!manque && c.unite && !estSecret(c.val) && <small>{c.unite}</small>}</span>
         </div>
         <div className="res-l"><span>{c.g}</span><span>{d(c.d)}</span></div>
         <div className="res-l pied"><span>{c.pied[0]}</span><span>{d(c.pied[1])}</span></div>
@@ -218,6 +220,7 @@ export default function Detail() {
         <Progressif
           chargement={chargement}
           erreur={!!(f.erreur || (ann.error && !ann.data))}
+          refus={raisonSecret(ann.error)}
           onReessayer={() => (f.erreur ? f.relancer() : void ann.refetch())}
           vide={f.vide ? { titre: 'Aucune donnée', texte: 'Aucune période de paie n’a encore été importée.' } : false}
         >
@@ -234,7 +237,7 @@ export default function Detail() {
                   <span className="b-nom">{x.l}</span>
                   <span className="b-val">
                     <Val ms={i * 30}>{x.val === null ? <Manque /> : x.val}</Val>
-                    {x.val !== null && x.unite && <small>{x.unite}</small>}
+                    {x.val !== null && x.unite && !estSecret(x.val) && <small>{x.unite}</small>}
                   </span>
                 </LienDoux>
               ))}
@@ -248,6 +251,7 @@ export default function Detail() {
           {fi && (fi.reps.length > 0 || fi.absents.length > 0) && (
             <Repartitions f={fi} lib={libA} cmpLib={cmpLib} debut={Math.min(nbValRes * 30, 300) + 120} manque={manque} neutre={neutre} />
           )}
+          <NoteSecret rapport={ann.data} />
         </Progressif>
       </main>
     </>

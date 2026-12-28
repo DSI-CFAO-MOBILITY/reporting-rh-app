@@ -11,6 +11,10 @@ export class ApiError extends Error {
   }
 }
 
+/** Rapport refusé parce que la sélection compte trop peu de salariés (secret statistique) : la raison du serveur. */
+export const raisonSecret = (e: unknown): string | undefined =>
+  e instanceof ApiError && e.info?.code === 'secret_statistique' ? e.message : undefined
+
 /** Le serveur est injoignable : réseau coupé, passerelle sans réponse ou lecture trop longue. */
 export class ErreurReseau extends Error {
   constructor() {

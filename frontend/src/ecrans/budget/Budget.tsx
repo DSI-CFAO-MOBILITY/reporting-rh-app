@@ -4,12 +4,14 @@ import type { ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import type { SerieMois } from '../../api/types'
 import { vide } from '../../lib/annuel'
-import { fcfa, pct } from '../../lib/format'
+import { estSecret, fcfa, pct } from '../../lib/format'
 import { indice } from '../../lib/periode'
 import CarteKpi from '../../v2/CarteKpi'
 import EnteteEcran from '../../v2/EnteteEcran'
 import FiltresV2 from '../../v2/filtres/FiltresV2'
 import { grilleKpi } from '../../v2/grilleKpi'
+import { raisonSecret } from '../../api/client'
+import NoteSecret from '../../v2/NoteSecret'
 import Progressif, { CONTEXTE_VT, Val } from '../../v2/Progressif'
 import { texteCharge } from '../../v2/useChargement'
 import ZoneDefilante from '../../v2/ZoneDefilante'
@@ -59,7 +61,7 @@ export default function Budget() {
     fcfa(a.cumul_ytd.m1), fcfa(a.commissions_cumul.m1), fcfa(a.primes_cumul.m1), fcfa(a.frais_mission?.m1), fcfa(a.logement_cumul?.m1),
   ] : []
   // Vert / rouge seulement pour CA, marge et % marge (sens clair) ; charges neutres, avec la flèche.
-  const ecartTaux = vide(a?.taux_marge_ytd) || vide(a?.taux_marge_cmp) ? null : String(Number(a?.taux_marge_ytd) - Number(a?.taux_marge_cmp))
+  const ecartTaux = vide(a?.taux_marge_ytd) || vide(a?.taux_marge_cmp) || estSecret(a?.taux_marge_ytd) || estSecret(a?.taux_marge_cmp) ? null : String(Number(a?.taux_marge_ytd) - Number(a?.taux_marge_cmp))
   const evol: ReactNode[] = a ? [
     ...(avecCa ? [
       <Variation key="ca" v={a.ca_cumul?.var_pct} neutre={!!sel} />,
@@ -79,6 +81,7 @@ export default function Budget() {
         <Progressif
           chargement={chargement}
           erreur={!!(f.erreur || (ann.error && !ann.data))}
+          refus={raisonSecret(ann.error)}
           onReessayer={() => (f.erreur ? f.relancer() : void ann.refetch())}
           vide={f.vide ? { titre: 'Aucune donnée', texte: 'Aucune période de paie n’a encore été importée.' } : false}
         >
@@ -131,6 +134,7 @@ export default function Budget() {
             </div>
           </ZoneDefilante>
           {note && <p className="apres-tableau">{note}</p>}
+          <NoteSecret rapport={ann.data} />
         </Progressif>
       </main>
     </>

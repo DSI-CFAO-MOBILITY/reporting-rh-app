@@ -1,6 +1,6 @@
 import type { FiltresPage } from '../api/rapports'
 import type { Val } from '../api/types'
-import { SEP,  } from './format'
+import { estSecret, SEP } from './format'
 
 /** Requête du rapport annuel (Budget réalisé et détail d'un indicateur) : même clé de cache des deux côtés.
  *  L'employé ne s'applique pas ici. */
@@ -34,5 +34,5 @@ const NF2 = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 })
 const NC = 'Non calculable'
 export const vide = (v: Val | undefined): v is null | undefined | 'n/a' => v == null || v === 'n/a'
 /** Effectifs moyens et taux : affichage seulement, deux décimales. */
-export const dec = (v: Val | undefined) => (vide(v) ? (v === 'n/a' ? NC : '—') : NF2.format(Number(v)).replace(/ /g, SEP))
-export const taux = (v: Val | undefined) => (vide(v) ? (v === 'n/a' ? NC : '—') : `${dec(String(Number(v) * 100))}${SEP}%`)
+export const dec = (v: Val | undefined) => (estSecret(v) ? v : vide(v) ? (v === 'n/a' ? NC : '—') : NF2.format(Number(v)).replace(/ /g, SEP))
+export const taux = (v: Val | undefined) => (estSecret(v) ? v : vide(v) ? (v === 'n/a' ? NC : '—') : `${dec(String(Number(v) * 100))}${SEP}%`)

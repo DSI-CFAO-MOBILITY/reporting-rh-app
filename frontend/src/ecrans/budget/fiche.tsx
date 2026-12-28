@@ -4,7 +4,7 @@
 import type { ReactNode } from 'react'
 import type { Annuel, AxeRep, Cell, SerieMois, Val } from '../../api/types'
 import { dec, taux, vide } from '../../lib/annuel'
-import { pct, SEP, valeurBrute } from '../../lib/format'
+import { estSecret, pct, SEP, valeurBrute } from '../../lib/format'
 import { indice, lireMois } from '../../lib/periode'
 import { signe, Variation } from './format'
 
@@ -22,16 +22,20 @@ export interface Fiche { sections: Section[]; calcul: string; reps: BlocRep[]; a
 /** `dim` : filtre dont deux sélections sont comparées (A / B), s'il y en a. */
 interface Contexte { lib: string; cmpLib: string; dim?: string }
 
+/** Montant absent ou masqué (secret statistique) : jamais converti en nombre. */
+const absent = (v: Val | undefined) => vide(v) || estSecret(v)
+const nb0 = (v: Val | undefined) => (absent(v) ? 0 : Number(v))
 const mt = (v: Val | undefined) => (vide(v) ? '—' : valeurBrute(v))
 const ecartMt = (v: Val | undefined) => (vide(v) ? '—' : signe(valeurBrute(v)))
 const ecartNb = (v: Val | undefined) => (vide(v) ? '—' : signe(dec(v)))
 /** Écart de deux taux en points, arrondi à 2 décimales avant le signe (jamais « −0 pt »). */
 const points = (t: Val | undefined, t1: Val | undefined): Cellule =>
-  ({ pts: vide(t) || vide(t1) ? null : Math.round((Number(t) - Number(t1)) * 1e4) / 100 })
+  ({ pts: absent(t) || absent(t1) ? null : Math.round((Number(t) - Number(t1)) * 1e4) / 100 })
 
 const NF2 = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 })
 const texteEvo = (v: Val | undefined) => {
   if (vide(v)) return '—'
+  if (estSecret(v)) return v
   const r = Math.round(Number(v) * 1000) / 10
   return `${r > 0 ? '+' : r < 0 ? '−' : ''}${NF2.format(Math.abs(r)).replace(/ | /g, SEP)}${SEP}%`
 }
@@ -56,11 +60,11 @@ export function rendu(c: Cellule, neutre: boolean): ReactNode {
 
 /** Lignes non nulles (négatives comprises), de la plus grande à la plus petite ; part du serveur, sinon part d'affichage dans le total N. */
 function lignes(l: Omit<LigneRep, 'part'>[], parts: (Val | undefined)[], total: Val): LigneRep[] {
-  const t = vide(total) ? 0 : Number(total)
+  const t = nb0(total)
   return l
-    .map((x, i) => ({ ...x, part: !vide(parts[i]) ? Number(parts[i]) : t > 0 && !vide(x.n) ? Number(x.n) / t : null }))
-    .filter((x) => Number(x.n ?? 0) !== 0 || Number(x.n1 ?? 0) !== 0)
-    .sort((a, b) => Number(b.n ?? 0) - Number(a.n ?? 0))
+    .map((x, i) => ({ ...x, part: !absent(parts[i]) ? Number(parts[i]) : t > 0 && !absent(x.n) ? Number(x.n) / t : null }))
+    .filter((x) => estSecret(x.n) || estSecret(x.n1) || nb0(x.n) !== 0 || nb0(x.n1) !== 0)
+    .sort((a, b) => nb0(b.n) - nb0(a.n))
 }
 const bloc = (t: string, l: LigneRep[], c: Cell): BlocRep[] => [{ t, lignes: l, total: { n: c.m, n1: c.m1, evo: c.var_pct } }]
 
@@ -77,7 +81,7 @@ function duServeur(r: Record<string, AxeRep> | undefined, ratio = false): Pick<F
     const l = lignes(x.lignes.map((y) => ({ lib: y.lib, n: y.m, n1: y.m1, evo: y.var_pct })), [], tot)
     const nr = x.non_reparti
     if (nr) l.push({ lib: 'Non réparti', n: nr.m, n1: nr.m1, evo: nr.var_pct, nr: true,
-      part: !vide(tot) && Number(tot) > 0 && !vide(nr.m) ? Number(nr.m) / Number(tot) : null })
+      part: nb0(tot) > 0 && !absent(nr.m) ? Number(nr.m) / Number(tot) : null })
     reps.push(...bloc(t, l, x.total).map((b) => (ratio ? { ...b, ratio } : b)))
   }
   return { reps, absents }

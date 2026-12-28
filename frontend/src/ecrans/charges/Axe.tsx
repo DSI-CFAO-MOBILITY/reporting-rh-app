@@ -9,6 +9,8 @@ import { Manque } from '../../v2/CarteKpi'
 import EnteteEcran from '../../v2/EnteteEcran'
 import FiltresV2 from '../../v2/filtres/FiltresV2'
 import LienDoux from '../../v2/LienDoux'
+import { raisonSecret } from '../../api/client'
+import NoteSecret from '../../v2/NoteSecret'
 import Progressif, { CONTEXTE_VT, Val } from '../../v2/Progressif'
 import { texteCharge } from '../../v2/useChargement'
 import ZoneDefilante from '../../v2/ZoneDefilante'
@@ -72,6 +74,7 @@ export default function Axe() {
         <Progressif
           chargement={chargement}
           erreur={!!(f.erreur || (q.error && !q.data))}
+          refus={raisonSecret(q.error)}
           onReessayer={() => (f.erreur ? f.relancer() : void q.refetch())}
           vide={f.vide ? { titre: 'Aucune donnée', texte: 'Aucune période de paie n’a encore été importée.' } : false}
         >
@@ -120,6 +123,7 @@ export default function Axe() {
                 />
               )}
           </div>
+          <NoteSecret rapport={q.data} />
         </Progressif>
       </main>
     </>

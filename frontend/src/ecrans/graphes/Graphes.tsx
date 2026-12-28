@@ -7,7 +7,7 @@ import { exporterGraphes, getAnnuel } from '../../api/rapports'
 import type { SerieMois } from '../../api/types'
 import { useFiltres } from '../../hooks/useFiltres'
 import { useSalaries } from '../../hooks/useSalaries'
-import { MOIS, MOIS_COURTS } from '../../lib/format'
+import { estSecret, MOIS, MOIS_COURTS } from '../../lib/format'
 import {
   CONFIG_ORIGINE, GRAPHES, GROUPES_ORIGINE, type Groupe, groupesAffiches, groupesDuMenu, lireConfig, retablirOrigine, VUE_TOUT,
 } from '../../lib/groupesGraphes'
@@ -19,6 +19,8 @@ import Bouton from '../../v2/Bouton'
 import EnteteEcran from '../../v2/EnteteEcran'
 import FiltresV2 from '../../v2/filtres/FiltresV2'
 import { nomValeur } from '../../v2/filtres/libelles'
+import { raisonSecret } from '../../api/client'
+import NoteSecret from '../../v2/NoteSecret'
 import Progressif, { Val } from '../../v2/Progressif'
 import { texteCharge, useChargement } from '../../v2/useChargement'
 import ZoneDefilante from '../../v2/ZoneDefilante'
@@ -26,7 +28,7 @@ import CarteGraphe, { CadreAttente, fenetreOuverte, type Forme, type SpecGraphe,
 import Personnaliser from './Personnaliser'
 import './graphes.css'
 
-const num = (v: string | number | null | undefined) => (v == null ? null : Number(v))
+const num = (v: string | number | null | undefined) => (v == null || estSecret(v) ? null : Number(v))
 const T = Object.fromEntries(GRAPHES.map((g) => [g.id, g.titre]))
 const TOUS = 'tous'
 
@@ -177,7 +179,7 @@ export default function Graphes() {
     ...Object.fromEntries(contrats.map((c) => [c, m.effectif_contrat?.[c] ?? null])),
   }))
   const lignes = (serie ?? []) as Record<string, unknown>[]
-  const col = (k: string) => lignes.map((m) => (m[k] == null ? null : Number(m[k])))
+  const col = (k: string) => lignes.map((m) => num(m[k] as string | number | null | undefined))
 
   // R9 : deux sélections comparées sur la même période ; A et B nomment les deux séries.
   const sel = f.selection
@@ -274,6 +276,7 @@ export default function Graphes() {
         <Progressif
           chargement={chargement}
           erreur={!!(f.erreur || (ann.error && !ann.data))}
+          refus={raisonSecret(ann.error)}
           onReessayer={() => (f.erreur ? f.relancer() : void ann.refetch())}
           vide={f.vide ? { titre: 'Aucune donnée', texte: 'Aucune période de paie n’a encore été importée.' } : false}
         >
@@ -318,6 +321,7 @@ export default function Graphes() {
               </div>
             ))
             : montres[0] && grille(montres[0])}
+          <NoteSecret rapport={ann.data} />
         </Progressif>
       </main>
       {personnalise && (

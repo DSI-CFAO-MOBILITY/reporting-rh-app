@@ -6,7 +6,7 @@ import type { Annuel, Val as Valeur } from '../../api/types'
 import { usePeut } from '../../auth/AuthContext'
 import { useFiltres } from '../../hooks/useFiltres'
 import { baseAnnuel, dec, perimetre, taux, vide } from '../../lib/annuel'
-import { compact, pct } from '../../lib/format'
+import { compact, estSecret, pct } from '../../lib/format'
 import { lireMois } from '../../lib/periode'
 import type { Kpi } from '../../v2/CarteKpi'
 import { nomValeur } from '../../v2/filtres/libelles'
@@ -43,7 +43,7 @@ export function useBudget() {
     || base.poste || base.sexe || base.age || base.anciennete))
   const absent = (v: Valeur | undefined) => !!a && filtre && v == null
   const fcfaK = (v: Valeur | undefined) => (vide(v) ? '—' : compact(v))
-  const ecart = (v: Valeur | undefined) => (vide(v) ? '—' : `${signe(compact(v))} FCFA`)
+  const ecart = (v: Valeur | undefined) => (vide(v) ? '—' : estSecret(v) ? v : `${signe(compact(v))} FCFA`)
   const evolution = 'Évolution'
   const ms = a?.ms_front_back
   const fb = a?.front_back && a.front_back.total > 0 ? a.front_back : null

@@ -15,6 +15,8 @@ interface Props {
   /** La requête a échoué : bloc d'erreur avec Réessayer. */
   erreur?: boolean
   onReessayer?: () => void
+  /** Sélection refusée (trop peu de salariés) : la raison du serveur, sans Réessayer ; les filtres restent pour l'élargir. */
+  refus?: string
   /** Réponse vide : message de l'écran. */
   vide?: Vide | false
   /** Écran d'administration : textes « Chargement… », « Les données… ». */
@@ -38,8 +40,9 @@ export default function Contenu(props: Props) {
   )
 }
 
-function Zone({ chargement, erreur, onReessayer, vide, admin = false, lignes = 6, gabarit, children }: Props) {
+function Zone({ chargement, erreur, onReessayer, refus, vide, admin = false, lignes = 6, gabarit, children }: Props) {
   const { etat } = chargement
+  if (refus && !chargement.attente) return <Etat type="erreur" titre="Sélection trop petite" texte={refus} />
   if (erreur && !chargement.attente) {
     return (
       <Etat

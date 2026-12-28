@@ -56,8 +56,8 @@ function Ligne({ x, niveau, ouverte, ouvrable, eff, neuve, onBascule }: {
         </>
       ) : (
         <>
-          <Num>{x.n1 == null ? '—' : mt(x.n1)}</Num>
-          <Num>{mt(x.n)}</Num>
+          <Num>{x.secret1 ?? (x.n1 == null ? '—' : mt(x.n1))}</Num>
+          <Num>{x.secret ?? mt(x.n)}</Num>
           <CVar n1={x.n1} variation={x.variation} e={x.e} />
           {part}
           <CEff eff={x.eff} ecart={x.effVar} />

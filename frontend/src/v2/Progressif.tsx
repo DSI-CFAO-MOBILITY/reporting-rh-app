@@ -8,6 +8,8 @@ interface Props {
   chargement: Chargement
   erreur?: boolean
   onReessayer?: () => void
+  /** Sélection refusée (secret statistique) : la raison du serveur. */
+  refus?: string
   vide?: Vide | false
   children: ReactNode
 }
@@ -16,11 +18,11 @@ interface Props {
  * Écran à chargement progressif (maquette, progressif() l.1395) : le cadre s'affiche tout de suite, seules les valeurs
  * attendent (<Val>) ; barre fine en surimpression. Vide et erreur : comme Contenu.
  */
-export default function Progressif({ chargement, erreur, onReessayer, vide, children }: Props) {
+export default function Progressif({ chargement, erreur, onReessayer, refus, vide, children }: Props) {
   const { etat, attente } = chargement
-  if (!attente && (erreur || vide)) {
+  if (!attente && (erreur || refus || vide)) {
     return (
-      <Contenu chargement={chargement} erreur={erreur} onReessayer={onReessayer} vide={vide}>
+      <Contenu chargement={chargement} erreur={erreur} onReessayer={onReessayer} refus={refus} vide={vide}>
         {children}
       </Contenu>
     )
