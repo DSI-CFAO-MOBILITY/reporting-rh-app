@@ -1,8 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  useComptes, useCreerCompte, useDebloquer, useModifierCompte, usePerimetres, type Compte, type ComptePatch, type Perimetre, type Portee,
+  useComptes, useCreerCompte, useDebloquer, useEnregistrerSeuil, useSeuilSecret, useModifierCompte, usePerimetres, type Compte, type ComptePatch, type Perimetre, type Portee,
 } from '../../api/admin'
 import { ApiError } from '../../api/client'
 import { normNom } from '../../api/referentiels'
@@ -506,7 +506,12 @@ export default function Utilisateurs() {
                   </ZoneDefilante>
                 </section>
               )}
-              {fiche || <p className="comptes-invite">Choisissez un compte dans la liste pour voir et modifier ses droits.</p>}
+              {fiche || (
+                <div className="comptes-invite">
+                  <p>Choisissez un compte dans la liste pour voir et modifier ses droits.</p>
+                  {ecriture && <SeuilSecret onEnregistre={(n) => msg.afficher(n ? `Seuil enregistré : montants masqués sous ${n} salariés.` : 'Seuil enregistré : aucun montant masqué.')} />}
+                </div>
+              )}
             </div>
           </div>
         </Progressif>
@@ -518,6 +523,31 @@ export default function Utilisateurs() {
 
 /** Cadre de la fiche (ancien écran) : bandeau marine au nom du compte (focus à l'ouverture), Échap ferme,
  *  question « Quitter sans enregistrer ? » quand la fiche est modifiée. */
+/** Seuil du secret statistique, commun à tous les comptes sans droit nominatif. */
+function SeuilSecret({ onEnregistre }: { onEnregistre: (n: number) => void }) {
+  const q = useSeuilSecret()
+  const enreg = useEnregistrerSeuil()
+  const [texte, setTexte] = useState<string | null>(null)
+  if (typeof q.data?.valeur !== 'number') return null
+  const t = texte ?? String(q.data.valeur)
+  const valide = /^\d{1,2}$/.test(t) && Number(t) <= 50
+  const envoyer = (e: FormEvent) => {
+    e.preventDefault()
+    if (valide) enreg.mutate(Number(t), { onSuccess: (r) => { setTexte(null); onEnregistre(r.valeur) } })
+  }
+  return (
+    <form className="seuil-secret" aria-label="Montants des petits groupes" onSubmit={envoyer} noValidate>
+      <h3>Montants des petits groupes</h3>
+      <Champ id="seuil-secret" lib="Effectif minimal"
+        erreur={!valide ? 'Un nombre entier de 0 à 50.' : enreg.isError ? enreg.error.message : undefined}
+        aide="Sans le droit de voir les données nominatives, les montants d’un groupe de moins de salariés que ce nombre s’affichent « secret ». 0 : aucun montant masqué.">
+        {(p) => <input {...p} type="text" inputMode="numeric" value={t} onChange={(e) => { enreg.reset(); setTexte(e.target.value.trim()) }} />}
+      </Champ>
+      <button type="submit" className="btn principal compact" disabled={enreg.isPending || !valide || Number(t) === q.data.valeur}>Appliquer</button>
+    </form>
+  )
+}
+
 function FicheCompte({ titre, garde, onFermer, children }: { titre: string; garde: Garde; onFermer: () => void; children: ReactNode }) {
   const ref = useRef<HTMLElement>(null)
   const gardeRef = useRef<HTMLDivElement>(null)

@@ -25,6 +25,7 @@ const PERIMETRES = [
 
 const servir = (a: Appel) => {
   if (a.method === 'POST') return { ...U(9, String(a.body?.nom), [], portee(false)) }
+  if (a.url.includes('/reglages/secret_seuil')) return { valeur: a.method === 'PUT' ? a.body?.valeur : 3 }
   if (a.method !== 'GET') return {}
   return a.url.includes('/perimetres') ? PERIMETRES : COMPTES
 }
@@ -268,4 +269,25 @@ test('permission non accordable grisée une à une ; jamais envoyée', async () 
   fireEvent.click(within(f).getByRole('checkbox', { name: 'Winpart' }))
   fireEvent.click(within(f).getByRole('button', { name: 'Enregistrer' }))
   await waitFor(() => expect(ecritures(appels)).toEqual([['PUT', '/users/2', { permissions: [], portee: portee(false, [10, 11], ['Douala']) }]]))
+})
+
+test('seuil du secret statistique : lu, contrôlé (0 à 50), enregistré', async () => {
+  const appels = monter(<Utilisateurs />, TOUT, servir, '/admin/utilisateurs')
+  const champ = await screen.findByLabelText('Effectif minimal') as HTMLInputElement
+  expect(champ.value).toBe('3')
+  const appliquer = screen.getByRole('button', { name: 'Appliquer' }) as HTMLButtonElement
+  expect(appliquer.disabled).toBe(true)
+  fireEvent.change(champ, { target: { value: '51' } })
+  expect(screen.getByText('Un nombre entier de 0 à 50.')).toBeTruthy()
+  expect(appliquer.disabled).toBe(true)
+  fireEvent.change(champ, { target: { value: '5' } })
+  fireEvent.click(appliquer)
+  await waitFor(() => expect(ecritures(appels)).toContainEqual(['PUT', '/reglages/secret_seuil', { valeur: 5 }]))
+  expect(await screen.findByText(/montants masqués sous 5 salariés/)).toBeTruthy()
+})
+
+test('seuil absent sans le droit de gérer les comptes', async () => {
+  monter(<Utilisateurs />, TOUT.filter((d) => d !== 'users:write'), servir, '/admin/utilisateurs')
+  await screen.findByText(/Choisissez un compte/)
+  expect(screen.queryByLabelText('Effectif minimal')).toBeNull()
 })

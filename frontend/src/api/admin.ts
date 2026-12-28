@@ -145,6 +145,12 @@ export const useModifierCompte = () =>
 export const useDebloquer = () =>
   useMutation({ mutationFn: (id: number) => api<{ debloque: boolean }>(`/users/${id}/debloquer`, { method: 'POST' }) })
 
+/** Effectif sous lequel les montants sont masqués sans le droit nominatif (secret statistique) ; 0 : rien de masqué. */
+export const useSeuilSecret = () =>
+  useQuery({ queryKey: ['admin', 'secret_seuil'], queryFn: () => api<{ valeur: number }>('/reglages/secret_seuil'), retry: queryRetry })
+export const useEnregistrerSeuil = () =>
+  useEcriture((valeur: number) => api<{ valeur: number }>('/reglages/secret_seuil', json('PUT', { valeur })))
+
 // ---- accueil de l'Administration ----
 /** État d'une case du tableau « Données de l'année » (calculé par le serveur). */
 export type EtatCase = 'ok' | 'att' | 'vide' | 'ko' | 'conf' | 'enc'

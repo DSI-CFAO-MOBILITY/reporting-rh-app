@@ -261,3 +261,8 @@ table.t-admin tr.nouvelle td { background: var(--success-soft, var(--paper-3)); 
 .mobile .grille-2.avec-fiche > .fiche-admin > .zd > .panneau-corps { overflow: visible; }
 /* Mes sessions : adresse sous l'appareil (maquette mes-sessions). */
 .t-sessions .ip { display: block; color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
+/* Seuil du secret statistique, sous l'invite de la fiche Utilisateurs */
+.comptes-invite p { margin: 0; }
+.comptes-invite .seuil-secret { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--rule); max-width: 360px; color: var(--ink); }
+.comptes-invite .seuil-secret h3 { margin: 0 0 8px; font-size: 13px; }
+.comptes-invite .seuil-secret .btn { margin-top: 8px; }
