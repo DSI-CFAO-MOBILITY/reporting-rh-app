@@ -30,14 +30,11 @@ export default function Progressif({ chargement, erreur, onReessayer, refus, vid
   return (
     <ChargementCtx.Provider value={chargement}>
       <span className="sr-only" role="status">{annonceCharge(chargement)}</span>
-      {attente ? (
-        <div className={etat === 'attente' ? 'progressif att0' : 'progressif'} aria-busy="true">
-          {etat !== 'attente' && <div className="barre-charge" aria-hidden="true" />}
-          {children}
-        </div>
-      ) : (
-        children
-      )}
+      {/* Même enveloppe avant et après l'attente : les enfants ne sont jamais remontés (une saisie en cours n'est pas perdue). */}
+      <div className={attente ? (etat === 'attente' ? 'progressif att0' : 'progressif') : 'progressif-fini'} aria-busy={attente || undefined}>
+        {attente && etat !== 'attente' && <div className="barre-charge" aria-hidden="true" />}
+        {children}
+      </div>
     </ChargementCtx.Provider>
   )
 }

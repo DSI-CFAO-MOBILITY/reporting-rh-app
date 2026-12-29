@@ -417,6 +417,7 @@ table.dense td.unite { color: var(--muted); }
    de la valeur : inconnue avant la réponse). 0-300 ms : pavés invisibles (pas de clignotement si la réponse est rapide). À l'arrivée :
    fondu des seules valeurs, 150 ms. Barre fine en surimpression et état dans la ligne de contexte : aucun décalage de mise en page. */
 .progressif { position: relative; }
+.progressif-fini { display: contents; }
 .progressif > .barre-charge { position: absolute; top: -12px; left: 0; right: 0; margin: 0; }
 .attend { display: inline-block; width: 64px; height: .75em; vertical-align: -.05em; background: var(--paper-3); }
 .kpi .val .attend { width: 72px; height: .8em; }

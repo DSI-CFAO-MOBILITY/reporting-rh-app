@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
+import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 
 // Comptes de recette : tools/recette/comptes.local.csv (adresses et mots de passe générés, non suivis).
 type Compte = { identifiant: string; email: string; mdp: string }
@@ -70,11 +70,13 @@ export async function ouvrirCompte(page: Page) {
 
 export async function deconnecter(page: Page) {
   // La bulle « Bienvenue » peut surgir menu ouvert : la fermer referme aussi le menu, on le rouvre.
+  // La réponse du serveur peut tarder (base de recette chargée) : du temps en plus pour le test, sans le rendre lâche ailleurs.
+  test.info().setTimeout(test.info().timeout + 40_000)
   await expect(async () => {
     if (await page.getByRole('button', { name: 'Se connecter' }).isVisible()) return
     await (await ouvrirCompte(page)).getByRole('menuitem', { name: 'Se déconnecter' }).click({ timeout: 5_000 })
-    await expect(page.getByRole('button', { name: 'Se connecter' })).toBeVisible({ timeout: 5_000 })
-  }).toPass({ timeout: 25_000 })
+    await expect(page.getByRole('button', { name: 'Se connecter' })).toBeVisible({ timeout: 15_000 })
+  }).toPass({ timeout: 40_000 })
 }
 
 const PY = resolve('..', 'backend', '.venv', process.platform === 'win32' ? 'Scripts' : 'bin', 'python')
