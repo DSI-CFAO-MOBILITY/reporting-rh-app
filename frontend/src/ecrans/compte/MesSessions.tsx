@@ -5,6 +5,7 @@ import Badge from '../../v2/Badge'
 import EnteteEcran from '../../v2/EnteteEcran'
 import Progressif, { Val } from '../../v2/Progressif'
 import { useChargement } from '../../v2/useChargement'
+import { useHauteurEcran } from '../../lib/hauteurEcran'
 import ZoneDefilante from '../../v2/ZoneDefilante'
 import { useMessage } from '../admin/liste'
 import '../admin/admin.css'
@@ -46,6 +47,7 @@ export default function MesSessions() {
   // undefined : fiche fermée ; null : toutes les autres ; sinon la session à fermer.
   const [cible, setCible] = useState<SessionOuverte | null>()
   const [mdp, setMdp] = useState('')
+  const hEcran = useHauteurEcran<HTMLDivElement>()
   const [erreur, setErreur] = useState<string | null>(null)
   const champ = useRef<HTMLInputElement>(null)
   const boutonAutres = useRef<HTMLButtonElement>(null)
@@ -163,7 +165,7 @@ export default function MesSessions() {
                 {q.data && `${pluriel(sessions.length, 'session')} ouverte${sessions.length > 1 ? 's' : ''}`}
               </span>
             </div>
-            <div className={fiche ? 'comptes-duo avec-fiche' : 'comptes-duo'}>
+            <div ref={hEcran} className={fiche ? 'comptes-duo avec-fiche' : 'comptes-duo'}>
               <section className="panneau-ancien comptes-liste" aria-label="Sessions ouvertes">
                 <ZoneDefilante y nom="Sessions ouvertes">
                   <div className="panneau-corps">

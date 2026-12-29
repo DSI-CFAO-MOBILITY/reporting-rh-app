@@ -12,9 +12,11 @@ import { erreurMdp } from '../../lib/connexion'
 import { CATALOGUE, LECTURE, MODELES, actionsDe, estAdminActif, exigeTout, peutAccorder } from '../../lib/droits'
 import Progressif, { Val } from '../../v2/Progressif'
 import { useChargement } from '../../v2/useChargement'
+import { useHauteurEcran } from '../../lib/hauteurEcran'
 import ZoneDefilante from '../../v2/ZoneDefilante'
 import Badge from '../../v2/Badge'
 import { CellStatut, Champ, EnteteAdmin, focusLigne, useGarde, useMessage, useSurligne, type Garde } from './liste'
+import Recherche, { BarreRecherche } from '../../v2/filtres/Recherche'
 import './admin.css'
 
 /* Utilisateurs (maquette E.utilisateurs l.2583) : comptes de connexion, modèle, données visibles, permissions.
@@ -129,6 +131,7 @@ export default function Utilisateurs() {
   const qc = useQueryClient()
   const chargement = useChargement(q.isLoading, !!q.data)
   const [recherche, setRecherche] = useState('')
+  const hEcran = useHauteurEcran<HTMLDivElement>()
   const [choix, setChoix] = useState<number | 'nouveau' | null>(null)
   const [saisie, setSaisie] = useState<Saisie>(saisieDe())
   const [erreurs, setErreurs] = useState<Erreurs>({})
@@ -452,6 +455,7 @@ export default function Utilisateurs() {
         titre="Utilisateurs" lecture={lecture}
         sous="Comptes de connexion : qui accède à l’application et ce que chacun voit."
         action={<button ref={boutonNouveau} type="button" className="btn principal compact" onClick={() => ouvrir('nouveau')}>Nouveau compte</button>}
+        bas={!q.isError && <BarreRecherche><Recherche valeur={recherche} onChange={setRecherche} aide="Nom, adresse ou fonction" /></BarreRecherche>}
       />
       <main className="page">
         <Progressif
@@ -465,11 +469,9 @@ export default function Utilisateurs() {
           {/* Tableau repris à l'identique de l'ancien écran Utilisateurs (décision 17/12) : recherche, compteur, liste à gauche, fiche à droite. */}
           <div className="admin-excel">
             <div className="recherche">
-              <label className="sr-only" htmlFor="rech">Rechercher</label>
-              <input id="rech" type="search" placeholder="Nom, adresse ou fonction" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
               <span className="compte-lignes" aria-live="polite"><Val>{`${vues.length} utilisateur${vues.length > 1 ? 's' : ''}`}</Val></span>
             </div>
-            <div className="comptes-duo">
+            <div ref={hEcran} className="comptes-duo">
               {!q.data ? (
                 // Liste attendue : cadre vide à sa place, pas de « aucun utilisateur » trompeur pendant le chargement.
                 <p className="comptes-vide" aria-hidden="true" />

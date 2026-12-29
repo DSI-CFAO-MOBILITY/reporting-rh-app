@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, type CSSProperties } from 'react'
+import { Fragment, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import type { DimComparee } from '../../api/rapports'
 import { valeurs, type useFiltres } from '../../hooks/useFiltres'
 import { doux } from '../../lib/doux'
@@ -36,6 +36,8 @@ interface Props {
   pret?: boolean
   /** Préférence « Filtres affichés » propre à la page (défaut : celle des rapports) et sa valeur par défaut. */
   affiches?: { cle: string; defaut: string[] }
+  /** Recherche de la liste (composant Recherche), en tête de la barre ; reste visible sur mobile, filtres repliés. */
+  recherche?: ReactNode
 }
 
 /** Une puce de données : un filtre de la grille (ou de la ligne d'en-tête quand il y en a 3 ou moins). */
@@ -68,7 +70,7 @@ const DELAI_SIGNAL = 600
 const DUREE_SIGNAL = 1200
 
 /** Barre de filtres v2 (maquette, filtresHtml() l.1325, CSS l.161-210) branchée sur `useFiltres`. */
-export default function FiltresV2({ f, salaries, avecProfil, sansComparaison, parAnnee, pret = true, affiches: prefAffiches }: Props) {
+export default function FiltresV2({ f, salaries, avecProfil, sansComparaison, parAnnee, pret = true, affiches: prefAffiches, recherche }: Props) {
   const { filtres, set: onChange, partage, periode, cmpDim } = f
   const [replie, setReplie] = useState(lireRepli)
   const [ouvertMobile, setOuvertMobile] = useState(false)
@@ -280,11 +282,13 @@ export default function FiltresV2({ f, salaries, avecProfil, sansComparaison, pa
         Filtres ({actifs.length})
       </button>
       <div
-        className={`fz entete-bas${ouvertMobile ? ' ouvert' : ''}${repliee ? ' replie' : ''}`}
+        className={`fz entete-bas${recherche ? ' avec-rech' : ''}${ouvertMobile ? ' ouvert' : ''}${repliee ? ' replie' : ''}`}
         role="group" aria-label="Filtres"
       >
         <div className="fz-tete">
           <span className="lib">Filtres :</span>
+          {recherche}
+          {recherche && <span className="fz-sep" aria-hidden="true" />}
           {choixAffiches.length > 0 && (
             <>
               <Puce libelle="Filtres affichés" sansLibelle valeur={resumeAffiches}>

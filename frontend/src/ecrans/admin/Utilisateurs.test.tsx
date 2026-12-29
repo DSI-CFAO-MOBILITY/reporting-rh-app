@@ -48,10 +48,10 @@ test('liste : tableau de l’ancien écran, (vous), fonction, données visibles 
   expect(within(bob).getByText('Equipment et Douala')).toBeInTheDocument()
   expect(within(bob).getByText('Actif')).toBeInTheDocument()
   expect(screen.getByText('Choisissez un compte dans la liste pour voir et modifier ses droits.')).toBeInTheDocument()
-  fireEvent.change(screen.getByRole('searchbox', { name: 'Rechercher' }), { target: { value: 'commercial' } })
+  fireEvent.change(screen.getByRole('searchbox', { name: /Rechercher/ }), { target: { value: 'commercial' } })
   expect(screen.getByText('1 utilisateur')).toBeInTheDocument()
   expect(screen.queryByText('Autre Admin')).not.toBeInTheDocument()
-  fireEvent.change(screen.getByRole('searchbox', { name: 'Rechercher' }), { target: { value: '' } })
+  fireEvent.change(screen.getByRole('searchbox', { name: /Rechercher/ }), { target: { value: '' } })
   expect(screen.getByText('3 utilisateurs')).toBeInTheDocument()
 })
 

@@ -30,7 +30,7 @@ table.t-admin tr.cliquable:hover td { background: var(--surface-hover); }
 /* Ligne choisie : comme Utilisateurs et la Répartition des charges (fond bleu sur toute la ligne, filet marine à gauche, pas de soulignement). */
 table.t-admin tbody tr.choisi > * { background: var(--info-soft); box-shadow: none; }
 table.t-admin tbody tr.choisi > :first-child { box-shadow: inset 3px 0 0 var(--navy); }
-table.t-admin td.act { padding-block: 4px; }
+table.t-admin td.act { padding-block: 3px; }
 table.t-admin .tri { font-size: 10px; }
 table.t-admin tr.groupe .grp { display: inline-flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 4px 0 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--navy); cursor: pointer; }
 table.t-admin tr.groupe .chev-g { width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg) translate(-2px, -2px); }
@@ -86,7 +86,7 @@ table.t-mois tr.cliquable:hover td.chev-l span, table.t-mois tr.cliquable:has(a:
 .garde p { margin: 2px 0 8px; font-size: var(--fs-sm); }
 .garde .actions { display: flex; gap: 8px; flex-wrap: wrap; }
 @media (max-width: 1099px) { .grille-2.avec-fiche { grid-template-columns: 1fr; } }
-.grille-2.avec-fiche > .fiche-admin { position: sticky; top: 72px; margin-top: 48px; } /* aligné sur le haut du tableau : recherche 36 px + 12 px */
+.grille-2.avec-fiche > .fiche-admin { position: sticky; top: calc(var(--barre-h) + var(--ctx-vu, 0px)); margin-top: 32px; } /* aligné sur le haut du tableau (sous le compte des lignes) ; collée au défilement comme l'en-tête du tableau */
 @media (max-width: 1099px) { .grille-2.avec-fiche > .fiche-admin { order: -1; position: static; margin-top: 0; } }
 .mobile .grille-2.avec-fiche > .fiche-admin { order: -1; position: static; margin-top: 0; }
 .barre-saisie { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin-bottom: 12px; }
@@ -126,7 +126,7 @@ details.volet-fichiers summary:focus-visible { outline: 2px solid var(--navy); o
 details.volet-fichiers > div { padding: 0 16px 16px; }
 .legende-hach i { display: inline-block; width: 18px; height: 12px; margin-right: 6px; vertical-align: -1px; border: 1px solid var(--rule-strong); background: repeating-linear-gradient(135deg, var(--paper) 0 3px, var(--rule-strong) 3px 4px); }
 /* Feuille Données : défile dans son cadre ; en-tête figé en haut, identité de la ligne (année, mois, matricule, nom) figée à gauche */
-.defile.feuille { max-height: calc(100vh - 230px); overflow: auto; border-bottom: 1px solid var(--rule); }
+.defile.feuille { max-height: var(--h-ecran, calc(100vh - 230px)); overflow: auto; border-bottom: 1px solid var(--rule); }
 .t-feuille thead th { z-index: 2; }
 .t-feuille .fg { position: sticky; z-index: 1; background: var(--paper); }
 .t-feuille thead th.fg { z-index: 3; background: var(--navy); }
@@ -159,7 +159,7 @@ details.volet-fichiers > div { padding: 0 16px 16px; }
 /* Lignes d'espacement de la fenêtre de lignes : hauteur seule, invisibles. */
 table.dense.t-feuille tbody tr.espace td, table.dense.t-feuille tbody tr.espace:hover td { padding: 0; border: 0; background: transparent; }
 .recherche .legende-hach, .recherche .info-unite { margin-left: 12px; font-size: var(--fs-sm); color: var(--muted); }
-.mobile .defile.feuille { max-height: calc(100vh - 160px); }
+.mobile .defile.feuille { max-height: var(--h-ecran, calc(100vh - 160px)); }
 .mobile .t-feuille .fg1 { position: static; box-shadow: none; }
 .mobile .t-feuille th:first-child, .mobile .t-feuille td:first-child { position: static; }
 .mobile .t-feuille thead th.fg1 { position: sticky; top: 0; left: auto; }
@@ -183,8 +183,7 @@ table.dense thead th.hach { background: repeating-linear-gradient(135deg, var(--
 /* Liste de paramétrage et fiche (maquette l.694-698, 7b) */
 .grille-2 { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
 .mobile .grille-2 { grid-template-columns: 1fr; }
-.recherche { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
-.recherche input { min-height: 36px; padding: 0 12px; border: 1px solid var(--rule-strong); border-radius: 8px; width: 280px; max-width: 100%; background: var(--paper); }
+.recherche { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-height: 20px; margin-bottom: 12px; }
 .recherche .compte-lignes { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); }
 .champ-f [aria-invalid="true"], .ajout [aria-invalid="true"] { border-color: var(--error); }
 .err-champ { font-size: var(--fs-xs); color: var(--error); }
@@ -195,7 +194,7 @@ table.t-admin tr.nouvelle td { background: var(--success-soft, var(--paper-3)); 
 /* Tableau de l'ancien écran Utilisateurs, repris à l'identique (valeurs relevées sur l'appli en service, 17/12). */
 .admin-excel { font-size: 14px; color: var(--ink); }
 .admin-excel .comptes-duo { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px; align-items: start; }
-.admin-excel .panneau-ancien { display: flex; flex-direction: column; min-width: 0; max-height: calc(100vh - 290px); border: 1px solid var(--rule); background: #fff; }
+.admin-excel .panneau-ancien { display: flex; flex-direction: column; min-width: 0; max-height: var(--h-ecran, calc(100vh - 290px)); border: 1px solid var(--rule); background: #fff; }
 .admin-excel .panneau-ancien > .zd { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .admin-excel .panneau-ancien .panneau-corps { flex: 1; min-height: 0; padding: 0; overflow: auto; overscroll-behavior: none; } /* comme le socle : pas de rebond natif, qui emporterait l’en-tête figé */
 .admin-excel .comptes-liste tbody :is(th, td):not(.act) { white-space: normal; overflow-wrap: break-word; vertical-align: middle; }
@@ -213,11 +212,11 @@ table.t-admin tr.nouvelle td { background: var(--success-soft, var(--paper-3)); 
 .admin-excel .nom-compte .note { font-weight: 400; color: var(--muted); }
 .admin-excel .comptes-liste .fonction { display: block; font-weight: 400; color: var(--muted); }
 .admin-excel .statuts .badge { margin: 2px 6px 2px 0; }
-.admin-excel .comptes-liste .act { width: 1%; padding-block: 4px; text-align: right; white-space: nowrap; }
-.admin-excel .comptes-invite, .admin-excel .comptes-vide { box-sizing: border-box; min-height: 200px; height: calc(100vh - 290px); margin: 0; padding: 16px; border: 1px dashed var(--rule-strong); font-size: 12px; line-height: 18.6px; color: var(--muted); }
+.admin-excel .comptes-liste .act { width: 1%; padding-block: 3px; text-align: right; white-space: nowrap; }
+.admin-excel .comptes-invite, .admin-excel .comptes-vide { box-sizing: border-box; min-height: 200px; height: var(--h-ecran, calc(100vh - 290px)); margin: 0; padding: 16px; border: 1px dashed var(--rule-strong); font-size: 12px; line-height: 18.6px; color: var(--muted); }
 /* Fiche Utilisateurs : contenu de la maquette, disposition de l'ancien écran (styles relevés, C:/tmp/capu/styles-fiche-ancien.json) */
 .admin-excel .comptes-duo > .fiche-compte { position: sticky; top: 72px; }
-.admin-excel .fiche-compte { height: calc(100vh - 290px); min-height: 200px; border-color: var(--rule-strong); }
+.admin-excel .fiche-compte { height: var(--h-ecran, calc(100vh - 290px)); min-height: 200px; border-color: var(--rule-strong); }
 .admin-excel .fiche-compte .panneau-corps { display: flex; flex-direction: column; }
 .fiche-compte .panneau-corps > form { flex: 1; display: flex; flex-direction: column; }
 .fiche-compte .fiche-barre:not(.fiche-barre-discrete) { margin-top: auto; }
@@ -248,12 +247,9 @@ table.t-admin tr.nouvelle td { background: var(--success-soft, var(--paper-3)); 
 .fiche-compte .fiche-barre { position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--rule-strong); background: #fff; }
 .fiche-compte .fiche-barre-discrete { position: static; justify-content: flex-start; border-top: 0; background: none; }
 .fiche-compte .garde { position: sticky; bottom: 0; z-index: 2; }
-/* Listes de paramétrage (ListeAdmin) : hauteur recommandée (--liste-h, calculée à l'écran), défilement dans le cadre, en-tête figé */
-.liste-limitee .defile { max-height: var(--liste-h, 560px); overflow: auto; }
-.mobile .liste-limitee .defile { max-height: none; overflow-x: auto; overflow-y: visible; overscroll-behavior-y: auto; } /* liste dans la page : la molette doit faire descendre la page */
-/* Fiche à droite : même hauteur maximale que la liste (bas alignés) ; ses champs défilent, titre, garde et pied restent visibles */
+/* Fiche à droite : au plus la hauteur de l'écran sous la barre ; ses champs défilent, titre, garde et pied restent visibles */
 @media (min-width: 1100px) {
-  .grille-2.avec-fiche > .fiche-admin { max-height: var(--liste-h, 560px); }
+  .grille-2.avec-fiche > .fiche-admin { max-height: calc(100vh - var(--barre-h) - var(--ctx-vu, 0px) - 16px); }
   .grille-2.avec-fiche > .fiche-admin > .zd { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
   .grille-2.avec-fiche > .fiche-admin > .zd > .panneau-corps { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: none; }
 }
@@ -266,3 +262,11 @@ table.t-admin tr.nouvelle td { background: var(--success-soft, var(--paper-3)); 
 .comptes-invite .seuil-secret { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--rule); max-width: 360px; color: var(--ink); }
 .comptes-invite .seuil-secret h3 { margin: 0 0 8px; font-size: 13px; }
 .comptes-invite .seuil-secret .btn { margin-top: 8px; }
+.comptes-invite .seuil-secret .champ-f input { font-size: var(--fs-md); } /* champ au corps des autres fiches (14 px), pas au 12 px de l'invite */
+
+/* Mobile : la liste ne doit pas élargir la page ; le tableau défile en largeur dans son cadre */
+.mobile .grille-2 { grid-template-columns: minmax(0, 1fr); }
+.mobile .grille-2 .zd.zd-plat > .defile { overflow-x: auto; overflow-y: visible; overscroll-behavior-x: none; }
+
+/* Lignes des listes de paramétrage : ≈ 35 px comme les autres tableaux (texte 22 px + 6 px de marge) */
+table.t-admin tbody td:not(.act) { padding-block: 6px; }

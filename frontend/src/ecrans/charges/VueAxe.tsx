@@ -8,6 +8,7 @@ import { useLignesFigees } from '../../hooks/useLignesFigees'
 import { NB, NOM_AXE, PREMIER_LIBELLE, type Noeud, abr, bas, chemin, ent, mt, noeud, num, partR, pcServeur, signeEnt } from '../../lib/charges'
 import { libelleTexte } from '../../lib/periode'
 import { CONTEXTE_VT } from '../../v2/Progressif'
+import ZoneDefilante from '../../v2/ZoneDefilante'
 import { CBud, CEff, CVar, Num } from './Cellules'
 import ListePersonnes from './ListePersonnes'
 
@@ -110,20 +111,22 @@ export default function VueAxe(p: Props) {
     return enveloppe(
       <div className="charges-corps">
         <section className="panneau" aria-label={nom} aria-busy="true">
-          <div className="panneau-corps">
-            <table className="dense aligne large arbre">
-              <colgroup><col className="c-lib" />{Array.from({ length: NC - 1 }, (_, i) => <col key={i} />)}</colgroup>
-              <thead><tr>{entetes(axe, lib).map((e, i) => <EnteteCol key={i} e={e} num={i > 0} />)}</tr></thead>
-              <tbody>
-                {Array.from({ length: 6 }, (_, r) => (
-                  <tr key={r} className="ligne">
-                    <th scope="row"><span className="attend" aria-hidden="true" /></th>
-                    {Array.from({ length: NC - 1 }, (_, i) => <td key={i} className="num"><span className="attend" aria-hidden="true" /></td>)}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ZoneDefilante nom={nom}>
+            <div className="panneau-corps">
+              <table className="dense aligne large arbre">
+                <colgroup><col className="c-lib" />{Array.from({ length: NC - 1 }, (_, i) => <col key={i} />)}</colgroup>
+                <thead><tr>{entetes(axe, lib).map((e, i) => <EnteteCol key={i} e={e} num={i > 0} />)}</tr></thead>
+                <tbody>
+                  {Array.from({ length: 6 }, (_, r) => (
+                    <tr key={r} className="ligne">
+                      <th scope="row"><span className="attend" aria-hidden="true" /></th>
+                      {Array.from({ length: NC - 1 }, (_, i) => <td key={i} className="num"><span className="attend" aria-hidden="true" /></td>)}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </ZoneDefilante>
         </section>
       </div>,
     )
@@ -235,37 +238,39 @@ function Arbre({ d, axe, filtres, lib, peutNominatif, enveloppe }: Omit<Props, '
   return enveloppe(
     <div className="charges-corps" ref={racine}>
       <section className="panneau" aria-label={NOM_AXE[axe]}>
-        <div className="panneau-corps">
-          <table className="dense aligne large arbre" onKeyDown={echap}>
-            <colgroup><col className="c-lib" />{Array.from({ length: NC - 1 }, (_, i) => <col key={i} />)}</colgroup>
-            <thead><tr>{entetes(axe, lib).map((e, i) => <EnteteCol key={i} e={e} num={i > 0} />)}</tr></thead>
-            <tbody>{lignes}</tbody>
-            <tbody className="pied">
-              <tr className="total">
-                <th scope="row">Total</th>
-                {eff ? (
-                  <>
-                    <Num>{e1 == null ? '—' : ent(e1)}</Num>
-                    <Num>{ent(d.effectif.n)}</Num>
-                    <Num>{eVar == null ? '—' : signeEnt(eVar)}</Num>
-                    <Num>100{NB}%</Num>
-                    <Num>{d.entrees == null ? '—' : ent(d.entrees)}</Num>
-                    <Num>{d.sorties == null ? '—' : ent(d.sorties)}</Num>
-                  </>
-                ) : (
-                  <>
-                    <Num>{t1 == null ? '—' : mt(t1)}</Num>
-                    <Num>{mt(num(d.total.m) ?? 0)}</Num>
-                    <CVar n1={t1} variation={num(d.total.var)} e={pcServeur(d.total.var_pct)} />
-                    <Num>100{NB}%</Num>
-                    <CEff eff={d.effectif.n} ecart={eVar} />
-                    <CBud bu={bt ? num(bt.budget) : null} ecart={bt ? num(bt.ecart_budget) : null} real={bt ? pcServeur(bt.realisation) : null} />
-                  </>
-                )}
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <ZoneDefilante nom={NOM_AXE[axe]}>
+          <div className="panneau-corps">
+            <table className="dense aligne large arbre" onKeyDown={echap}>
+              <colgroup><col className="c-lib" />{Array.from({ length: NC - 1 }, (_, i) => <col key={i} />)}</colgroup>
+              <thead><tr>{entetes(axe, lib).map((e, i) => <EnteteCol key={i} e={e} num={i > 0} />)}</tr></thead>
+              <tbody>{lignes}</tbody>
+              <tbody className="pied">
+                <tr className="total">
+                  <th scope="row">Total</th>
+                  {eff ? (
+                    <>
+                      <Num>{e1 == null ? '—' : ent(e1)}</Num>
+                      <Num>{ent(d.effectif.n)}</Num>
+                      <Num>{eVar == null ? '—' : signeEnt(eVar)}</Num>
+                      <Num>100{NB}%</Num>
+                      <Num>{d.entrees == null ? '—' : ent(d.entrees)}</Num>
+                      <Num>{d.sorties == null ? '—' : ent(d.sorties)}</Num>
+                    </>
+                  ) : (
+                    <>
+                      <Num>{t1 == null ? '—' : mt(t1)}</Num>
+                      <Num>{mt(num(d.total.m) ?? 0)}</Num>
+                      <CVar n1={t1} variation={num(d.total.var)} e={pcServeur(d.total.var_pct)} />
+                      <Num>100{NB}%</Num>
+                      <CEff eff={d.effectif.n} ecart={eVar} />
+                      <CBud bu={bt ? num(bt.budget) : null} ecart={bt ? num(bt.ecart_budget) : null} real={bt ? pcServeur(bt.realisation) : null} />
+                    </>
+                  )}
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </ZoneDefilante>
       </section>
     </div>,
     <>

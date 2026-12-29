@@ -14,6 +14,7 @@ import Progressif from '../../v2/Progressif'
 import { useChargement } from '../../v2/useChargement'
 import { EnteteAdmin } from './liste'
 import SaisieBudgets, { totalAxe, totauxIdentiques } from './SaisieBudgets'
+import ZoneDefilante from '../../v2/ZoneDefilante'
 import './admin.css'
 import './saisie-arbre.css'
 
@@ -589,6 +590,7 @@ export default function SaisieDonnees() {
                   <span className="ex-saisie">0</span> à saisir · <b>0</b> {V.fam === 'fin' ? 'somme' : 'somme ou moyenne'} des lignes du dessous · ▸ ouvrir une ligne pour saisir son détail</span></span>
               </div>
               {avis && <p className={`avis${avis.ok ? ' info' : ''}`} role={avis.ok ? 'status' : 'alert'}><span>{avis.texte}</span></p>}
+              <ZoneDefilante nom={V.nom}>
               <div className="arbre-defile">
                 <table className="dense t-admin t-grille t-arbre" role="treegrid" aria-label={`${V.nom} ${de(nomMois)} ${annee}`}
                   aria-readonly={lecture} onKeyDown={clavier} onPaste={coller}>
@@ -602,6 +604,7 @@ export default function SaisieDonnees() {
                   <tbody>{visibles.map(ligne)}</tbody>
                 </table>
               </div>
+              </ZoneDefilante>
               {!lecture && (
                 <>
                   {garde && (

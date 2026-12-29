@@ -68,7 +68,7 @@ test('un seul mois ouvert à la fois ; un second clic le referme', async () => {
 test('recherche par nom ou matricule : ouvre tous les mois qui ont un résultat', async () => {
   monter(<Donnees />, ['saisie:write'], servir(LIGNES), '/admin/donnees')
   await screen.findByText('Dupont Marie')
-  const champ = screen.getByRole('searchbox', { name: /Chercher un employé/ })
+  const champ = screen.getByRole('searchbox', { name: /Rechercher/ })
   fireEvent.change(champ, { target: { value: 'm002' } })
   await waitFor(() => expect(screen.getByText('2 sur 5 lignes')).toBeInTheDocument())
   expect(screen.getAllByRole('button', { name: /^(Janvier|Février|Mars) 2026/ }).map((b) => b.textContent)).toEqual(['Mars 2026 (1)', 'Février 2026 (1)'])

@@ -1,4 +1,4 @@
-/* Socle v2 : copié de docs/maquettes/refonte-interface/index.html (l.49-53, 55-360, 656-668, 789-802, 807, 817-861, 1086-1093).
+﻿/* Socle v2 : copié de docs/maquettes/refonte-interface/index.html (l.49-53, 55-360, 656-668, 789-802, 807, 817-861, 1086-1093).
    Seul écart : la racine .app occupe la fenêtre (aperçu réel de la maquette : height 100vh) au lieu du cadre de 760 px du banc. */
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; font-family: var(--font-body); color: var(--ink); font-size: var(--fs-md); background: var(--surface-sunken); }
@@ -8,6 +8,7 @@ body { margin: 0; font-family: var(--font-body); color: var(--ink); font-size: v
 .app.photo { background: linear-gradient(rgba(245,245,245,.86), rgba(245,245,245,.86)), url('/images/fond.webp') center / cover fixed; }
 .app :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .app button, .app input, .app select { font: inherit; color: inherit; }
+.app ::placeholder { color: var(--muted); opacity: 1; } /* texte indicatif des champs : gris de l'appli, pas celui du navigateur */
 .app a.btn { font-weight: inherit; } /* liens en bouton au même poids que les boutons (font: inherit ci-dessus) */
 
 /* Barre d'application : une ligne, indicateur d'onglet = filet rouge */
@@ -542,3 +543,7 @@ html.vt-onglet::view-transition-old(root) { animation: 90ms var(--courbe-sortie)
 html.vt-onglet::view-transition-new(root) { animation: 210ms var(--courbe-entree) 90ms both vt-fondu-entre; }
 @keyframes vt-fondu-sort { to { opacity: 0; } }
 @keyframes vt-fondu-entre { from { opacity: 0; transform: scale(.985); } }
+
+/* Bouton dans une ligne de tableau (Modifier, Voir) : 28 px, la ligne garde la hauteur d'une ligne de texte */
+table.dense td.act { padding-block: 3px; }
+table.dense td.act .btn.compact { min-height: 28px; vertical-align: middle; } /* sans cela, la ligne de base ajoute ~4 px */

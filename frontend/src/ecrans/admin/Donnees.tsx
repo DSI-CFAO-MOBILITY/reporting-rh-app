@@ -10,9 +10,11 @@ import { anneeDe, indice, lireTexte, moisDe, plage, versTexte, type Sel } from '
 import FiltresV2, { type Filtres } from '../../v2/filtres/FiltresV2'
 import LienDoux from '../../v2/LienDoux'
 import Progressif from '../../v2/Progressif'
+import { useHauteurEcran } from '../../lib/hauteurEcran'
 import ZoneDefilante, { Fleche } from '../../v2/ZoneDefilante'
 import { useChargement } from '../../v2/useChargement'
 import { EnteteAdmin } from './liste'
+import Recherche from '../../v2/filtres/Recherche'
 import './admin.css'
 
 /* Données (maquette E.donnees l.2488) : la feuille des chiffres dans le périmètre du demandeur (filtré par le serveur),
@@ -95,6 +97,7 @@ export default function Donnees() {
   const [per, setPer] = useState<Sel | null>(null)
   const [fil, setFil] = useState<Fil>(SANS_FILTRE)
   const [cherche, setCherche] = useState('')
+  const hEcran = useHauteurEcran<HTMLDivElement>()
   // Mois ouvert : null = le dernier (défaut), '' = aucun.
   const [ouvertCle, setOuvert] = useState<string | null>(null)
   const [annonce, setAnnonce] = useState('')
@@ -318,7 +321,8 @@ export default function Donnees() {
         titre="Données" lecture={lecture}
         sous="Importer, saisir et corriger les chiffres de chaque mois."
         action={<LienDoux sens="vt-aller" to="/admin/saisie" className="btn principal compact">Renseigner des données</LienDoux>}
-        bas={!q.isError && !dp.isError && <FiltresV2 f={filtres} salaries={st?.filtres.salaries} sansComparaison affiches={FILTRES_AFFICHES} pret={!chargement.attente} />}
+        bas={!q.isError && !dp.isError && <FiltresV2 f={filtres} salaries={st?.filtres.salaries} sansComparaison affiches={FILTRES_AFFICHES} pret={!chargement.attente}
+          recherche={<Recherche id="cherche-donnees" valeur={cherche} onChange={setCherche} aide="Nom ou matricule" />} />}
       />
       <main className="page">
         <Progressif
@@ -335,13 +339,13 @@ export default function Donnees() {
           })}
         >
           <div className="recherche">
-            <label className="sr-only" htmlFor="cherche-donnees">Chercher un employé (nom ou matricule)</label>
-            <input id="cherche-donnees" type="search" placeholder="Nom ou matricule" autoComplete="off" value={cherche} onChange={(e) => setCherche(e.target.value)} />
             {exclues.size > 0 && <span className="legende-hach"><i aria-hidden="true" />Colonnes hachurées : exclues du total</span>}
             <span className="info-unite">Montants en FCFA.</span>
             <span className="compte-lignes">{compte}</span>
           </div>
           <p className="sr-only" role="status">{annonce}</p>
+          {/* Feuille à la hauteur de l'écran : elle défile seule, la page ne bouge pas. */}
+          <div ref={hEcran}>
           <ZoneDefilante nom="Données" xy>
           <div className="defile feuille" ref={refDefile}>
             <table ref={setTable} className="dense t-admin t-feuille">
@@ -394,6 +398,7 @@ export default function Donnees() {
             </table>
           </div>
           </ZoneDefilante>
+          </div>
         </Progressif>
       </main>
     </>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { apresEcriture, AXES, enregistrerBudgets, type Axe, type LigneBudget, type Pilotage } from '../../api/pilotage'
+import ZoneDefilante from '../../v2/ZoneDefilante'
 import { budgetValide, comparer, de, moisMin, sansEspaces, somme, valeurBrute } from '../../lib/format'
 
 /* Budgets du mois dans « Données du mois » (maquette pilotage-arbre, E.budgets) : trois tableaux (type de charge,
@@ -104,6 +105,7 @@ export default function SaisieBudgets({ vue, lecture, onSale, onQuitter }: Props
       <>
         <h2 className="section">Vérification avant enregistrement</h2>
         {avisP}
+        <ZoneDefilante nom="Vérification avant enregistrement">
         <div className="defile synthese verif-budgets">
           <table className="dense t-admin">
             <tbody>
@@ -118,6 +120,7 @@ export default function SaisieBudgets({ vue, lecture, onSale, onQuitter }: Props
             </tbody>
           </table>
         </div>
+        </ZoneDefilante>
         <div className="pied-actions">
           <button type="button" className="btn compact" disabled={occupe} onClick={() => setVerif(false)}>Revenir à la saisie</button>
           <button type="button" className="btn principal compact" data-budgets="enregistrer" disabled={occupe || n === 0} onClick={() => void enregistrer()}>
@@ -140,6 +143,7 @@ export default function SaisieBudgets({ vue, lecture, onSale, onQuitter }: Props
           return (
             <section key={axe} className="bloc-budget">
               <h2 className="section">{TITRE[axe][0]}</h2>
+              <ZoneDefilante nom={TITRE[axe][0]}>
               <div className="defile">
                 <table className="dense t-admin t-grille">
                   <thead><tr><th>{TITRE[axe][1]}</th><th className="n">Budget du mois</th></tr></thead>
@@ -162,6 +166,7 @@ export default function SaisieBudgets({ vue, lecture, onSale, onQuitter }: Props
                   </tbody>
                 </table>
               </div>
+              </ZoneDefilante>
             </section>
           )
         })}

@@ -14,6 +14,7 @@ import {
   CellNoms, Champ, CorpsListe, EnteteAdmin, FicheAdmin, focusLigne, ListeAdmin, NomsPaie,
   useGarde, useMessage, useSurligne, type Colonne, type Groupe,
 } from './liste'
+import Recherche, { BarreRecherche } from '../../v2/filtres/Recherche'
 import './admin.css'
 
 /* Rubriques (maquette E.rubriques l.2545) : rubriques de paie et d'activité groupées, ce qui les alimente, ce qui
@@ -283,6 +284,7 @@ export default function Rubriques() {
         titre="Rubriques" lecture={lecture}
         sous="Rubriques de paie et d’activité suivies dans les rapports : d’où elles viennent, ce qui est rempli."
         action={<button ref={boutonNouveau} type="button" className="btn principal compact" onClick={() => ouvrir('nouveau')}>Nouvelle rubrique</button>}
+        bas={!q.isError && <BarreRecherche><Recherche valeur={recherche} onChange={setRecherche} aide="Nom de la rubrique ou colonne de paie" /></BarreRecherche>}
       />
       <main className="page">
         <Progressif
@@ -301,7 +303,7 @@ export default function Rubriques() {
               <ListeAdmin
                 colonnes={colonnes} groupes={groupes} cle={(r) => String(r.id)} nom={(r) => r.libelle} lecture={lecture}
                 choisie={choisie ? String(choisie.id) : null} nouvelle={nouvelle} onOuvrir={(r) => ouvrir(r)}
-                recherche={recherche} onRecherche={setRecherche} aideRecherche="Nom de la rubrique ou colonne de paie" compte={compte}
+                aideRecherche="Nom de la rubrique ou colonne de paie" compte={compte}
                 replies={replies}
                 onReplier={(g) => doux(() => setReplies((s) => {
                   const n = new Set(s)

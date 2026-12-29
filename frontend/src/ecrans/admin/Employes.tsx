@@ -17,6 +17,7 @@ import { useChargement } from '../../v2/useChargement'
 import {
   Champ, CorpsListe, EnteteAdmin, FicheAdmin, focusLigne, ListeAdmin, useGarde, useMessage, useSurligne, type Colonne,
 } from './liste'
+import Recherche from '../../v2/filtres/Recherche'
 import './admin.css'
 
 /* Employés (maquette E.employes l.2482) : fiches des employés, leur contrat, poste, site et service, avec leur
@@ -279,7 +280,8 @@ export default function Employes() {
         titre="Employés" lecture={lecture}
         sous="Fiches des employés : contrat, poste, site et service."
         action={<button ref={boutonNouveau} type="button" className="btn principal compact" onClick={() => ouvrir('nouveau')}>Nouvel employé</button>}
-        bas={!q.isError && <FiltresV2 f={filtres} salaries={d?.noms} sansComparaison affiches={FILTRES_AFFICHES} pret={!chargement.attente} />}
+        bas={!q.isError && <FiltresV2 f={filtres} salaries={d?.noms} sansComparaison affiches={FILTRES_AFFICHES} pret={!chargement.attente}
+          recherche={<Recherche valeur={recherche} onChange={setRecherche} aide="Nom ou matricule" />} />}
       />
       <main className="page">
         <Progressif
@@ -302,7 +304,7 @@ export default function Employes() {
               <ListeAdmin
                 plat triee={1} colonnes={colonnes} groupes={[{ nom: 'Employés', lignes: vues }]} cle={(e) => String(e.id)} nom={(e) => `${e.nom} (${e.matricule})`}
                 lecture={lecture} choisie={choisie ? String(choisie.id) : null} nouvelle={nouvelle} onOuvrir={(e) => ouvrir(e)}
-                recherche={recherche} onRecherche={setRecherche} aideRecherche="Nom ou matricule"
+                aideRecherche="Nom ou matricule"
                 compte={cherche ? `${vues.length} sur ${total}` : total} replies={new Set()} onReplier={() => {}}
               />
             }

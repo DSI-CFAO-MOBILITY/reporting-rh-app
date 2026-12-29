@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import ZoneDefilante from '../../v2/ZoneDefilante'
 import { ApiError } from '../../api/client'
 import { useMonId } from '../../auth/AuthContext'
 import {
@@ -302,6 +303,7 @@ export function HistoriquePaie({ fichiers, charge = true, dossierActif }: { fich
         {fichiers.length === 0 ? (
           <p className="t-neutre">Aucun fichier de paie reçu pour l’instant.</p>
         ) : (
+          <ZoneDefilante nom="Fichiers de paie reçus">
           <div className="defile">
             <table className="dense t-admin">
               <thead><tr><th>Fichier enregistré</th><th>Nom d’origine</th><th>Arrivé par</th><th>Reçu le</th><th>Mois de paie</th><th>Statut</th></tr></thead>
@@ -323,6 +325,7 @@ export function HistoriquePaie({ fichiers, charge = true, dossierActif }: { fich
               </tbody>
             </table>
           </div>
+          </ZoneDefilante>
         )}
         {fichiers.length > 0 && <p className="note-bas">Un fichier téléchargé est une copie exacte de celui reçu, sans aucune vérification : dans Excel, n’acceptez pas d’activer le contenu ni les liens externes si on vous le propose.</p>}
         {dossierActif && <p className="note-bas">Un fichier déposé dans le dossier de paie est lu puis retiré du dossier : il est gardé, tel quel, dans l’application.</p>}

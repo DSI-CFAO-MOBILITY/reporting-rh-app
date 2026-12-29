@@ -13,6 +13,7 @@ import { useChargement } from '../../v2/useChargement'
 import {
   Cases, Champ, CorpsListe, EnteteAdmin, FicheAdmin, focusLigne, ListeAdmin, useGarde, useMessage, type Colonne, type Groupe,
 } from './liste'
+import Recherche, { BarreRecherche } from '../../v2/filtres/Recherche'
 import './admin.css'
 
 /* Correspondance de la paie (maquette E.correspondance l.2566) : colonnes du fichier de paie, celles additionnées
@@ -203,6 +204,7 @@ export default function Correspondance() {
       <EnteteAdmin
         titre="Correspondance de la paie" lecture={lecture}
         sous="Colonnes du fichier de paie : celles additionnées dans une rubrique, celles ignorées, celles à traiter."
+        bas={!q.isError && <BarreRecherche><Recherche valeur={recherche} onChange={setRecherche} aide="Colonne ou rubrique" /></BarreRecherche>}
       />
       <main className="page">
         <Progressif
@@ -219,7 +221,7 @@ export default function Correspondance() {
               <ListeAdmin
                 colonnes={colonnes} groupes={groupes} cle={cleDe} nom={(c) => c.colonne} lecture={lecture}
                 choisie={choisie ? choix : null} nouvelle={null} onOuvrir={ouvrir}
-                recherche={recherche} onRecherche={setRecherche} aideRecherche="Colonne ou rubrique" compte={compte}
+                aideRecherche="Colonne ou rubrique" compte={compte}
                 replies={replies}
                 onReplier={(g) => doux(() => setReplies((s) => {
                   const x = new Set(s)

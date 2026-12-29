@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react'
 import type { Charges } from '../../api/types'
 import { coutParVente, ent, num, pcServeur } from '../../lib/charges'
+import ZoneDefilante from '../../v2/ZoneDefilante'
 import { Val } from '../../v2/Progressif'
 import { EcartCharge, fm } from './format'
 
@@ -31,6 +32,7 @@ export default function TableauActivite({ d, a, b }: { d: Charges | undefined; a
   return (
     <>
       <h2 className="section">Activité · {a}</h2>
+      <ZoneDefilante nom="Activité">
       <div className="defile">
         <table className="dense">
           <thead><tr><th>Indicateur</th><th>Unité</th><th className="n">{a}</th><th className="n">{b}</th><th className="n">Évolution</th></tr></thead>
@@ -45,6 +47,7 @@ export default function TableauActivite({ d, a, b }: { d: Charges | undefined; a
           </tbody>
         </table>
       </div>
+      </ZoneDefilante>
       <p className="apres-tableau">
         Coût par vente = charges ÷ ventes. Chiffre d’affaires et marge : niveau global seulement (avec un filtre de site ou de service : « — »).
       </p>

@@ -15,6 +15,7 @@ import {
   aRegler, auteurDe, de, doublon, EtatDossier, fichierCourant, HistoriquePaie, useDepot, useImportPaie, type Import, type Periode, type PublicationDemandee,
 } from './importPaie'
 import { EnteteAdmin } from './liste'
+import ZoneDefilante from '../../v2/ZoneDefilante'
 import './admin.css'
 
 /* « Renseigner des données » (maquette E.saisie l.2410) : année, frise des 12 mois, données du mois
@@ -341,7 +342,7 @@ export default function Saisie() {
         sous="Choisissez un mois pour voir où en sont ses données et renseigner ce qui manque."
         bas={(
           // Même barre de filtres que les autres pages (puce et menu de FiltresV2) ; un seul filtre ici : l'année.
-          <div className="fz entete-bas" role="group" aria-label="Filtres">
+          <div className="fz fz-simple entete-bas" role="group" aria-label="Filtres">
             <div className="fz-tete">
               <span className="lib">Filtres :</span>
               <Puce libelle="Année" valeur={String(annee)}>
@@ -409,6 +410,7 @@ export default function Saisie() {
                 ) : null}
               </p>
             )}
+            <ZoneDefilante nom="Données du mois">
             <div className="defile">
               <table className="dense t-admin t-donnees-mois">
                 <thead>
@@ -440,6 +442,7 @@ export default function Saisie() {
                 </tbody>
               </table>
             </div>
+            </ZoneDefilante>
             {importer && ip.champ}
             {voirFichiers && <HistoriquePaie fichiers={historique} charge={!!hist.data} dossierActif={!!fichiers.data?.actif} />}
           </div>

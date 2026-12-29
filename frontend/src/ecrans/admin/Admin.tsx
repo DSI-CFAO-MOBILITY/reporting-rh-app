@@ -12,6 +12,7 @@ import Etat from '../../v2/Etat'
 import LienDoux from '../../v2/LienDoux'
 import Progressif, { ChargementCtx, Val } from '../../v2/Progressif'
 import { texteCharge, useChargement } from '../../v2/useChargement'
+import ZoneDefilante from '../../v2/ZoneDefilante'
 import './admin.css'
 
 const pl = (n: number, un: string, plusieurs: string) => `${n} ${n > 1 ? plusieurs : un}`
@@ -70,6 +71,7 @@ function Mois({ annee, colonnes, don }: { annee: number; colonnes: GroupeSynthes
         />
       ) : (
         <>
+          <ZoneDefilante nom="Mois de l’année">
           <div className="defile">
             <table className="dense t-admin t-mois">
               <thead>
@@ -105,6 +107,7 @@ function Mois({ annee, colonnes, don }: { annee: number; colonnes: GroupeSynthes
               </tbody>
             </table>
           </div>
+          </ZoneDefilante>
           <p className="note-bas">Choisir un mois ouvre ses données dans « Renseigner des données ».</p>
         </>
       )}

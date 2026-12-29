@@ -113,7 +113,7 @@ table.t-arbre .marque-conflit { top: 12px; left: auto; right: 163px; }
    filets verticaux entre colonnes, en-têtes en petites majuscules. */
 table.t-arbre .pli .chevron { width: 10px; height: auto; border: 0; transform: none; margin: 0; font-size: 12px; line-height: 1; color: var(--navy-2); }
 table.t-arbre .pli[aria-expanded="true"] .chevron { transform: none; }
-:is(table.t-arbre, .budgets-3 table.t-grille) thead th { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .04em; font-weight: 600; }
+:is(table.t-arbre, .budgets-3 table.t-grille) thead th { font-weight: 600; } /* en-têtes au format des autres tableaux : 13 px, casse normale */
 :is(table.t-arbre, .budgets-3 table.t-grille) :is(th, td) + :is(th, td) { border-left: 1px solid var(--rule); }
 :is(table.t-arbre, .budgets-3 table.t-grille) thead th + th { border-left-color: rgba(255, 255, 255, .22); }
 :is(table.t-arbre tr.niv-1, .budgets-3 table.t-grille tr.total) > :is(th, td) + :is(th, td) { border-left-color: var(--rule-strong); }

@@ -12,6 +12,7 @@ import {
   CellNoms, CellStatut, Champ, CorpsListe, EnteteAdmin, FicheAdmin, focusLigne, ListeAdmin, NomsPaie,
   useGarde, useMessage, useSurligne, type Colonne, type Groupe,
 } from './liste'
+import Recherche, { BarreRecherche } from '../../v2/filtres/Recherche'
 import './admin.css'
 
 /* Sites, Services, Postes (maquette E.sites / services / postes l.2506) : liste groupée, fiche à droite avec les noms
@@ -248,6 +249,7 @@ export default function ListeOrga({ cfg }: { cfg: ConfigOrga }) {
         action={cfg.nouveau && (
           <button ref={boutonNouveau} type="button" className="btn principal compact" onClick={() => ouvrir('nouveau')}>{cfg.nouveau}</button>
         )}
+        bas={!q.isError && <BarreRecherche><Recherche valeur={recherche} onChange={setRecherche} aide={cfg.aideRecherche} /></BarreRecherche>}
       />
       <main className="page">
         <Progressif
@@ -265,7 +267,7 @@ export default function ListeOrga({ cfg }: { cfg: ConfigOrga }) {
               <ListeAdmin
                 colonnes={colonnes} groupes={groupes} cle={(l) => String(l.id)} nom={(l) => l.libelle} lecture={lecture}
                 choisie={choisie ? String(choisie.id) : null} nouvelle={nouvelle} onOuvrir={(l) => ouvrir(l)}
-                recherche={recherche} onRecherche={setRecherche} aideRecherche={cfg.aideRecherche} compte={compte}
+                aideRecherche={cfg.aideRecherche} compte={compte}
                 replies={replies}
                 onReplier={(g) => doux(() => setReplies((s) => {
                   const n = new Set(s)

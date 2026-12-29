@@ -34,11 +34,11 @@ test.describe.serial('feuille DONNEES et journal d’audit', () => {
 
     // Une ligne affichée = une ligne de l'API (recherche par matricule) : matricule, nom et service identiques
     const un = api.lignes.find((l) => !l.matricule.startsWith('SM-'))!
-    await page.getByRole('searchbox', { name: /Chercher un employé/ }).fill(un.matricule)
+    await page.getByRole('searchbox', { name: /Rechercher/ }).fill(un.matricule)
     const rang = page.getByRole('row', { name: new RegExp(`\\b${un.matricule}\\b`) }).first()
     await expect(rang).toContainText(un.nom)
     await expect(rang).toContainText(un.service)
-    await page.getByRole('searchbox', { name: /Chercher un employé/ }).fill('')
+    await page.getByRole('searchbox', { name: /Rechercher/ }).fill('')
 
     // Filtre par service : la page et l'API ne gardent que ce service
     const service = un.service
