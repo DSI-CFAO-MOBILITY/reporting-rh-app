@@ -68,3 +68,13 @@ test('« Les enregistrer » déjà sur le mois concerné : menu fermé, page et 
   expect(screen.queryByRole('alertdialog')).toBeNull()
   expect(screen.getByTestId('adresse').textContent).toBe('/admin/saisie/donnees?annee=2026&mois=3&vue=ra')
 })
+
+test('menu Aide : « Guide utilisateur » compte les chapitres du compte et ouvre /aide', async () => {
+  monter(<GuideProvider><BarreApp /><Adresse /></GuideProvider>, [], servir, '/resume')
+  await waitFor(() => expect(document.querySelector('.nom-compte')?.textContent).toBeTruthy())
+  fireEvent.click(screen.getByRole('button', { name: /^Aide/ }))
+  const lien = screen.getByRole('link', { name: /Guide utilisateur/ })
+  expect(lien).toHaveTextContent('3 chapitres · à lire ou à imprimer')
+  fireEvent.click(lien)
+  expect(screen.getByTestId('adresse')).toHaveTextContent('/aide')
+})

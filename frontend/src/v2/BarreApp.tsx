@@ -8,6 +8,8 @@ import { accesAdmin } from '../lib/droits'
 import { ilYa, moisMin } from '../lib/format'
 import { aideEcran, chapitres, dureeVisite, etapesVisite } from '../guide/contenu'
 import { chapitreEcran, useGuide } from '../guide/Guide'
+import blocsGuide from '../guide/GUIDE_UTILISATEUR.md'
+import { blocsVisibles } from '../guide/compiler'
 
 /** Onglets de la barre (maquette, NAV) ; « actif » reconnaît aussi les sous-pages et anciens chemins. */
 const ONGLETS: { to: string; label: string; perm?: string; actif: RegExp }[] = [
@@ -194,6 +196,16 @@ export default function BarreApp() {
                         <span className="ga-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z" /><path d="M9 4v14M15 6v14" /></svg></span>
                         <b>Guide complet</b>
                         <small>{chapitres(toutes).length} pages · {toutes.length} étapes · {guide.faite ? `fait le ${guide.date}` : 'à faire'}</small>
+                      </a>
+                    </li>
+                  </ul>
+                  <h3 className="ga-sec">Guide écrit</h3>
+                  <ul>
+                    <li>
+                      <a href="/aide" aria-current={pathname === '/aide' ? 'page' : undefined} onClick={(e) => lancer(e, () => aller('/aide'))}>
+                        <span className="ga-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5Z" /><path d="M4 19a2 2 0 0 0 2 2h13" /><path d="M8 7h7M8 11h5" /></svg></span>
+                        <b>Guide utilisateur</b>
+                        <small>{blocsVisibles(blocsGuide, can).filter((b) => b.niveau === 2).length} chapitres · à lire ou à imprimer</small>
                       </a>
                     </li>
                   </ul>

@@ -29,9 +29,28 @@ export function compilerGuide(md: string, base = '/'): BlocGuide[] {
     gfm: true,
     renderer: {
       html: () => '',
+      // Titre de chapitre (##) rendu par la page (pavé numéro) : retiré du HTML.
       heading({ tokens, depth }: Tokens.Heading): string {
+        if (depth === 2) return ''
         const texte = tokens.map((t) => ('text' in t ? t.text : t.raw)).join('')
-        return `<h${depth} id="${ancre(texte)}">${this.parser.parseInline(tokens)}</h${depth}>\n`
+        const classe = depth === 3 ? ' class="guide-rub"' : ''
+        return `<h${depth} id="${ancre(texte)}"${classe}>${this.parser.parseInline(tokens)}</h${depth}>\n`
+      },
+      paragraph({ tokens }: Tokens.Paragraph): string {
+        return `<p class="guide-texte">${this.parser.parseInline(tokens)}</p>\n`
+      },
+      // Citation = note grise sous la rubrique.
+      blockquote({ tokens }: Tokens.Blockquote): string {
+        return this.parser.parse(tokens).replace(/<p class="guide-texte">/g, '<p class="guide-note">')
+      },
+      // Tableau au rendu de l'appli : 1re colonne en en-tête de ligne.
+      table({ header, rows }: Tokens.Table): string {
+        const cellule = (c: Tokens.TableCell) => this.parser.parseInline(c.tokens)
+        const tete = header.map((c) => `<th scope="col">${cellule(c)}</th>`).join('')
+        const corps = rows
+          .map((r) => `<tr>${r.map((c, i) => (i ? `<td>${cellule(c)}</td>` : `<th scope="row">${cellule(c)}</th>`)).join('')}</tr>`)
+          .join('')
+        return `<div class="defile"><table class="dense t-admin t-guide"><thead><tr>${tete}</tr></thead><tbody>${corps}</tbody></table></div>\n`
       },
       image: ({ href, text }: Tokens.Image) =>
         `<figure><img src="${href.replace(/^images\//, `${base}guide/`)}" alt="${text.replace(/"/g, '&quot;')}" loading="lazy"></figure>`,
@@ -53,10 +72,16 @@ export function compilerGuide(md: string, base = '/'): BlocGuide[] {
       id: titre ? ancre(texte) : 'debut',
       titre: texte,
       droits,
-      html: marked.parse(morceau.replace(DROIT, ''), { async: false }) as string,
+      html: html(niveau, marked.parse(morceau.replace(DROIT, ''), { async: false }) as string),
     })
   }
   return blocs
+}
+
+/** Listes numérotées = étapes ; texte d'un chapitre (##) = son intro. */
+function html(niveau: 1 | 2 | 3, h: string): string {
+  const etapes = h.replace(/<ol>/g, '<ol class="guide-etapes">')
+  return niveau === 2 ? etapes.replace(/<p class="guide-texte">/g, '<p class="sous-titre">') : etapes
 }
 
 /** Blocs visibles pour un compte : chaque droit demandé doit être accordé. */

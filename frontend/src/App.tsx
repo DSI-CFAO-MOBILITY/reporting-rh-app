@@ -28,6 +28,7 @@ import Graphes from './ecrans/graphes/Graphes'
 import Individuel from './ecrans/individuel/Individuel'
 import Coque from './v2/Coque'
 import MesSessions from './ecrans/compte/MesSessions'
+import Aide from './ecrans/aide/Aide'
 import Vitrine from './v2/Vitrine'
 
 /** Écran réservé à un droit (ou à l'un d'une liste). */
@@ -55,6 +56,7 @@ export default function App() {
         <Route path="/annuel" element={<VersCharges />} />
         <Route path="/graphes" element={<Graphes />} />
         <Route path="/mes-sessions" element={<MesSessions />} />
+        <Route path="/aide" element={<Aide />} />
         <Route path="/individuel" element={<Reserve perm="nominatif:read"><Individuel /></Reserve>} />
         <Route path="/admin" element={<Reserve perm={DROITS_ADMIN}><Admin /></Reserve>} />
         <Route path="/admin/donnees" element={<Reserve perm="saisie:read"><Donnees /></Reserve>} />

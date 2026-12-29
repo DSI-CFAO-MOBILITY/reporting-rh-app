@@ -35,10 +35,36 @@ test('compilerGuide : découpe, ancres, images et HTML brut écarté', () => {
     [3, 'saisie'],
   ])
   expect(blocs[0].html).not.toContain('<script')
-  expect(blocs[1].html).toContain('<h2 id="prise-en-main">Prise en main</h2>')
+  expect(blocs[1].html).not.toContain('<h2')
+  expect(blocs[3].html).toContain('<h3 id="import-mensuel" class="guide-rub">Import mensuel</h3>')
   expect(blocs[1].html).toContain('src="/rh/guide/connexion.png" alt="Écran de connexion"')
   expect(blocs[2].html).not.toContain('droit')
-  expect(blocs[3].html).toContain('<table>')
+  expect(blocs[3].html).toContain(
+    '<div class="defile"><table class="dense t-admin t-guide"><thead><tr><th scope="col">A</th><th scope="col">B</th></tr></thead>'
+    + '<tbody><tr><th scope="row">1</th><td>2</td></tr></tbody></table></div>',
+  )
+})
+
+test('compilerGuide : intro de chapitre, texte, étapes et note', () => {
+  const [, chap, rub] = compilerGuide(`# G
+
+## Chap
+
+Intro.
+
+### Rub
+
+Texte.
+
+1. Un
+2. Deux
+
+> Attention.
+`)
+  expect(chap.html.trim()).toBe('<p class="sous-titre">Intro.</p>')
+  expect(rub.html).toContain('<p class="guide-texte">Texte.</p>')
+  expect(rub.html).toContain('<ol class="guide-etapes">')
+  expect(rub.html).toContain('<p class="guide-note">Attention.</p>')
 })
 
 test('compilerGuide : un ### hérite des droits de son ##', () => {

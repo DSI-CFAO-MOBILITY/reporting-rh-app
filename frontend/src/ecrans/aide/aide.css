@@ -1,0 +1,32 @@
+/* Guide utilisateur (/aide) : maquette docs/maquettes/aide (validée le 29/12) ; le reste vient des composants validés
+   (bande-structure d'Administration, en-tête, table.dense). */
+.t-guide { table-layout: auto; }
+.t-guide th:first-child, .t-guide td:first-child { width: 24%; }
+.t-guide td { white-space: normal; vertical-align: top; }
+.guide-texte { margin: 0 0 12px; color: var(--ink); line-height: 1.55; }
+.guide-etapes { margin: 0 0 12px; padding-left: 20px; line-height: 1.6; }
+.guide-note { margin: 8px 0 16px; color: var(--muted); font-size: var(--fs-sm); }
+/* Bande des chapitres : reste visible sous la barre pendant le défilement. */
+.guide-chapitres { position: sticky; top: var(--barre-h); z-index: 20; margin: 0 0 8px; }
+.guide-chapitres .liens-structure { grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
+.guide-chap { margin-top: 32px; padding-top: 20px; border-top: 2px solid var(--navy); scroll-margin-top: 80px; }
+.guide-chap-tete { display: flex; align-items: baseline; gap: 12px; margin-bottom: 4px; }
+.guide-chap-tete .num { display: grid; place-items: center; flex: none; width: 28px; height: 28px; background: var(--navy); color: #fff; font-weight: 600; font-size: var(--fs-sm); }
+.guide-chap-tete h2 { margin: 0; font-size: var(--fs-lg); font-weight: 600; color: var(--navy); }
+.guide-chap .sous-titre { margin: 0 0 4px 40px; }
+.guide-rub { margin: 24px 0 8px; font-size: var(--fs-md); font-weight: 600; color: var(--navy-2); }
+.guide-haut { display: inline-block; margin-top: 4px; font-size: var(--fs-xs); color: var(--muted); }
+.impression { display: none; }
+@media print {
+  .app:has(.ecran-guide) { height: auto; overflow: visible; }
+  .barre, .entete, .ecran-guide { display: none !important; }
+  .page { padding: 0; }
+  .impression { display: block; }
+  .couverture { display: flex; flex-direction: column; justify-content: center; min-height: 90vh; break-after: page; }
+  .couverture img { width: 160px; margin-bottom: 40px; }
+  .couverture h1 { margin: 0; font-size: 32px; color: var(--navy); }
+  .couverture p { margin: 6px 0 0; color: var(--muted); }
+  .impression .chapitre { break-before: page; }
+  .impression .chapitre h1 { font-size: var(--fs-xl); color: var(--navy); margin: 0 0 8px; }
+  .t-guide, .guide-note { break-inside: avoid; }
+}

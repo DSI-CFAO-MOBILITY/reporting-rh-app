@@ -196,6 +196,7 @@ const ECRAN_AIDE: { actif: RegExp; texte: string }[] = [
   { actif: /^\/admin\/rubriques\/?$/, texte: 'Les rubriques de paie et la charge à laquelle chacune se rattache.' },
   { actif: /^\/admin\/correspondance\/?$/, texte: 'La correspondance entre les codes du fichier de paie et les rubriques de l’appli.' },
   { actif: /^\/admin\/utilisateurs\/?$/, texte: 'Les comptes : modèle (administrateur ou lecteur) et données visibles de chacun.' },
+  { actif: /^\/aide\/?$/, texte: 'Le guide complet, limité à ce que votre compte peut voir et faire. Imprimable ou à enregistrer en PDF.' },
 ]
 export const aideEcran = (chemin: string) => ECRAN_AIDE.find((x) => x.actif.test(chemin))?.texte
 
