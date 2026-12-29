@@ -99,7 +99,7 @@ Actions > `deploiement` > Run workflow, avec une version publiée (`v1.1.0`). Gi
 Tout vit dans `E:\reporting-rh` : `.env`, `certs`, `backups`, et les fichiers de la version en service (`version.txt`), remplacés à chaque déploiement : ne pas les modifier sur place. Les commandes `docker compose` de ce document s'y lancent telles quelles.
 
 Installation, une fois, avec le compte qui fait tourner Docker Desktop :
-1. Repasser le dépôt en privé. Sur un dépôt public, la PR d'un inconnu pourrait viser le runner : `installer-runner.ps1` et le workflow refusent de continuer.
+1. Le dépôt reste public (Actions gratuites). Vérifier dans Settings > Actions > General que les workflows des PR de fork demandent une approbation pour tous les contributeurs externes : sinon la PR d'un inconnu pourrait viser le runner. Le workflow ne déploie que depuis `main`.
 2. Créer `E:\reporting-rh\.env` à partir de `.env.example` (§1), avec au moins :
    ```
    COMPOSE_PROFILES=https,sauvegarde
