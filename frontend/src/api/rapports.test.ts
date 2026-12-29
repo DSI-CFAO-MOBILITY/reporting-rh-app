@@ -4,7 +4,7 @@ import { exporterGraphes } from './rapports'
 afterEach(() => vi.restoreAllMocks())
 
 test('export des graphes : rapport annuel filtré, graphes choisis, en graphiques Excel', async () => {
-  const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(new Blob(['x']), { status: 200 }))
+  const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('x', { status: 200 }))
   URL.createObjectURL = vi.fn(() => 'blob:x')
   URL.revokeObjectURL = vi.fn()
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
