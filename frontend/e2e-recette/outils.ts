@@ -69,8 +69,12 @@ export async function ouvrirCompte(page: Page) {
 }
 
 export async function deconnecter(page: Page) {
-  await (await ouvrirCompte(page)).getByRole('menuitem', { name: 'Se déconnecter' }).click()
-  await expect(page.getByRole('button', { name: 'Se connecter' })).toBeVisible()
+  // La bulle « Bienvenue » peut surgir menu ouvert : la fermer referme aussi le menu, on le rouvre.
+  await expect(async () => {
+    if (await page.getByRole('button', { name: 'Se connecter' }).isVisible()) return
+    await (await ouvrirCompte(page)).getByRole('menuitem', { name: 'Se déconnecter' }).click({ timeout: 5_000 })
+    await expect(page.getByRole('button', { name: 'Se connecter' })).toBeVisible({ timeout: 5_000 })
+  }).toPass({ timeout: 25_000 })
 }
 
 const PY = resolve('..', 'backend', '.venv', process.platform === 'win32' ? 'Scripts' : 'bin', 'python')

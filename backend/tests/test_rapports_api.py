@@ -740,3 +740,34 @@ def test_salaries_suit_la_periode(charge, make_client):
     assert jan and jan <= annee
     assert get(c, "salaries", du="2026-01").status_code == 422
     assert get(c, "salaries").status_code == 422
+
+
+def test_periodes_identiques_au_calcul_complet_par_perimetre(charge, make_client, db):
+    """`/rapports/periodes` en une requête : mêmes mois que le chargement complet de chaque mois,
+    selon le périmètre ; un mois ouvert sans ligne n'est pas listé."""
+    from app.kpi import chargement as ch
+    from app.models.auth import Utilisateur
+    from app.repos.scope import scope_for
+    from app.security.deps import to_principal
+
+    # Mars : une seule ligne, hors des périmètres SAV et VN ; avril : ouvert sans ligne
+    mars = [ligne(MOIS="Mars", MATRICULE="E3", Noms="Cy", Service="Administration", Site="Yaoundé",
+                  **{BR: 4000})]
+    lot = charge.post(f"{API}/imports", files={"fichier": ("m.xlsx", xlsx(mars), XLSX)}).json()
+    assert charge.post(f"{API}/imports/{lot['id']}/valider").status_code == 200
+    db.add(Periode(annee=2026, mois=4))
+    db.commit()
+    vus = {}
+    for email in (ADMIN, DRH, EQUIP, VN):
+        attendu = []
+        for per in db.scalars(select(Periode).order_by(Periode.annee, Periode.mois)):
+            pd = ch.charger_periode(db, scope_for(db, to_principal(db.scalar(
+                select(Utilisateur).where(Utilisateur.email == email)))), per.annee, per.mois)
+            if pd is not None and pd.lignes:
+                attendu.append({"annee": per.annee, "mois": per.mois})
+        r = make_client(email).get(f"{API}/rapports/periodes")
+        assert r.status_code == 200, email
+        assert r.json() == attendu, email
+        vus[email] = [x["mois"] for x in attendu]
+    assert vus[ADMIN] == [1, 2, 3]
+    assert vus[EQUIP] == [1, 2]

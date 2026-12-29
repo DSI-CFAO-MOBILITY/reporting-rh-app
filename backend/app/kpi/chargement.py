@@ -140,6 +140,21 @@ def exclues_a_date(db: Session, annee: int, mois: int) -> frozenset[str]:
     return frozenset(db.scalars(q))
 
 
+def periodes_avec_lignes(db: Session, scope: Scope) -> list[tuple[int, int]]:
+    """Mois ayant au moins une ligne de paie dans le périmètre : mêmes jointures et même filtre
+    que `charger_periode`, sans charger les montants de chaque mois."""
+    q = apply_scope(
+        select(Periode.annee, Periode.mois)
+        .join(SituationMensuelle, SituationMensuelle.periode_id == Periode.id)
+        .join(Salarie, Salarie.id == SituationMensuelle.salarie_id)
+        .join(Service, Service.id == SituationMensuelle.service_id)
+        .join(Site, Site.id == SituationMensuelle.site_id)
+        .join(Activite, Activite.id == SituationMensuelle.activite_id)
+        .join(TypeContrat, TypeContrat.id == SituationMensuelle.type_contrat_id),
+        scope, service=Service.libelle, site=Site.libelle)
+    return [tuple(r) for r in db.execute(q.distinct().order_by(Periode.annee, Periode.mois))]
+
+
 def charger_periode(db: Session, scope: Scope, annee: int, mois: int) -> PeriodeData | None:
     periode = db.scalar(select(Periode).where(Periode.annee == annee, Periode.mois == mois))
     if periode is None:

@@ -19,7 +19,7 @@ from app.kpi import charges as charges_kpi
 from app.kpi import exercice as ex
 from app.kpi import formules, moteur, secret
 from app.kpi.exercice import Calendrier
-from app.models.donnees import Periode, Salarie
+from app.models.donnees import Salarie
 from app.models.referentiel import Departement, Rubrique, Service
 from app.repos.scope import restreindre, scope_for
 from app.security import audit, debit
@@ -203,13 +203,7 @@ def _activite_tous(lignes) -> dict:
 @router.get("/periodes")
 def periodes(p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     authorize(p, "report:read")
-    scope = scope_for(db, p)
-    out = []
-    for per in db.scalars(select(Periode).order_by(Periode.annee, Periode.mois)):
-        pd = ch.charger_periode(db, scope, per.annee, per.mois)
-        if pd is not None and pd.lignes:
-            out.append({"annee": per.annee, "mois": per.mois})
-    return out
+    return [{"annee": a, "mois": m} for a, m in ch.periodes_avec_lignes(db, scope_for(db, p))]
 
 
 def _lignes_annee(db: Session, p: Principal, annee: int, calendrier: Calendrier = "civil"):
