@@ -60,6 +60,8 @@ class UserIn(BaseModel):
     fonction: str = ""
     permissions: list[Code] = []
     portee: PorteeIn = PorteeIn()
+    # Celui de la personne connectée : un compte et ses droits ne se créent qu'après confirmation.
+    mot_de_passe_actuel: str | None = None
 
     _email = field_validator("email")(_email_valide)
 
@@ -72,7 +74,7 @@ class UserPatch(BaseModel):
     fonction: str | None = None
     permissions: list[Code] | None = None
     portee: PorteeIn | None = None
-    # Celui de la personne connectée, exigé pour changer une adresse ou un mot de passe.
+    # Celui de la personne connectée, exigé pour changer une adresse, un mot de passe ou des droits.
     mot_de_passe_actuel: str | None = None
 
     _email = field_validator("email")(_email_valide)
@@ -255,6 +257,8 @@ def create_user(
     _check_droits(db, body.permissions, body.portee)
     _borner_droits(p, body.permissions, body.portee.tout)
     check_password(body.password, body.email, body.nom)
+    tentatives.confirmer_mot_de_passe(
+        db, p.user_id, body.mot_de_passe_actuel, "creation_compte_echec")
     u = Utilisateur(
         email=body.email.strip().lower(),
         nom=body.nom,
@@ -291,7 +295,8 @@ def update_user(
         raise HTTPException(409, "Impossible de désactiver son propre compte")
     _exiger_droits_inclus(p, u)
     email = body.email.strip().lower() if body.email is not None else u.email
-    if email != u.email or body.password is not None:
+    droits = body.permissions is not None or body.portee is not None
+    if email != u.email or body.password is not None or droits:
         tentatives.confirmer_mot_de_passe(
             db, p.user_id, body.mot_de_passe_actuel, "modification_compte_echec")
     avant = _user_dict(u)
@@ -339,8 +344,10 @@ def fermer_sessions(
 ) -> dict:
     """Déconnecte le compte partout (appareil perdu, départ)."""
     authorize(p, "users:write")
-    if db.get(Utilisateur, user_id) is None:
+    u = db.get(Utilisateur, user_id)
+    if u is None:
         raise HTTPException(404, "Utilisateur introuvable")
+    _exiger_droits_inclus(p, u)
     if user_id == p.user_id:  # le mot de passe y est redemandé
         raise HTTPException(422, "Pour votre propre compte, utilisez « Mes sessions »")
     n = sessions.revoquer_toutes(db, user_id)
@@ -358,6 +365,7 @@ def debloquer(
     u = db.get(Utilisateur, user_id)
     if u is None:
         raise HTTPException(404, "Utilisateur introuvable")
+    _exiger_droits_inclus(p, u)
     debloque = tentatives.effacer(db, u.email) > 0
     audit.record(db, p.user_id, "deblocage", "utilisateur", user_id, apres={"debloque": debloque})
     _commit(db)

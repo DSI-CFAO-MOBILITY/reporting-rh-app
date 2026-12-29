@@ -81,7 +81,7 @@ def test_comptes_limites_et_compte_restreint_refuse(make_client, db):
     """Gérer les listes exige l'accès à toutes les données : un compte limité n'y a pas accès ;
     les comptes limités à un service (en direct ou par son département) y sont cités."""
     email = courriel("restreint")
-    r = make_client(ADMIN).post("/api/v1/users", json={
+    r = make_client(ADMIN).post("/api/v1/users", json={"mot_de_passe_actuel": PW, 
         "email": email, "nom": "Restreint", "password": PW, "permissions": ["nominatif"],
         "portee": {"tout": False, "services": ["SAV PL"]}})
     assert r.status_code == 201, r.text

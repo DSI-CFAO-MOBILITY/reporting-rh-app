@@ -105,7 +105,7 @@ def test_api_consultation_sans_les_noms_ne_lit_aucun_nom(make_client, db):
     from tests.identites import courriel
     admin = make_client(ADMIN)
     lot = up(admin, [ligne(Noms="Jeanne Martin"), ligne(Noms="Paul Durand")]).json()
-    r = admin.post("/api/v1/users", json={"email": courriel("lect"), "nom": "lect", "password": PW,
+    r = admin.post("/api/v1/users", json={"mot_de_passe_actuel": PW, "email": courriel("lect"), "nom": "lect", "password": PW,
                                           "portee": {"tout": True}, "permissions": ["consultation"]})
     assert r.status_code == 201
     mot_de_passe_choisi(db, courriel("lect"))

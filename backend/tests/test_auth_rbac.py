@@ -17,6 +17,7 @@ NEW_USER = {
     "email": courriel("x"),
     "nom": "X",
     "password": PW,
+    "mot_de_passe_actuel": PW,
     "permissions": ["nominatif", "marge"],
     "portee": {"tout": True},
 }
@@ -159,10 +160,10 @@ def test_ecriture_refusee_non_auditee(make_client, db):
 
 def test_validations(make_client):
     admin = make_client(ADMIN)
-    assert admin.post(f"{API}/users", json={**NEW_USER, "password": "court"}).status_code == 422
+    assert admin.post(f"{API}/users", json={"mot_de_passe_actuel": PW, **NEW_USER, "password": "court"}).status_code == 422
     bad = {**NEW_USER, "portee": {"tout": False, "sites": ["Lune"]}}
     assert admin.post(f"{API}/users", json=bad).status_code == 422
-    assert admin.post(f"{API}/users", json={**NEW_USER, "email": ADMIN}).status_code == 409
+    assert admin.post(f"{API}/users", json={"mot_de_passe_actuel": PW, **NEW_USER, "email": ADMIN}).status_code == 409
     assert admin.delete(f"{API}/users/1").status_code == 409  # auto-suppression
     assert admin.delete(f"{API}/users/999").status_code == 404
 

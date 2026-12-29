@@ -155,7 +155,7 @@ def test_consultation_sans_les_noms_ne_telecharge_pas_les_fichiers(db, make_clie
     src, _ = coffre.ranger(db, NOM, b"contenu", "manuel")
     lot = _lot(db, "BrutFinal1026.csv", b"contenu", "pret", {"paie": "2026-10 → 2026-10"})
     for nom, droits in (("lect", ["consultation"]), ("lectnom", ["consultation", "nominatif"])):
-        r = admin.post("/api/v1/users", json={"email": courriel(nom), "nom": nom, "password": PW,
+        r = admin.post("/api/v1/users", json={"mot_de_passe_actuel": PW, "email": courriel(nom), "nom": nom, "password": PW,
                                               "portee": {"tout": True}, "permissions": droits})
         assert r.status_code == 201
         mot_de_passe_choisi(db, courriel(nom))

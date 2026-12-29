@@ -64,10 +64,12 @@ test('création : contrôles, modèle appliqué, droits envoyés', async () => {
   expect(await within(f).findByText('Indiquez le nom.')).toBeInTheDocument()
   expect(within(f).getByText('Adresse e-mail invalide.')).toBeInTheDocument()
   expect(within(f).getByText('12 caractères minimum.')).toBeInTheDocument()
+  expect(within(f).getByText('Saisissez votre mot de passe pour confirmer.')).toBeInTheDocument()
   fireEvent.change(within(f).getByRole('textbox', { name: 'Nom' }), { target: { value: 'Zoé Martin' } })
   fireEvent.change(within(f).getByRole('textbox', { name: 'Adresse e-mail' }), { target: { value: 'u2@exemple.invalid' } })
   fireEvent.change(within(f).getByLabelText(/Mot de passe provisoire/), { target: { value: 'provisoire12' } })
   fireEvent.click(within(f).getByRole('radio', { name: 'Lecteur global' }))
+  fireEvent.change(within(f).getByLabelText(/Votre mot de passe/), { target: { value: 'monsecret' } })
   expect(within(f).getByRole('checkbox', { name: 'Tout' })).toBeChecked()
   fireEvent.click(within(f).getByRole('button', { name: 'Créer le compte' }))
   expect(await within(f).findByText('Un compte utilise déjà cette adresse.')).toBeInTheDocument()
@@ -75,6 +77,7 @@ test('création : contrôles, modèle appliqué, droits envoyés', async () => {
   fireEvent.click(within(f).getByRole('button', { name: 'Créer le compte' }))
   await waitFor(() => expect(ecritures(appels)).toEqual([['POST', '/users', {
     email: 'zoe@exemple.invalid', nom: 'Zoé Martin', fonction: '', password: 'provisoire12', permissions: ['nominatif', 'marge'], portee: portee(true),
+    mot_de_passe_actuel: 'monsecret',
   }]]))
   expect(await screen.findByText('Compte de Zoé Martin créé.')).toBeInTheDocument()
 })
@@ -108,7 +111,11 @@ test('données visibles : sans « Tout », permissions qui l’exigent grisées 
   fireEvent.click(within(f).getByRole('checkbox', { name: 'Site Douala' }))
   expect(within(f).getByText(/plus aucune restriction de site, ce compte verra ces données pour tous les sites/)).toBeInTheDocument()
   fireEvent.click(within(f).getByRole('button', { name: 'Enregistrer' }))
-  await waitFor(() => expect(ecritures(appels)).toEqual([['PUT', '/users/2', { permissions: [], portee: portee(false, [10, 11]) }]]))
+  expect(await within(f).findByText('Saisissez votre mot de passe pour confirmer.')).toBeInTheDocument()
+  expect(ecritures(appels)).toEqual([])
+  fireEvent.change(within(f).getByLabelText(/Votre mot de passe/), { target: { value: 'monsecret' } })
+  fireEvent.click(within(f).getByRole('button', { name: 'Enregistrer' }))
+  await waitFor(() => expect(ecritures(appels)).toEqual([['PUT', '/users/2', { permissions: [], portee: portee(false, [10, 11]), mot_de_passe_actuel: 'monsecret' }]]))
 })
 
 test('son propre compte : avis, droits grisés, « Changer mon mot de passe », pas de Désactiver', async () => {
@@ -267,8 +274,9 @@ test('permission non accordable grisée une à une ; jamais envoyée', async () 
   expect(within(f).getByRole('checkbox', { name: 'Voir les noms et fiches individuelles' })).toBeDisabled()
   fireEvent.click(within(f).getByRole('checkbox', { name: 'Voir les noms et fiches individuelles' }))
   fireEvent.click(within(f).getByRole('checkbox', { name: 'Winpart' }))
+  fireEvent.change(within(f).getByLabelText(/Votre mot de passe/), { target: { value: 'monsecret' } })
   fireEvent.click(within(f).getByRole('button', { name: 'Enregistrer' }))
-  await waitFor(() => expect(ecritures(appels)).toEqual([['PUT', '/users/2', { permissions: [], portee: portee(false, [10, 11], ['Douala']) }]]))
+  await waitFor(() => expect(ecritures(appels)).toEqual([['PUT', '/users/2', { permissions: [], portee: portee(false, [10, 11], ['Douala']), mot_de_passe_actuel: 'monsecret' }]]))
 })
 
 test('seuil du secret statistique : lu, contrôlé (0 à 50), enregistré', async () => {

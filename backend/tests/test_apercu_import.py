@@ -101,7 +101,7 @@ def test_anomalies_nommees_doublon_unique_et_detail_ligne(make_client):
 def _compte(db, admin, nom, droits):
     from tests.conftest import PW, mot_de_passe_choisi
     from tests.identites import courriel
-    r = admin.post(f"{API}/users", json={"email": courriel(nom), "nom": nom, "password": PW,
+    r = admin.post(f"{API}/users", json={"mot_de_passe_actuel": PW, "email": courriel(nom), "nom": nom, "password": PW,
                                          "portee": {"tout": True}, "permissions": droits})
     assert r.status_code == 201, r.text
     mot_de_passe_choisi(db, courriel(nom))

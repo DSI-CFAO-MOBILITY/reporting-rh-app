@@ -22,7 +22,7 @@ def test_preference_lue_ecrite_effacee(make_client, db):
 
 def test_preference_propre_a_chaque_utilisateur(make_client, db):
     admin = make_client(ADMIN)
-    r = admin.post("/api/v1/users", json={"email": courriel("x"), "nom": "X", "password": PW,
+    r = admin.post("/api/v1/users", json={"mot_de_passe_actuel": PW, "email": courriel("x"), "nom": "X", "password": PW,
                                           "permissions": [], "portee": {"tout": True}})
     assert r.status_code in (200, 201), r.text
     admin.put(f"{API}/graphes.evolution", json={"valeur": ["ca"]})

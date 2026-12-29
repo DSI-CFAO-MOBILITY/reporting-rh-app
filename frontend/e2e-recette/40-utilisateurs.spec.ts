@@ -5,6 +5,7 @@ import { ADMIN, compte, connecter, courriel, lireJson, motDePasse, ONGLETS, TOUS
 // voit chaque nouveau compte dans l'application.
 const MDP = motDePasse()
 const CHOISI = motDePasse()
+const MDP_ADMIN = compte('admin').mdp
 const BASE_ONGLETS = ONGLETS
 const TOUS = TOUS_SERVICES
 
@@ -24,13 +25,15 @@ type Perimetre = { id: number; code: string; libelle: string; regles: { dimensio
 
 const utilisateurs = (r: APIRequestContext) => lireJson<User[]>(r, 'users')
 const utilisateur = async (r: APIRequestContext, email: string) => (await utilisateurs(r)).find((u) => u.email === email)
+// Créer un compte ou changer des droits redemande le mot de passe de la personne connectée (l'admin par défaut).
 const creer = (r: APIRequestContext, email: string, nom: string, droits: Droits, password = MDP) =>
-  r.post('api/v1/users', { data: { email, nom, password, ...droits } })
+  r.post('api/v1/users', { data: { email, nom, password, ...droits, mot_de_passe_actuel: MDP_ADMIN } })
 const TOUTES = ['comptes', 'consultation', 'import', 'journal', 'marge', 'nominatif', 'referentiel', 'saisie']
 const ADMIN_DROITS: Droits = { fonction: 'Administrateur RH', permissions: TOUTES, portee: { tout: true } }
 const GLOBAL: Portee = { tout: true }
 const portee = (p: Portee): Required<Portee> => ({ tout: false, perimetres: [], departements: [], services: [], sites: [], ...p })
-const modifier = (r: APIRequestContext, id: number, data: object) => r.put(`api/v1/users/${id}`, { data })
+const modifier = (r: APIRequestContext, id: number, data: object, actuel = MDP_ADMIN) =>
+  r.put(`api/v1/users/${id}`, { data: 'permissions' in data || 'portee' in data ? { ...data, mot_de_passe_actuel: actuel } : data })
 const journal = (r: APIRequestContext, query: string) => lireJson<Audit[]>(r, `audit?${query}`)
 
 const onglets = (page: Page) => page.getByRole('navigation', { name: 'Rapports' }).getByRole('link')
@@ -248,7 +251,7 @@ test.describe.serial('gestion des utilisateurs', () => {
     const u = (await utilisateur(page.request, EMAIL.anonyme))!
     // Changer un mot de passe redemande celui de l'administrateur connecté.
     expect((await modifier(page.request, u.id, { password: motDePasse() })).status()).toBe(400)
-    const confirme = { mot_de_passe_actuel: mdpDe(ADMIN) }
+    const confirme = { mot_de_passe_actuel: MDP_ADMIN }
     expect((await modifier(page.request, u.id, { password: 'court', ...confirme })).status()).toBe(422)
     const s = await session(browser, baseURL, EMAIL.anonyme)
     await s.context.close()
@@ -288,7 +291,7 @@ test.describe.serial('gestion des utilisateurs', () => {
     const soi = await modifier(s.page.request, temp.id, { actif: false })
     expect(soi.status()).toBe(409)
     expect(await soi.json()).toMatchObject({ detail: expect.stringContaining('son propre compte') })
-    expect((await modifier(s.page.request, temp.id, { permissions: ['marge'] })).status()).toBe(409)
+    expect((await modifier(s.page.request, temp.id, { permissions: ['marge'] }, MDP)).status()).toBe(409)
     await s.context.close()
     // Un autre gestionnaire peut le désactiver
     expect((await modifier(page.request, temp.id, { actif: false })).status()).toBe(200)

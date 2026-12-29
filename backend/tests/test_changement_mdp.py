@@ -173,7 +173,7 @@ def test_changement_sans_session(make_client):
 
 def test_admin_pose_un_mot_de_passe_provisoire_mais_pas_sur_son_compte(db, make_client):
     c = make_client(ADMIN)
-    cree = c.post("/api/v1/users", json={"email": courriel("n"), "nom": "N", "password": PW, **LECTEUR})
+    cree = c.post("/api/v1/users", json={"mot_de_passe_actuel": PW, "email": courriel("n"), "nom": "N", "password": PW, **LECTEUR})
     assert cree.status_code == 201, cree.text
     u = db.get(Utilisateur, cree.json()["id"])
     assert u.doit_changer_mdp is True

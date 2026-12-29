@@ -7,7 +7,7 @@ ADMIN = courriel("admin")
 
 
 def _lecteur(admin):
-    r = admin.post("/api/v1/users", json={"email": courriel("lecteur"), "nom": "Lecteur", "password": PW,
+    r = admin.post("/api/v1/users", json={"mot_de_passe_actuel": PW, "email": courriel("lecteur"), "nom": "Lecteur", "password": PW,
                                           "permissions": [], "portee": {"tout": True}})
     assert r.status_code in (200, 201), r.text
 

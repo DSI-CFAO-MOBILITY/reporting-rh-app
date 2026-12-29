@@ -239,9 +239,11 @@ export default function Utilisateurs() {
   const modifie = choisie ? Object.keys(patchDe(saisie, ini)).length > 0 || (saisie.reinit && !!saisie.password) : JSON.stringify(saisie) !== JSON.stringify(ini)
   const { setModifie } = garde
   useEffect(() => setModifie(ouverte && modifie), [ouverte, modifie, setModifie])
-  // Le serveur redemande le mot de passe de la personne connectée avant de changer une adresse ou un mot de passe.
-  const aConfirmer = (p: Omit<ComptePatch, 'id'> | null) => !!p && ('email' in p || 'password' in p)
-  const confirmer = choisie ? aConfirmer(patchDe(saisie, ini)) : false
+  // Le serveur redemande le mot de passe de la personne connectée pour créer un compte (null), changer une adresse,
+  // un mot de passe ou des droits.
+  const aConfirmer = (p: Omit<ComptePatch, 'id'> | null) =>
+    !p || 'email' in p || 'password' in p || 'permissions' in p || 'portee' in p
+  const confirmer = aConfirmer(choisie ? patchDe(saisie, ini) : null)
   const annuler = () => {
     if (!choisie) return fermer()
     setSaisie(ini)
@@ -278,6 +280,7 @@ export default function Utilisateurs() {
       if (!choisie) {
         const c = await creer.mutateAsync({
           email: saisie.email.trim(), nom: saisie.nom.trim(), fonction: saisie.fonction.trim(), password: saisie.password, ...droitsDe(saisie),
+          mot_de_passe_actuel: actuel,
         })
         id = c.id
       } else {
@@ -377,7 +380,7 @@ export default function Utilisateurs() {
               <p className="ligne-mdp"><button type="button" className="btn compact" onClick={ouvrirMdp}>Réinitialiser le mot de passe</button></p>
             )}
             {confirmer && (
-              <Champ id="u-actuel" lib="Votre mot de passe" req erreur={erreurs.actuel} aide="Demandé pour changer une adresse e-mail ou un mot de passe.">
+              <Champ id="u-actuel" lib="Votre mot de passe" req erreur={erreurs.actuel} aide={choisie ? 'Demandé pour changer une adresse e-mail, un mot de passe ou des droits.' : 'Demandé pour créer un compte.'}>
                 {(p) => <input {...p} type="password" autoComplete="current-password" value={actuel} onChange={(e) => { setActuel(e.target.value); setErreurs((x) => ({ ...x, actuel: undefined, serveur: undefined })) }} />}
               </Champ>
             )}

@@ -30,7 +30,7 @@ def test_consultation_sans_toutes_les_donnees_sans_effet():
 @pytest.fixture
 def super_client(db, make_client):
     admin = make_client(ADMIN)
-    r = admin.post(f"{API}/users", json={
+    r = admin.post(f"{API}/users", json={"mot_de_passe_actuel": PW, 
         "email": courriel("super.test"), "nom": "Super", "password": PW,
         "permissions": sorted(PERMS_SUPER), "portee": {"tout": True}})
     assert r.status_code == 201, r.text
@@ -99,18 +99,18 @@ def test_toute_route_d_ecriture_exige_une_action_d_ecriture():
     assert fautives == []
     assert vues == PERSONNELLES  # une exemption qui ne correspond plus à rien se voit
     from app.api.reglages import REGLAGES
-    assert all(perm.endswith(":write") for _, perm, _ in REGLAGES.values())
+    assert all(any(p.endswith(":write") for p in perms) for _, perms, _ in REGLAGES.values())
 
 
 def test_n_accorde_que_ses_propres_droits(super_client):
     c, _ = super_client
-    r = c.post(f"{API}/users", json={"email": courriel("pirate"), "nom": "P", "password": PW,
+    r = c.post(f"{API}/users", json={"mot_de_passe_actuel": PW, "email": courriel("pirate"), "nom": "P", "password": PW,
                                      "permissions": ["import", "saisie"], "portee": {"tout": True}})
     assert r.status_code == 403, r.text
-    r = c.post(f"{API}/users", json={"email": courriel("lecteur2"), "nom": "L", "password": PW,
+    r = c.post(f"{API}/users", json={"mot_de_passe_actuel": PW, "email": courriel("lecteur2"), "nom": "L", "password": PW,
                                      "permissions": ["nominatif"], "portee": {"tout": True}})
     assert r.status_code == 201, r.text
-    r = c.put(f"{API}/users/{r.json()['id']}", json={"permissions": ["nominatif", "referentiel"]})
+    r = c.put(f"{API}/users/{r.json()['id']}", json={"mot_de_passe_actuel": PW, "permissions": ["nominatif", "referentiel"]})
     assert r.status_code == 403, r.text
 
 
@@ -118,7 +118,7 @@ def test_ne_touche_pas_un_compte_plus_puissant(super_client):
     c, admin = super_client
     aid = admin.get(f"{API}/auth/me").json()["id"]
     for r in (c.put(f"{API}/users/{aid}", json={"password": "Autre-mdp-2026!"}),
-              c.put(f"{API}/users/{aid}", json={"permissions": ["nominatif"]}),
+              c.put(f"{API}/users/{aid}", json={"mot_de_passe_actuel": PW, "permissions": ["nominatif"]}),
               c.put(f"{API}/users/{aid}", json={"actif": False}),
               c.put(f"{API}/users/{aid}", json={"email": courriel("vole")}),
               c.delete(f"{API}/users/{aid}")):
@@ -129,7 +129,7 @@ def test_ne_touche_pas_un_compte_plus_puissant(super_client):
 def test_noms_masques_sans_voir_les_noms(db, make_client):
     """« Tout consulter » sans « Voir les noms » : lignes servies, noms retirés."""
     admin = make_client(ADMIN)
-    r = admin.post(f"{API}/users", json={
+    r = admin.post(f"{API}/users", json={"mot_de_passe_actuel": PW, 
         "email": courriel("consult.sans.noms"), "nom": "C", "password": PW,
         "permissions": ["consultation"], "portee": {"tout": True}})
     assert r.status_code == 201, r.text

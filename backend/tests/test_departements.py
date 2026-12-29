@@ -85,7 +85,7 @@ def test_service_rattache_detache_et_refus(db, make_client):
 
 def test_renommage_propage_alias_et_droits(db, make_client):
     c = make_client(ADMIN)
-    r = c.post(f"{API}/users", json={
+    r = c.post(f"{API}/users", json={"mot_de_passe_actuel": PW, 
         "email": courriel("w"), "nom": "W", "password": PW, "permissions": [],
         "portee": {"departements": ["Winpart"]}})
     assert r.status_code == 201, r.text
@@ -127,13 +127,13 @@ def test_scope_par_departement(db):
 
 def test_compte_departement_inconnu_refuse(db, make_client):
     c = make_client(ADMIN)
-    r = c.post(f"{API}/users", json={"email": courriel("z"), "nom": "Z", "password": PW,
+    r = c.post(f"{API}/users", json={"mot_de_passe_actuel": PW, "email": courriel("z"), "nom": "Z", "password": PW,
                                      "permissions": [], "portee": {"departements": ["Nul"]}})
     assert r.status_code == 422
-    r = c.post(f"{API}/users", json={"email": courriel("z"), "nom": "Z", "password": PW,
+    r = c.post(f"{API}/users", json={"mot_de_passe_actuel": PW, "email": courriel("z"), "nom": "Z", "password": PW,
                                      "permissions": [], "portee": {"departements": ["Winpart"]}})
     uid = r.json()["id"]
-    assert c.put(f"{API}/users/{uid}", json={"portee": {"services": ["SAV PL"]}}).status_code == 200
+    assert c.put(f"{API}/users/{uid}", json={"mot_de_passe_actuel": PW, "portee": {"services": ["SAV PL"]}}).status_code == 200
     assert c.get(f"{API}/users").json()
     u = next(x for x in c.get(f"{API}/users").json() if x["id"] == uid)
     assert u["portee"]["departements"] == [] and u["portee"]["services"] == ["SAV PL"]

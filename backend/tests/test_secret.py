@@ -118,7 +118,7 @@ def admin(make_client):
 
 @pytest.fixture()
 def lecteur(admin, make_client, db):
-    r = admin.post(f"{API}/users", json={"email": courriel("lecteur"), "nom": "L", "password": PW,
+    r = admin.post(f"{API}/users", json={"mot_de_passe_actuel": PW, "email": courriel("lecteur"), "nom": "L", "password": PW,
                                          "permissions": [], "portee": {"tout": True}})
     assert r.status_code in (200, 201), r.text
     mot_de_passe_choisi(db, courriel("lecteur"))
@@ -193,7 +193,7 @@ def test_seuil_reglable(admin, lecteur):
 def test_seuil_exige_aussi_le_droit_de_voir_les_noms(admin, make_client, db):
     """Gérer les comptes ne suffit pas pour lever le secret : il faut aussi voir les noms."""
     for nom, droits in (("gest", ["comptes"]), ("gestnom", ["comptes", "nominatif"])):
-        r = admin.post(f"{API}/users", json={"email": courriel(nom), "nom": nom, "password": PW,
+        r = admin.post(f"{API}/users", json={"mot_de_passe_actuel": PW, "email": courriel(nom), "nom": nom, "password": PW,
                                              "permissions": droits, "portee": {"tout": True}})
         assert r.status_code in (200, 201), r.text
         mot_de_passe_choisi(db, courriel(nom))

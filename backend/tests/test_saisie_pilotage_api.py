@@ -723,7 +723,7 @@ def test_journal_masque_la_marge_sans_droit_marge(make_client, db):
     c = make_client(ADMIN)
     saisir(c, "obj_ca_marge", [case(obj_ca="100", obj_marge="10")])
     saisir(c, "obj_activite", [case(obj_ventes="4")])
-    r = c.post(f"{API}/users", json={"email": courriel("j"), "nom": "J",
+    r = c.post(f"{API}/users", json={"mot_de_passe_actuel": PW, "email": courriel("j"), "nom": "J",
                                      "password": PW,
                                      "permissions": ["journal"], "portee": {"tout": True}})
     assert r.status_code == 201, r.text
@@ -930,7 +930,7 @@ def test_journal_masque_les_chiffres_du_conflit_sans_droit_marge(make_client, db
     c = make_client(ADMIN)
     cell = cellule_saisie(c, db)
     assert trancher(c, cell, "saisie").status_code == 200
-    r = c.post(f"{API}/users", json={"email": courriel("j"), "nom": "J",
+    r = c.post(f"{API}/users", json={"mot_de_passe_actuel": PW, "email": courriel("j"), "nom": "J",
                                      "password": PW,
                                      "permissions": ["journal"], "portee": {"tout": True}})
     assert r.status_code == 201, r.text
@@ -947,7 +947,7 @@ def test_journal_masque_les_chiffres_du_conflit_sans_droit_marge(make_client, db
 def test_regler_un_conflit_exige_le_droit_marge(make_client, db):
     c = make_client(ADMIN)
     cell = cellule_saisie(c, db)
-    r = c.post(f"{API}/users", json={"email": courriel("s"), "nom": "S",
+    r = c.post(f"{API}/users", json={"mot_de_passe_actuel": PW, "email": courriel("s"), "nom": "S",
                                      "password": PW,
                                      "permissions": ["saisie"], "portee": {"tout": True}})
     assert r.status_code == 201, r.text
