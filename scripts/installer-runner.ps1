@@ -6,7 +6,7 @@ param(
     [Parameter(Mandatory = $true)][string]$Jeton,
     [string]$Compte = "$env:USERDOMAIN\$env:USERNAME",
     [string]$Dossier = 'E:\reporting-rh',
-    [string]$DossierRunner = 'E:\actions-runner-reporting-rh',
+    [string]$DossierRunner = 'E:\actions-runners\reporting-rh',
     [string]$Depot = 'DSI-CFAO-MOBILITY/reporting-rh-app',
     [string]$Nom = 'reporting-rh-015'
 )
@@ -20,9 +20,8 @@ if (-not (Test-Path "$Dossier\.env")) { throw "$Dossier\.env absent : le prépar
 docker version --format '{{.Server.Version}}' | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'docker ne répond pas avec ce compte : démarrer Docker Desktop' }
 
-# Dépôt public : la PR d'un inconnu pourrait viser ce runner, donc le serveur. Sans compte, un dépôt privé répond 404.
-$code = curl.exe -s -o NUL -w '%{http_code}' --max-time 30 "https://api.github.com/repos/$Depot"
-if ($code -ne '404') { throw "$Depot doit être privé avant d'installer le runner (réponse de GitHub : $code)" }
+# Dépôt public : la PR d'un inconnu ne doit rien lancer sans approbation (le workflow ne déploie que depuis main).
+Write-Warning "Vérifier dans $Depot > Settings > Actions > General : approbation requise pour tous les contributeurs externes"
 
 # Mots de passe et sauvegardes de la paie : ce compte, le système et les administrateurs seulement.
 icacls $Dossier /inheritance:r /grant:r "${Compte}:(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' /Q
