@@ -90,7 +90,8 @@ export default function Login() {
       <div className="login-form-slider">
         <div className={`login-form-track${oubli ? ' is-oubli' : ''}`}>
           <div className="login-form-panel" role="group" aria-label="Connexion" inert={oubli} aria-hidden={oubli}>
-            <p className="login-card-lead">Veuillez saisir votre adresse e-mail et votre mot de passe pour vous connecter</p>
+            <h1 className="login-form-title">Connexion</h1>
+            <p className="login-form-sub">Avec votre adresse e-mail CFAO et votre mot de passe.</p>
             {error && (
               <div role="alert" className="alert">
                 {error}
@@ -98,7 +99,7 @@ export default function Login() {
             )}
             <form onSubmit={onSubmit} noValidate>
               <div className="field">
-                <label htmlFor="email" className="sr-only">
+                <label htmlFor="email">
                   Adresse e-mail
                 </label>
                 <input
@@ -106,7 +107,7 @@ export default function Login() {
                   ref={champConnexion}
                   type="email"
                   autoComplete="username"
-                  placeholder="Adresse e-mail"
+                  placeholder="prénom.nom@cfao.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                 />
@@ -114,8 +115,8 @@ export default function Login() {
               <ChampMotDePasse
                 id="password"
                 libelle="Mot de passe"
-                libelleMasque
-                placeholder="Mot de passe"
+               
+                placeholder="Votre mot de passe"
                 valeur={password}
                 onChange={setPassword}
                 autoComplete="current-password"
