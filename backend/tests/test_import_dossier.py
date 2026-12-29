@@ -1,6 +1,7 @@
 """Dossier de paie : liste des fichiers, analyse automatique ou à la demande, confinement, API."""
 
 from contextlib import nullcontext
+from pathlib import Path
 
 import pytest
 from fastapi import HTTPException
@@ -59,7 +60,29 @@ def test_lister_etats_et_fichiers_ignores(paie, db):
     assert (f["lot_id"], f["annee"], f["mois"]) == (lot.id, 2026, 9)
     assert f["taille"] > 0 and f["modifie_le"]
     service.valider_lot(db, admin_id(db), lot.id)
-    assert etats(db)["brutfinal0926.CSV"] == "importe"
+    assert "brutfinal0926.CSV" not in etats(db)  # importé : rangé dans importes/
+    assert (paie / dossier.IMPORTES / "brutfinal0926.CSV").is_file()
+
+
+def test_ranger_importes_garde_les_homonymes(paie, db):
+    lot = dossier.traiter(db, deposer(paie))
+    (paie / dossier.IMPORTES).mkdir()
+    (paie / dossier.IMPORTES / "BrutFinal1026.csv").write_bytes(b"ancien")
+    service.valider_lot(db, admin_id(db), lot.id)
+    ranges = sorted(p.name for p in (paie / dossier.IMPORTES).iterdir())
+    assert len(ranges) == 2 and ranges[0].startswith("BrutFinal1026-")
+    assert (paie / dossier.IMPORTES / "BrutFinal1026.csv").read_bytes() == b"ancien"
+    assert etats(db) == {}
+
+
+def test_ranger_importes_sans_droit_ecriture(paie, db, monkeypatch, caplog):
+    lot = dossier.traiter(db, deposer(paie))
+
+    def refus(*_):
+        raise PermissionError("lecture seule")
+    monkeypatch.setattr(Path, "rename", refus)
+    assert service.valider_lot(db, admin_id(db), lot.id).statut == "valide"
+    assert etats(db) == {"BrutFinal1026.csv": "importe"} and "Rangement" in caplog.text
 
 
 def test_lister_dossier_non_configure(db, monkeypatch):
@@ -99,6 +122,7 @@ def test_fichier_deja_valide_ignore_en_auto_et_409_en_manuel(paie, db):
     lot = dossier.traiter(db, "BrutFinal1026.csv")
     lot_id = lot.id
     service.valider_lot(db, admin_id(db), lot_id)
+    deposer(paie)  # rangé dans importes/ puis redéposé à l'identique
     assert dossier.traiter(db, "BrutFinal1026.csv") is None
     with pytest.raises(HTTPException) as e:
         dossier.traiter(db, "BrutFinal1026.csv", auto=False)
@@ -206,6 +230,7 @@ def test_api_analyser_avec_mois_puis_erreurs(paie, db, make_client):
         "export.csv": ("en_verification", lot["id"])}
     # validé, le fichier ne se réimporte pas
     assert c.post(f"/api/v1/imports/{lot['id']}/valider").json()["statut"] == "valide"
+    deposer(paie, "export.csv")  # rangé dans importes/ puis redéposé à l'identique
     r = c.post(f"{API}/export.csv", params={"annee": 2026, "mois": 7})
     assert r.status_code == 409 and r.json()["detail"]["lot_id"] == lot["id"]
     assert c.post(f"{API}/export.csv", params={"annee": 2026, "mois": 13}).status_code == 422

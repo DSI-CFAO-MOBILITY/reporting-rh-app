@@ -1042,6 +1042,8 @@ def valider_lot(db: Session, user_id: int | None, lot_id: int, garder: set[Cle] 
         if commit:
             notifications.lot_publie(db, lot)
         db.commit() if commit else db.flush()
+        if commit:
+            _ranger(db, lot)
         return lot
 
     cles_periodes = {(r.annee, r.mois) for r in rows}
@@ -1184,7 +1186,16 @@ def valider_lot(db: Session, user_id: int | None, lot_id: int, garder: set[Cle] 
     if commit:
         notifications.lot_publie(db, lot)
     db.commit() if commit else db.flush()
+    if commit:
+        _ranger(db, lot)
     return lot
+
+
+def _ranger(db: Session, lot: LotImport) -> None:
+    """Lot du dossier validé : son fichier part dans `importes/` (import local : dossier importe service)."""
+    if lot.origine == "dossier":
+        from app.imports import dossier
+        dossier.ranger_importes(db)
 
 
 def annuler_lot(db: Session, user_id: int, lot_id: int) -> LotImport:

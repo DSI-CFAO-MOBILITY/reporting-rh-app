@@ -1,7 +1,8 @@
 """Dossier de paie : les fichiers `BrutFinalMMAA.csv` déposés dans IMPORT_DIR sont détectés puis analysés.
 
 L'analyse crée un lot « en vérification » : rien n'est visible tant que l'administrateur n'a pas validé
-(flux de validation inchangé). Le dossier n'est jamais modifié (lecture seule). Détection à l'événement
+(flux de validation inchangé). Un fichier importé (lot validé) part dans le sous-dossier `importes/` :
+c'est le marqueur visible des déposants. Détection à l'événement
 (watchdog) et passage de secours périodique. Un partage réseau ou un dossier monté dans Docker sous Windows ne
 transmet pas les avis du système : IMPORT_SCRUTATION_SECONDES > 0 relit alors le dossier à ce rythme."""
 
@@ -32,6 +33,7 @@ from app.models.imports import LotImport
 LOG = logging.getLogger("app.imports.dossier")
 
 DELAI_STABILITE = 1.0  # secondes entre deux lectures de la taille d'un fichier
+IMPORTES = "importes"  # sous-dossier des fichiers importés
 CLE_VERROU = 727_061  # verrou PostgreSQL : un seul processus surveille le dossier
 _PASSAGE = "\0passage"  # tâche « passage complet » dans la file de travail (un nom de fichier n'a pas de \0)
 
@@ -213,9 +215,33 @@ def traiter(db: Session, nom: str, annee: int | None = None, mois: int | None = 
     return lot
 
 
+def ranger_importes(db: Session, dossier: str | Path | None = None) -> int:
+    """Déplace dans `importes/` les fichiers dont le contenu a été importé ; renvoie le nombre déplacé.
+    Échec (droits, montage en lecture seule) : journalisé, le fichier reste, l'état « importé » le protège
+    déjà d'un second import, et le passage suivant réessaie."""
+    racine = _racine(dossier)
+    if racine is None:
+        return 0
+    nb = 0
+    try:
+        importes = [f["nom"] for f in lister(db, racine) if f["etat"] == "importe"]
+        for nom in importes:
+            cible = racine / IMPORTES / nom
+            if cible.exists():  # même nom déjà rangé (fichier corrigé) : on garde les deux
+                cible = cible.with_stem(f"{cible.stem}-{datetime.now(UTC):%Y%m%d-%H%M%S}")
+            cible.parent.mkdir(exist_ok=True)
+            (racine / nom).rename(cible)
+            nb += 1
+            LOG.info("Fichier %s importé : rangé dans %s/", nom, IMPORTES)
+    except OSError:
+        LOG.warning("Rangement des fichiers importés impossible (droits d'écriture ?)", exc_info=True)
+    return nb
+
+
 def passage(db_factory=SessionLocal, dossier: str | Path | None = None) -> int:
-    """Analyse tous les fichiers à traiter du dossier ; renvoie le nombre de lots créés."""
+    """Range les fichiers importés puis analyse ceux à traiter ; renvoie le nombre de lots créés."""
     with db_factory() as db:
+        ranger_importes(db, dossier)
         a_traiter = [f["nom"] for f in lister(db, dossier) if f["etat"] == "a_traiter"]
     nb = 0
     for nom in a_traiter:

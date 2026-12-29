@@ -82,9 +82,9 @@ services:
       IMPORT_SCRUTATION_SECONDES: ${IMPORT_SCRUTATION_SECONDES:-0}
       # En-têtes X-Forwarded-* acceptés seulement depuis le réseau `public` (conteneur web).
       FORWARDED_ALLOW_IPS: ${RESEAU_PUBLIC:-172.31.250.0/24}
-    # Dossier de dépôt de la paie, monté en lecture seule (voir .env.example).
+    # Dossier de dépôt de la paie ; écriture pour ranger les fichiers importés dans importes/ (voir .env.example).
     volumes:
-      - ${IMPORT_DIR:-./import}:/data/import:ro
+      - ${IMPORT_DIR:-./import}:/data/import
     depends_on:
       db:
         condition: service_healthy
