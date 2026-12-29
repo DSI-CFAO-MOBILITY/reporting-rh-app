@@ -17,7 +17,10 @@ const message = (page: Page) => page.locator('.toast-admin')
 const ligne = (page: Page, matricule: string) => page.getByRole('row', { name: new RegExp(`^${matricule}\\b`) })
 
 async function ouvrirEmployes(page: Page) {
+  // Liste reçue avant d'agir : le contrôle du matricule à l'écran s'appuie sur elle
+  const presence = page.waitForResponse((r) => r.url().includes('/api/v1/salaries/presence') && r.ok())
   await page.goto('admin/employes')
+  await presence
   await expect(page.getByRole('heading', { level: 1, name: 'Employés', exact: true })).toBeVisible()
   await expect(page.getByRole('table')).toBeVisible()
 }
