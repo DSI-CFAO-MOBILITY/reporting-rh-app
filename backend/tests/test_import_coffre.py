@@ -122,7 +122,7 @@ def test_copie_modifiee_et_nom_repris_rangee_dans_refuses(paie, db, monkeypatch)
     assert {x.name for x in paie.iterdir()} == {nom, dossier.REFUSES}  # rien de caché laissé
     assert [x.read_bytes() for x in (paie / dossier.REFUSES).iterdir()] == [b"copie modifiee"]
     assert db.scalar(select(func.count()).select_from(Notification)
-                     .where(Notification.type == "fichier_refuse")) == 1
+                     .where(Notification.type == "fichier_refuse")) == 2  # admin RH et super admin
 
 
 def test_fichiers_deposes_ensemble_tous_analyses_au_premier_avis(paie, db):  # noqa: F811

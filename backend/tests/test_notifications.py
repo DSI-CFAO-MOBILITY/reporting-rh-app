@@ -15,6 +15,7 @@ from tests.test_import_paie import employe, envoyer, poser_poste
 API = "/api/v1"
 ADMIN, DRH = courriel("admin"), courriel("drh")
 SAV, PNEU = courriel("dir.technique"), courriel("dc.pneumatique")
+SUPER = courriel("super")
 
 
 @pytest.fixture()
@@ -70,29 +71,65 @@ def test_apercu_sans_commit_ne_notifie_rien(db, make_client, lot):
 
     service.valider_lot(db, uid(db, ADMIN), lot, commit=False)
     db.rollback()
-    assert db.scalar(select(Notification.id)) is None
+    assert db.scalar(select(Notification.id).where(Notification.type != "lot_recu")) is None
 
 
-def test_fichier_recu_notifie_les_admins(db, lot):
-    n = notifs(db, ADMIN)
-    assert n == []  # le dépôt manuel ne notifie pas : seul le dossier le fait
-    obj = db.get(LotImport, lot)
-    notifications.lot_recu(db, obj)
+def test_depot_manuel_previent_les_autres_pas_l_auteur(db, lot):
+    assert notifs(db, ADMIN) == []  # l'auteur de l'envoi n'est pas prévenu
+    sup = notifs(db, SUPER)  # le super administrateur l'est
+    assert len(sup) == 1 and sup[0].type == "lot_recu"
+    assert sup[0].texte == "Prêt pour l’aperçu. Envoyé par Administrateur RH."
+    assert notifs(db, DRH) == []  # lecteur : rien
+    notifications.lot_recu(db, db.get(LotImport, lot))  # dossier : tout le monde
     db.commit()
     recu = notifs(db, ADMIN)
     assert len(recu) == 1 and recu[0].titre.startswith("Fichier reçu : ")
     assert recu[0].texte == "Prêt pour l’aperçu" and recu[0].lien == notifications.LIEN_IMPORT
 
 
-def test_fichier_recu_mail_aux_admins_abonnes(db, make_client, lot, monkeypatch):
+@pytest.fixture()
+def boite(monkeypatch):
     envoyes = []
     monkeypatch.setattr(settings, "SMTP_HOST", "smtp.exemple.invalid")
-    monkeypatch.setattr(mail, "envoyer",
-                        lambda dest, sujet, texte, html=None: envoyes.append((dest, sujet)) or True)
-    make_client(ADMIN).put(f"{API}/notifications/preferences", json={"notif_mail": True})
+    monkeypatch.setattr(mail, "envoyer", lambda dest, sujet, texte, html=None:
+                        envoyes.append((dest, sujet, texte)) or True)
+    return envoyes
+
+
+def test_depot_manuel_mail_aux_autres_abonnes_par_defaut(db, make_client, boite):
+    poser_poste(db)
+    r = envoyer(make_client(ADMIN), [employe()])
+    assert r.status_code == 201, r.text
+    assert [d for d, *_ in boite] == [SUPER]  # abonné par défaut ; l'auteur n'a rien
+    assert "Administrateur RH" in boite[0][2]
+    assert "/desabonnement#jeton=" in boite[0][2]  # le super admin coupe lui-même
+
+
+def test_passage_du_dossier_un_seul_recapitulatif(db, make_client, lot, boite):
+    from contextlib import nullcontext
+
+    obj = db.get(LotImport, lot)
+    with notifications.recapitulatif(lambda: nullcontext(db)):
+        notifications.lot_recu(db, obj)
+        notifications.lot_recu(db, obj)
+        assert boite == []  # rien avant la fin du passage
+    assert sorted(d for d, *_ in boite) == [ADMIN, SUPER]
+    assert all(t.count(obj.fichier_nom) == 2 for *_, t in boite)
+    # L'administrateur RH n'a pas de lien de désabonnement : seul un gestionnaire des comptes coupe.
+    assert "#jeton=" not in next(t for d, _, t in boite if d == ADMIN)
+
+
+def test_mail_de_depot_coupe(db, lot, boite):
+    u = db.get(Utilisateur, uid(db, SUPER))
+    u.notif_depot = False
+    db.commit()
     notifications.lot_recu(db, db.get(LotImport, lot))
-    assert [d for d, _ in envoyes] == [ADMIN]  # DRH admin non abonné : rien
-    assert "fichier reçu" in envoyes[0][1]
+    assert [d for d, *_ in boite] == [ADMIN]
+
+
+def test_periode_de_plusieurs_mois():
+    assert notifications.periode([(2027, 1), (2027, 2)]) == "de janvier et février 2027"
+    assert notifications.periode([(2026, 12)]) == "de décembre 2026"
 
 
 def test_mail_bloque_hors_liste_autorisee(monkeypatch):
@@ -128,7 +165,8 @@ def test_notifications_reservees_aux_connectes(make_client):
 
 def test_preferences_mail(db, make_client, lot):
     c = make_client(SAV)
-    assert c.get(f"{API}/notifications/preferences").json() == {"notif_mail": False}
+    assert c.get(f"{API}/notifications/preferences").json() == {"notif_mail": True}  # par défaut
+    assert c.put(f"{API}/notifications/preferences", json={"notif_mail": False}).status_code == 200
     r = c.put(f"{API}/notifications/preferences", json={"notif_mail": True})
     assert r.status_code == 200 and r.json() == {"notif_mail": True}
     db.expire_all()
@@ -155,6 +193,23 @@ def test_desabonnement_par_jeton(db, make_client, lot):
     assert db.scalar(select(AuditEvent.id).where(AuditEvent.action == "notif_mail_desabonnement"))
 
 
+def test_desabonnement_des_depots(db, make_client):
+    sans_session = make_client()
+    j = notifications.jeton_desabonnement(uid(db, SUPER), "depot")
+    assert notifications.lire_jeton(j) is None  # pas un jeton des publications
+    r = sans_session.post(f"{API}/notifications/desabonner", json={"jeton": j})
+    assert r.status_code == 200 and r.json()["canal"] == "depot"
+    db.expire_all()
+    u = db.get(Utilisateur, uid(db, SUPER))
+    assert u.notif_depot is False and u.notif_mail is True
+    # L'administrateur RH ne coupe pas lui-même ces mails.
+    j = notifications.jeton_desabonnement(uid(db, ADMIN), "depot")
+    assert sans_session.post(f"{API}/notifications/desabonner", json={"jeton": j}
+                             ).status_code == 403
+    db.expire_all()
+    assert db.get(Utilisateur, uid(db, ADMIN)).notif_depot is True
+
+
 def test_jeton_lie_a_l_utilisateur_et_url_en_fragment():
     j = notifications.jeton_desabonnement(7)
     assert notifications.lire_jeton(j) == 7
@@ -167,11 +222,11 @@ def test_mail_envoye_une_seule_fois(db, make_client, lot, monkeypatch):
     monkeypatch.setattr(settings, "SMTP_HOST", "smtp.exemple.invalid")
     monkeypatch.setattr(mail, "envoyer",
                         lambda dest, sujet, texte, html=None: envoyes.append((dest, texte)) or True)
-    make_client(SAV).put(f"{API}/notifications/preferences", json={"notif_mail": True})
     publier(make_client, lot)
     r = envoyer(make_client(ADMIN), [employe(Matricule="E002")])
     publier(make_client, r.json()["id"])
-    assert [d for d, _ in envoyes] == [SAV]
+    envoyes = [(d, t) for d, t in envoyes if d == SAV]
+    assert len(envoyes) == 1
     assert "/desabonnement#jeton=" in envoyes[0][1]
     # Le jeton aléatoire peut contenir « 150 » : seul le texte hors lien compte.
     assert "150" not in envoyes[0][1].split("#jeton=")[0]

@@ -359,7 +359,7 @@ def traiter_recu(db: Session, source_id: int, annee: int | None = None, mois: in
     LOG.info("Fichier %r analysé : lot %s (%s)", nom, lot.id,
              (lot.stats or {}).get("fichier", {}).get("code") or lot.statut)
     try:
-        notifications.lot_recu(db, lot)
+        notifications.lot_recu(db, lot, auteur_id=None if auto else user_id)
         db.commit()
     except Exception:
         db.rollback()
@@ -383,14 +383,16 @@ def _ordre(f: dict) -> tuple:
 def passage(db_factory=SessionLocal, dossier: str | Path | None = None) -> int:
     """Reçoit tout le dépôt puis analyse tous les fichiers reçus à traiter ; renvoie le nombre de lots créés."""
     # Par mois croissant : plusieurs mois déposés ensemble sont lus dans l'ordre (mois attendu cohérent).
-    with db_factory() as db:
-        recevoir_tout(db, dossier)
-        a_traiter = [f["id"] for f in sorted(lister(db, dossier), key=_ordre) if f["etat"] == "a_traiter"]
-    nb = 0
-    for source_id in a_traiter:
+    with notifications.recapitulatif(db_factory):
         with db_factory() as db:
-            if traiter_recu(db, source_id, dossier=dossier) is not None:
-                nb += 1
+            recevoir_tout(db, dossier)
+            a_traiter = [f["id"] for f in sorted(lister(db, dossier), key=_ordre)
+                         if f["etat"] == "a_traiter"]
+        nb = 0
+        for source_id in a_traiter:
+            with db_factory() as db:
+                if traiter_recu(db, source_id, dossier=dossier) is not None:
+                    nb += 1
     return nb
 
 
@@ -462,7 +464,7 @@ class Surveillance:
                 if tache == _PASSAGE:
                     passage(self._db_factory, self._racine)
                 else:
-                    with self._db_factory() as db:
+                    with notifications.recapitulatif(self._db_factory), self._db_factory() as db:
                         traiter(db, tache, dossier=self._racine)
             except Exception:
                 LOG.exception("Surveillance du dossier de paie : traitement de %r en échec", tache)

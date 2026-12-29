@@ -1,4 +1,5 @@
 import io
+import logging
 from collections import Counter
 from datetime import datetime
 from urllib.parse import quote
@@ -10,6 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import case, select
 from sqlalchemy.orm import Session
 
+from app import notifications
 from app.api.rapports import _mensuel
 from app.core import heure
 from app.db.session import get_db
@@ -24,6 +26,7 @@ from app.security import audit
 from app.security.deps import current_principal, limite_fichiers
 from app.security.policy import Principal, authorize, is_allowed, masquer_noms
 
+LOG = logging.getLogger(__name__)
 router = APIRouter(prefix="/imports", tags=["imports"])
 
 
@@ -47,6 +50,11 @@ def creer_lot(
         lot = service.analyser(db, p.user_id, nom, contenu, reprise, annee, mois,
                                confirme=confirme and bool(annee and mois))
     db.commit()
+    try:
+        notifications.lot_recu(db, lot, auteur_id=p.user_id)
+    except Exception:
+        db.rollback()
+        LOG.exception("Notification du lot %s impossible", lot.id)
     return service.lot_dict(lot)
 
 

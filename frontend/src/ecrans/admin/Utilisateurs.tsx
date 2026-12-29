@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  useComptes, useCreerCompte, useDebloquer, useEnregistrerSeuil, useSeuilSecret, useModifierCompte, usePerimetres, type Compte, type ComptePatch, type Perimetre, type Portee,
+  useComptes, useCreerCompte, useDebloquer, useRenvoyerInvitation, useEnregistrerSeuil, useSeuilSecret, useModifierCompte, usePerimetres, type Compte, type ComptePatch, type Perimetre, type Portee,
 } from '../../api/admin'
 import { ApiError } from '../../api/client'
 import { normNom } from '../../api/referentiels'
@@ -40,7 +40,11 @@ interface Saisie extends Portee {
   password: string
   /** Champ « Nouveau mot de passe provisoire » ouvert. */
   reinit: boolean
+  /** Création : lien d'invitation par e-mail au lieu d'un mot de passe provisoire. */
+  inviter: boolean
   actif: boolean
+  notif_mail: boolean
+  notif_depot: boolean
   permissions: string[]
 }
 type Erreurs = Partial<Record<'nom' | 'email' | 'password' | 'actuel' | 'serveur', string>>
@@ -57,7 +61,10 @@ function saisieDe(c?: Compte): Saisie {
     fonction: c?.fonction ?? '',
     password: '',
     reinit: false,
+    inviter: !c,
     actif: c?.actif ?? true,
+    notif_mail: c?.notif_mail ?? true,
+    notif_depot: c?.notif_depot ?? true,
     permissions: c ? c.permissions : modele.permissions,
     ...(c?.portee ?? { ...VIDE_PORTEE, tout: modele.tout }),
   }
@@ -80,6 +87,8 @@ function patchDe(s: Saisie, ini: Saisie): Omit<ComptePatch, 'id'> {
   if (s.email.trim().toLowerCase() !== ini.email) p.email = s.email.trim()
   if (s.fonction.trim() !== ini.fonction) p.fonction = s.fonction.trim()
   if (s.actif !== ini.actif) p.actif = s.actif
+  if (s.notif_mail !== ini.notif_mail) p.notif_mail = s.notif_mail
+  if (s.notif_depot !== ini.notif_depot) p.notif_depot = s.notif_depot
   if (s.reinit && s.password) p.password = s.password
   if (JSON.stringify(droitsDe(s)) !== JSON.stringify(droitsDe(ini))) Object.assign(p, droitsDe(s))
   return p
@@ -127,6 +136,7 @@ export default function Utilisateurs() {
   const creer = useCreerCompte()
   const modifier = useModifierCompte()
   const deblocage = useDebloquer()
+  const invitation = useRenvoyerInvitation()
   const [actuel, setActuel] = useState('')
   const qc = useQueryClient()
   const chargement = useChargement(q.isLoading, !!q.data)
@@ -221,6 +231,11 @@ export default function Utilisateurs() {
     const champ = DIMS.find((d) => d[0] === k)![1]
     maj({ ...base, tout: false, [champ]: coche ? [...base[champ], valeur] : base[champ].filter((x) => x !== valeur) })
   }
+  // Dépôts de fichiers : prévenus ceux qui importent ou gèrent les comptes ; qui importe ne coupe pas ses propres mails.
+  const actionsSaisie = actionsDe(saisie.permissions, saisie.tout)
+  const importe = actionsSaisie.includes('import:write')
+  const recoitDepots = importe || actionsSaisie.includes('users:write')
+  const depotFige = soi && importe && saisie.notif_depot
   const rienVisible = !saisie.tout && !visiblesChoisies.length
   // Retirer toute une nature (tous les sites cochés, par exemple) élargit l'accès : le serveur ne croise plus dessus.
   const avant = initiale && !initiale.tout ? restrictions(initiale, perimetres.data) : null
@@ -271,7 +286,7 @@ export default function Utilisateurs() {
     if (!saisie.nom.trim()) e.nom = 'Indiquez le nom.'
     if (!EMAIL_RE.test(saisie.email.trim())) e.email = 'Adresse e-mail invalide.'
     else if (comptes.some((c) => c.id !== choisie?.id && c.email === saisie.email.trim().toLowerCase())) e.email = 'Un compte utilise déjà cette adresse.'
-    const refusMdp = !choisie || saisie.reinit ? erreurMdp(saisie.password) : null
+    const refusMdp = (!choisie && !saisie.inviter) || saisie.reinit ? erreurMdp(saisie.password) : null
     if (refusMdp) e.password = refusMdp
     if (aConfirmer(patch) && !actuel) e.actuel = 'Saisissez votre mot de passe pour confirmer.'
     if (Object.keys(e).length) {
@@ -279,13 +294,17 @@ export default function Utilisateurs() {
       return false
     }
     let id = choisie?.id
+    let invitee: string | undefined
     try {
       if (!choisie) {
         const c = await creer.mutateAsync({
-          email: saisie.email.trim(), nom: saisie.nom.trim(), fonction: saisie.fonction.trim(), password: saisie.password, ...droitsDe(saisie),
+          email: saisie.email.trim(), nom: saisie.nom.trim(), fonction: saisie.fonction.trim(),
+          ...(saisie.inviter ? { inviter: true } : { inviter: false, password: saisie.password }), ...droitsDe(saisie),
           mot_de_passe_actuel: actuel,
         })
         id = c.id
+        if (c.invitation === 'envoyee') invitee = ` Invitation envoyée à ${c.email}.`
+        else if (c.invitation === 'non_envoyee') invitee = ' L’invitation n’a pas pu partir : utilisez « Renvoyer l’invitation » dans sa fiche.'
       } else {
         await modifier.mutateAsync({ id: choisie.id, ...patch, ...(aConfirmer(patch) ? { mot_de_passe_actuel: actuel } : {}) })
         // Nom et fonction du menu profil.
@@ -301,7 +320,7 @@ export default function Utilisateurs() {
     }
     if (!choisie) setNouvelle(String(id))
     fermer(id)
-    msg.afficher(choisie ? `${saisie.nom.trim()} : modifications enregistrées.` : `Compte de ${saisie.nom.trim()} créé.`)
+    msg.afficher(choisie ? `${saisie.nom.trim()} : modifications enregistrées.` : `Compte de ${saisie.nom.trim()} créé.${invitee ?? ''}`)
     return true
   }
 
@@ -311,6 +330,17 @@ export default function Utilisateurs() {
     try {
       const r = await deblocage.mutateAsync(c.id)
       msg.afficher(r.debloque ? `Connexion de ${c.nom} débloquée.` : `Aucun blocage en cours pour ${c.nom}.`)
+    } catch (err) {
+      setErreurs({ serveur: message(err) })
+    }
+  }
+
+  // ---- invitation : nouveau lien de connexion, les anciens cessent de marcher ----
+  const renvoyer = async (c: Compte) => {
+    setErreurs({})
+    try {
+      const r = await invitation.mutateAsync(c.id)
+      msg.afficher(r.invitation === 'envoyee' ? `Invitation envoyée à ${c.email}.` : `L’invitation n’a pas pu partir à ${c.email}. Vérifiez la messagerie dans les réglages.`)
     } catch (err) {
       setErreurs({ serveur: message(err) })
     }
@@ -377,7 +407,17 @@ export default function Utilisateurs() {
             <Champ id="u-fonction" lib="Fonction" lecture={ficheLecture} valeur={saisie.fonction} aide="La fonction est un libellé affiché ; elle ne donne aucun droit.">
               {(p) => <input {...p} value={saisie.fonction} autoComplete="off" onChange={(e) => maj({ fonction: e.target.value })} />}
             </Champ>
-            {!choisie ? champMotDePasse('u-mdp', 'Mot de passe provisoire') : ficheLecture ? null : soi ? (
+            {!choisie ? (
+              <>
+                <label className="admin-case">
+                  <input type="checkbox" checked={saisie.inviter} onChange={(e) => maj({ inviter: e.target.checked, password: '' })} />
+                  Envoyer l’invitation par e-mail
+                </label>
+                {saisie.inviter
+                  ? <p className="note">La personne reçoit un lien valable 7 jours pour choisir son mot de passe.</p>
+                  : champMotDePasse('u-mdp', 'Mot de passe provisoire')}
+              </>
+            ) : ficheLecture ? null : soi ? (
               <p className="ligne-mdp"><Link className="btn lien compact" to="/changer-mot-de-passe?next=/admin/utilisateurs">Changer mon mot de passe <span className="chev" aria-hidden="true">›</span></Link></p>
             ) : saisie.reinit ? champMotDePasse('u-mdp', 'Nouveau mot de passe provisoire') : (
               <p className="ligne-mdp"><button type="button" className="btn compact" onClick={ouvrirMdp}>Réinitialiser le mot de passe</button></p>
@@ -407,6 +447,23 @@ export default function Utilisateurs() {
             ))}
           </div>
           {aideVisibles && <p className="note">{aideVisibles}</p>}
+        </fieldset>
+        <fieldset disabled={ficheLecture}>
+          <legend>E-mails</legend>
+          <div className="fiche-cases">
+            <label>
+              <input type="checkbox" checked={saisie.notif_mail} onChange={(e) => maj({ notif_mail: e.target.checked })} />
+              <span>Mail à chaque publication de données</span>
+            </label>
+            {recoitDepots && (
+              <label>
+                <input type="checkbox" checked={saisie.notif_depot} disabled={depotFige} aria-describedby={depotFige ? 'u-depot' : undefined}
+                  onChange={(e) => maj({ notif_depot: e.target.checked })} />
+                <span>Mail à chaque dépôt de fichier</span>
+              </label>
+            )}
+          </div>
+          {depotFige && <p className="note" id="u-depot">Ces mails se coupent depuis un autre compte qui gère les comptes.</p>}
         </fieldset>
         <fieldset disabled={ficheLecture}>
           <legend>Permissions</legend>
@@ -443,6 +500,11 @@ export default function Utilisateurs() {
             <button type="button" className="btn compact" disabled={envoi || deblocage.isPending} onClick={() => void debloquer(choisie)}>
               Débloquer la connexion
             </button>
+            {choisie.actif && choisie.doit_changer_mdp && (
+              <button type="button" className="btn compact" disabled={envoi || invitation.isPending} onClick={() => void renvoyer(choisie)}>
+                Renvoyer l’invitation
+              </button>
+            )}
           </div>
         )}
       </form>

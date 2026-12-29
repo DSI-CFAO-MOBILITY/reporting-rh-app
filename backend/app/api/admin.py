@@ -1,4 +1,6 @@
 import re
+import secrets
+from datetime import UTC, datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -7,6 +9,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app import notifications
 from app.api.pilotage import GROUPES_MARGE
 from app.db.session import get_db
 from app.models.auth import (
@@ -56,7 +59,9 @@ def _email_valide(v: str | None) -> str | None:
 class UserIn(BaseModel):
     email: str
     nom: str
-    password: str
+    # Sans mot de passe, l'invitation par e-mail est obligatoire (la personne choisit le sien).
+    password: str | None = None
+    inviter: bool = False
     fonction: str = ""
     permissions: list[Code] = []
     portee: PorteeIn = PorteeIn()
@@ -72,6 +77,8 @@ class UserPatch(BaseModel):
     actif: bool | None = None
     password: str | None = None
     fonction: str | None = None
+    notif_mail: bool | None = None
+    notif_depot: bool | None = None
     permissions: list[Code] | None = None
     portee: PorteeIn | None = None
     # Celui de la personne connectée, exigé pour changer une adresse, un mot de passe ou des droits.
@@ -149,6 +156,8 @@ def _user_dict(u: Utilisateur) -> dict:
         "fonction": u.fonction,
         "actif": u.actif,
         "doit_changer_mdp": u.doit_changer_mdp,
+        "notif_mail": u.notif_mail,
+        "notif_depot": u.notif_depot,
         "permissions": sorted(x.permission for x in u.permissions),
         "portee": {
             "tout": portee.tout,
@@ -256,15 +265,21 @@ def create_user(
     authorize(p, "users:write")
     _check_droits(db, body.permissions, body.portee)
     _borner_droits(p, body.permissions, body.portee.tout)
-    check_password(body.password, body.email, body.nom)
+    if body.password is None and not body.inviter:
+        raise HTTPException(422, "Donnez un mot de passe provisoire ou envoyez l'invitation")
+    if body.password is not None:
+        check_password(body.password, body.email, body.nom)
     tentatives.confirmer_mot_de_passe(
         db, p.user_id, body.mot_de_passe_actuel, "creation_compte_echec")
     u = Utilisateur(
         email=body.email.strip().lower(),
         nom=body.nom,
         fonction=body.fonction.strip(),
-        password_hash=hash_password(body.password),
+        # Invitation sans mot de passe : un mot de passe aléatoire que personne ne connaît.
+        password_hash=hash_password(body.password or secrets.token_urlsafe(32)),
         doit_changer_mdp=True,  # provisoire : seule la personne doit connaître son mot de passe
+        notif_mail=True,
+        notif_mail_depuis=datetime.now(UTC),
     )
     _poser_droits(u, body.permissions, body.portee)
     db.add(u)
@@ -272,7 +287,28 @@ def create_user(
     audit.record(db, p.user_id, "create", "utilisateur", u.id, None, _user_dict(u))
     alertes.droits_sensibles(db, None, _user_dict(u))
     _commit(db)
-    return _user_dict(u)
+    if not body.inviter:
+        return _user_dict(u)
+    envoyee = notifications.inviter(db, u, p.user_id)
+    return {**_user_dict(u), "invitation": "envoyee" if envoyee else "non_envoyee"}
+
+
+@router.post("/users/{user_id}/invitation")
+def renvoyer_invitation(
+    user_id: int, p: Principal = Depends(current_principal), db: Session = Depends(get_db)
+) -> dict:
+    """Nouveau lien de connexion pour un compte qui n'a pas encore choisi son mot de passe."""
+    authorize(p, "users:write")
+    u = db.get(Utilisateur, user_id)
+    if u is None:
+        raise HTTPException(404, "Utilisateur introuvable")
+    _exiger_droits_inclus(p, u)
+    if not u.actif:
+        raise HTTPException(409, "Ce compte est désactivé")
+    if not u.doit_changer_mdp:
+        raise HTTPException(409, "Cette personne a déjà choisi son mot de passe")
+    envoyee = notifications.inviter(db, u, p.user_id)
+    return {"invitation": "envoyee" if envoyee else "non_envoyee"}
 
 
 @router.put("/users/{user_id}")
@@ -305,7 +341,12 @@ def update_user(
         portee = body.portee or PorteeIn(**avant["portee"])
         _check_droits(db, perms, portee)
         _borner_droits(p, perms, portee.tout)
+    if (body.notif_depot is False and u.id == p.user_id
+            and not notifications.depot_coupable_par_soi(u)):
+        raise HTTPException(409, "Les mails de dépôt se coupent depuis un autre compte qui gère "
+                                 "les comptes")
     etait_admin = _est_admin_actif(u)
+    ancienne_adresse = u.email
     # La session porte l'id du compte : changer l'adresse ne déconnecte personne.
     u.email = email
     if body.nom is not None:
@@ -318,6 +359,10 @@ def update_user(
         check_password(body.password, u.email, u.nom)
         u.password_hash = hash_password(body.password)
         u.doit_changer_mdp = True
+    if body.notif_mail is not None:
+        notifications.regler_mail(u, body.notif_mail)
+    if body.notif_depot is not None:
+        u.notif_depot = body.notif_depot
     _poser_droits(u, body.permissions, body.portee)
     if u.id == p.user_id:
         # Sans ce garde, un compte qui gère les comptes s'accorderait ce qu'on lui a refusé.
@@ -335,6 +380,10 @@ def update_user(
     audit.record(db, p.user_id, "update", "utilisateur", u.id, avant, _user_dict(u))
     alertes.droits_sensibles(db, avant, _user_dict(u))
     _commit(db)
+    if body.password is not None:
+        notifications.compte_modifie(u.email, u.nom, "mot_de_passe")
+    if u.email != ancienne_adresse:
+        notifications.compte_modifie(ancienne_adresse, u.nom, "adresse", u.email)
     return _user_dict(u)
 
 

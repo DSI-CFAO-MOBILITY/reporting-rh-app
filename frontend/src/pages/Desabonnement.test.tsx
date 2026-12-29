@@ -47,3 +47,11 @@ test('lien sans jeton : message et aucun bouton', async () => {
   expect(screen.queryByRole('button', { name: 'Me désabonner' })).toBeNull()
   await waitFor(() => expect(appels(spy)).toHaveLength(0))
 })
+
+test('lien des dépôts de fichiers : texte propre à ce canal', async () => {
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('{"status":"ok","canal":"depot"}', { status: 200 }))
+  rendu('/desabonnement#jeton=3.depot.sig')
+  expect(screen.getByText(/quand un fichier de paie est déposé/)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Me désabonner' }))
+  expect(await screen.findByRole('status')).toHaveTextContent('fiche de votre compte')
+})

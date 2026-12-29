@@ -122,6 +122,10 @@ export interface Compte {
   fonction: string
   actif: boolean
   doit_changer_mdp: boolean
+  /** Mail à chaque publication de données. */
+  notif_mail: boolean
+  /** Mail récapitulatif des dépôts de fichiers (comptes qui importent ou gèrent les comptes). */
+  notif_depot: boolean
   permissions: string[]
   portee: Portee
 }
@@ -131,14 +135,19 @@ export interface Perimetre {
   libelle: string
   regles: { dimension: 'service' | 'site'; valeur: string }[]
 }
-export type CompteIn = Pick<Compte, 'email' | 'nom' | 'fonction' | 'permissions' | 'portee'> & { password: string; mot_de_passe_actuel: string }
+/** Sans mot de passe, `inviter` est obligatoire : la personne reçoit un lien pour choisir le sien. */
+export type CompteIn = Pick<Compte, 'email' | 'nom' | 'fonction' | 'permissions' | 'portee'> & { password?: string; inviter: boolean; mot_de_passe_actuel: string }
+export type Invitation = 'envoyee' | 'non_envoyee'
 export type ComptePatch = { id: number } & Partial<Omit<Compte, 'id'> & { password: string; mot_de_passe_actuel: string }>
 
 export const useComptes = () =>
   useQuery({ queryKey: ['admin', 'users'], queryFn: () => api<Compte[]>('/users'), retry: queryRetry })
 export const usePerimetres = () =>
   useQuery({ queryKey: ['admin', 'perimetres'], queryFn: () => api<Perimetre[]>('/perimetres'), retry: queryRetry })
-export const useCreerCompte = () => useEcriture((b: CompteIn) => api<Compte>('/users', json('POST', b)))
+export const useCreerCompte = () => useEcriture((b: CompteIn) => api<Compte & { invitation?: Invitation }>('/users', json('POST', b)))
+/** Nouveau lien de connexion pour un compte qui n'a pas encore choisi son mot de passe. */
+export const useRenvoyerInvitation = () =>
+  useEcriture((id: number) => api<{ invitation: Invitation }>(`/users/${id}/invitation`, { method: 'POST' }))
 export const useModifierCompte = () =>
   useEcriture(({ id, ...b }: ComptePatch) => api<Compte>(`/users/${id}`, json('PUT', b)))
 /** Lève le délai imposé après plusieurs échecs de connexion. */

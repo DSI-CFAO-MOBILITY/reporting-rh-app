@@ -17,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app import mail, mail_modeles
+from app import mail, mail_modeles, notifications
 from app.core.config import settings
 from app.db.session import SessionLocal, get_db
 from app.models.auth import AuditEvent, PreferenceUtilisateur, SessionUtilisateur, Utilisateur
@@ -289,12 +289,15 @@ def reinitialiser(body: ReinitIn, db: Session = Depends(get_db)) -> dict:
         audit.record(db, user.id, "reinit_mdp_refuse", "utilisateur", user.id)
         db.commit()
         raise HTTPException(422, "Le nouveau mot de passe doit être différent de l'actuel")
+    premier_choix = user.doit_changer_mdp  # mot de passe provisoire : pas d'alerte
     user.password_hash = hash_password(body.password)
     user.doit_changer_mdp = False
     sessions.revoquer_toutes(db, user.id)
     tentatives.effacer(db, user.email)
     audit.record(db, user.id, "reinit_mdp", "utilisateur", user.id)
     db.commit()
+    if not premier_choix:
+        notifications.compte_modifie(user.email, user.nom, "mot_de_passe")
     return {"status": "ok"}
 
 
@@ -317,12 +320,15 @@ def changer_mot_de_passe(
         audit.record(db, user.id, "changement_mdp_refuse", "utilisateur", user.id)
         db.commit()
         raise HTTPException(422, "Le nouveau mot de passe doit être différent de l'actuel")
+    premier_choix = user.doit_changer_mdp
     user.password_hash = hash_password(body.nouveau)
     user.doit_changer_mdp = False
     sessions.revoquer_toutes(db, user.id, sauf=principal.sid)
     tentatives.effacer(db, user.email)
     audit.record(db, user.id, "changement_mdp", "utilisateur", user.id)
     db.commit()
+    if not premier_choix:
+        notifications.compte_modifie(user.email, user.nom, "mot_de_passe")
     _set_cookies(response, user, db.get(SessionUtilisateur, principal.sid))
     return _me(to_principal(user, principal.sid))
 

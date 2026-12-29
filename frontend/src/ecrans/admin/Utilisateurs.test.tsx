@@ -60,6 +60,11 @@ test('création : contrôles, modèle appliqué, droits envoyés', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Nouveau compte' }))
   const f = fiche('Nouveau compte')
   expect(within(f).getByRole('radio', { name: 'Lecteur de périmètre' })).toBeChecked()
+  // Invitation par e-mail cochée par défaut : pas de mot de passe à saisir.
+  const invite = within(f).getByRole('checkbox', { name: 'Envoyer l’invitation par e-mail' })
+  expect(invite).toBeChecked()
+  expect(within(f).queryByLabelText(/Mot de passe provisoire/)).toBeNull()
+  fireEvent.click(invite)
   fireEvent.click(within(f).getByRole('button', { name: 'Créer le compte' }))
   expect(await within(f).findByText('Indiquez le nom.')).toBeInTheDocument()
   expect(within(f).getByText('Adresse e-mail invalide.')).toBeInTheDocument()
@@ -76,7 +81,7 @@ test('création : contrôles, modèle appliqué, droits envoyés', async () => {
   fireEvent.change(within(f).getByRole('textbox', { name: 'Adresse e-mail' }), { target: { value: 'zoe@exemple.invalid' } })
   fireEvent.click(within(f).getByRole('button', { name: 'Créer le compte' }))
   await waitFor(() => expect(ecritures(appels)).toEqual([['POST', '/users', {
-    email: 'zoe@exemple.invalid', nom: 'Zoé Martin', fonction: '', password: 'provisoire12', permissions: ['nominatif', 'marge'], portee: portee(true),
+    email: 'zoe@exemple.invalid', nom: 'Zoé Martin', fonction: '', inviter: false, password: 'provisoire12', permissions: ['nominatif', 'marge'], portee: portee(true),
     mot_de_passe_actuel: 'monsecret',
   }]]))
   expect(await screen.findByText('Compte de Zoé Martin créé.')).toBeInTheDocument()

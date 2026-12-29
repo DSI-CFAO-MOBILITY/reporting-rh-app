@@ -49,5 +49,31 @@ def test_alerte_mise_en_forme_et_echappee():
 
 
 def test_apercu_echappe():
-    c = mail_modeles.fichier_refuse("paie.csv", "<script>x</script> & co", "https://x/saisie")
+    c = mail_modeles.depots([{"nom": "paie.csv", "etat": "<script>x</script> & co", "refuse": True}],
+                            "https://x/saisie", None, None)
     assert "<script>" not in c.html and "&lt;script&gt;x&lt;/script&gt; &amp; co" in c.html
+
+
+def _lu(**k):
+    return {"nom": "PAIE.xlsx", "etat": "", "refuse": False, "periode": "avril 2026",
+            "nb_lignes": 1248, "nb_bloquants": 0, "nb_avert": 0, "groupes": [],
+            "lien": "https://x/admin/saisie/paie?annee=2026&mois=4", **k}
+
+
+def test_depot_pret_propose_publier_apres_explication():
+    c = mail_modeles.depots([_lu(nb_avert=1)], "https://x/admin/saisie", None, None)
+    assert c.sujet.endswith("paie d'avril 2026 prête à publier")
+    assert "Un point est à vérifier" in c.texte and "connectez-vous" in c.texte
+    assert 'href="https://x/admin/saisie/paie?annee=2026&amp;mois=4"' in c.html
+    assert ">Accéder et publier</a>" in c.html
+    # Les explications précèdent le bouton
+    assert c.html.index("après la publication") < c.html.index(">Accéder et publier</a>")
+
+
+def test_depot_a_corriger_donne_le_bilan_par_groupe():
+    groupes = [(f"Colonne {i} : valeur manquante", 10 - i) for i in range(7)]
+    c = mail_modeles.depots([_lu(nb_bloquants=1, groupes=groupes)], "https://x/s", None, None)
+    assert "à corriger" in c.sujet and "1 problème empêche la publication" in c.texte
+    assert "Colonne 0 : valeur manquante" in c.html and "Colonne 5" not in c.html
+    assert "Et 2 autres types de problème" in c.html
+    assert ">Accéder et corriger</a>" in c.html
