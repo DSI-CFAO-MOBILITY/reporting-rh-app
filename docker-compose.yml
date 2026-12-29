@@ -61,6 +61,7 @@ services:
       LIMITE_REQUETES_MINUTE: ${LIMITE_REQUETES_MINUTE:-600}
       LIMITE_FICHIERS_MINUTE: ${LIMITE_FICHIERS_MINUTE:-30}
       AUDIT_CONSERVATION_JOURS: ${AUDIT_CONSERVATION_JOURS:-0}
+      ORIGINAUX_CONSERVATION_JOURS: ${ORIGINAUX_CONSERVATION_JOURS:-0}
       ALERTE_ECHECS_CONNEXION: ${ALERTE_ECHECS_CONNEXION:-20}
       MDP_LONGUEUR_MIN: ${MDP_LONGUEUR_MIN:-12}
       IMPORT_ZIP_MAX_MO: ${IMPORT_ZIP_MAX_MO:-500}
@@ -75,14 +76,17 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-}
       SMTP_TLS: ${SMTP_TLS:-true}
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
+      AIDE_RH_EMAIL: ${AIDE_RH_EMAIL:-}
       CORS_ORIGINS: ${CORS_ORIGINS:-[]}
       IMPORT_DIR: /data/import
       IMPORT_SCAN_MINUTES: ${IMPORT_SCAN_MINUTES:-30}
       IMPORT_MODE: ${IMPORT_MODE:-depot}
+      FUSEAU: ${FUSEAU:-Africa/Douala}
       IMPORT_SCRUTATION_SECONDES: ${IMPORT_SCRUTATION_SECONDES:-0}
       # En-têtes X-Forwarded-* acceptés seulement depuis le réseau `public` (conteneur web).
       FORWARDED_ALLOW_IPS: ${RESEAU_PUBLIC:-172.31.250.0/24}
-    # Dossier de dépôt de la paie ; écriture pour ranger les fichiers importés dans importes/ (voir .env.example).
+    # Dossier de dépôt de la paie, en lecture-écriture : chaque fichier reçu est rangé en base puis retiré.
     volumes:
       - ${IMPORT_DIR:-./import}:/data/import
     depends_on:

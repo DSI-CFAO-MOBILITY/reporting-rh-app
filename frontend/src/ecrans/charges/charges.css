@@ -1,0 +1,196 @@
+/* Tableau d'un axe de Répartition des charges (maquette l.870-1065, bloc .vue-appli) : VueAxe, ListePersonnes, Cellules. */
+.vue-appli { --brun: #1a1f3c; --navy: #1a1f3c; --font-display: 'DM Sans', -apple-system, system-ui, sans-serif; --fs-md: 0.875rem; --font-body: 'DM Sans', -apple-system, system-ui, sans-serif; --gris-etiq: #f5f5f5; --muted: #6b6f82; --navy-3: #3d4470; --red-deep: #b40015; --paper-3: #f5f5f5; --fw-regular: 400; --ink: #0e1126; --info-soft: #e6eefc; --rule: #e7e7ea; --surface: #ffffff; --mv-dur-retour: 220ms; --dur: 200ms; --fs-sm: max(12.5px, 0.8125rem); --rapport-zebre: #fafafa; --fw-bold: 600; --paper: #ffffff; --success: #14663a; --ligne-pad: .4375rem; --radius-sm: 6px; --surface-hover: #f0f0f4; --dur-fast: 120ms; --fs-xs: max(12px, 0.75rem); --peche: #e6eefc; --rule-strong: #cfd0d8; --sp-3: 12px; --rapport-total: #e6eefc; --mv-decalage-chiffre: 28ms; --ease: cubic-bezier(0.2, 0, 0, 1); --red-soft: #ffe5e8; --fs-base: 1rem; --radius: 8px; --sp-2: 8px; --focus: #3d4470; --muted-2: #9499ab; font-family: "DM Sans", -apple-system, system-ui, sans-serif; font-size: 15.5556px; line-height: 24.1111px; color: rgb(14, 17, 38); }
+  .vue-appli :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-sm); }
+.vue-appli button { font-size: inherit; }
+.vue-appli table.dense { width: 100%; border-collapse: collapse; background: var(--paper); font-size: var(--fs-sm); margin-bottom: 8px; }
+.vue-appli table.dense th, .vue-appli table.dense td { padding: 6px 10px; border-bottom: 1px solid var(--rule); text-align: left; white-space: nowrap; }
+.vue-appli table.dense thead th { background: var(--navy); color: rgb(255, 255, 255); font-weight: 600; }
+.vue-appli table.dense thead th:not(:first-child) { text-align: right; }
+.vue-appli table.dense tbody th { font-weight: 500; }
+.vue-appli .num { text-align: right; font-variant-numeric: tabular-nums; }
+.vue-appli tr.total th, .vue-appli tr.total td { background: var(--red-soft); font-weight: 700; }
+.vue-appli table.dense { margin: 0px; }
+.vue-appli table.dense thead th { position: sticky; top: 0px; z-index: 2; }
+.vue-appli table.dense tbody th[scope="row"] { position: sticky; left: 0px; background: var(--surface); text-align: left; z-index: 1; border-right: 1px solid var(--rule); }
+.vue-appli table.dense:not(.points) tbody tr:hover td, .vue-appli table.dense:not(.points) tbody tr:hover th { background: var(--surface-hover); }
+.vue-appli table.dense tr.total th, .vue-appli table.dense tr.total td { font-weight: var(--fw-bold); background: var(--paper-3); border-top: 2px solid var(--navy-3); }
+.vue-appli table.dense td.num { text-align: right; }
+.vue-appli .panneau { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius); display: flex; flex-direction: column; min-height: 0px; min-width: 0px; }
+.vue-appli .panneau-corps { overflow: auto; min-height: 0px; flex: 1 1 0%; }
+.vue-appli .panneau table.dense { font-size: var(--fs-sm); margin: 0px; }
+.vue-appli .panneau table.dense th, .vue-appli .panneau table.dense td { padding: 2px 8px; line-height: 1.35; }
+.vue-appli .panneau table.dense tbody th[scope="row"] { white-space: nowrap; }
+.vue-appli .rapport-excel .panneau { border: 0px; border-radius: 0px; background: transparent; }
+.vue-appli .rapport-excel .panneau-corps { overflow: auto visible; border-right-color: ; border-right-style: ; border-right-width: ; border-bottom-color: ; border-bottom-style: ; border-bottom-width: ; border-left-color: ; border-left-style: ; border-left-width: ; border-image-source: ; border-image-slice: ; border-image-width: ; border-image-outset: ; border-image-repeat: ; border-top: 0px; background: var(--surface); }
+.vue-appli .rapport-excel .panneau table.dense { font-size: var(--fs-sm); }
+.vue-appli .rapport-excel .panneau table.dense thead th { position: static; background: var(--gris-etiq); color: var(--navy); font-weight: 600; padding: 8px 12px; border-bottom: 1px solid var(--rule-strong); }
+.vue-appli .rapport-excel .panneau table.dense th, .vue-appli .rapport-excel .panneau table.dense td { padding: 6px 12px; line-height: 1.4; }
+.vue-appli .rapport-excel .panneau table.dense tbody tr:nth-child(2n) td, .vue-appli .rapport-excel .panneau table.dense tbody tr:nth-child(2n) th { background: var(--rapport-zebre); }
+.vue-appli .rapport-excel .panneau table.dense tbody tr.total:nth-child(n) > * { background: var(--peche); color: var(--brun); border-top: 2px solid var(--brun); border-bottom: 2px solid var(--brun); }
+.vue-appli .rapport-excel .panneau table.dense tbody.pied { background: var(--surface); }
+.vue-appli .rapport-excel .panneau table.dense tbody.pied.pied.pied > tr > * { padding-block: 8px; }
+.vue-appli .rapport-excel .panneau table.dense :is(tbody.pied, tbody.pied + tbody) > tr > * { box-shadow: none; border-top: 0px !important; border-bottom: 0px !important; border-inline: 0px !important; }
+.vue-appli .rapport-excel .panneau table.dense tbody.pied > tr:first-child > * { box-shadow: inset 0 1px 0 var(--rule-strong); }
+.vue-appli .rapport-excel .panneau table.dense tbody.pied:last-child > tr:last-child:not(:first-child) > * { box-shadow: none; }
+.vue-appli .rapport-excel .panneau table.dense tbody.pied:last-child > tr:only-child > * { box-shadow: inset 0 1px 0 var(--rule-strong); }
+@media (min-width: 1360px) { .vue-appli .rapport-excel .panneau table.dense { font-size: var(--fs-sm); } }
+@media (min-width: 1360px) { .vue-appli .rapport-excel .panneau table.dense th, .vue-appli .rapport-excel .panneau table.dense td { padding-block: 4px; line-height: 1.3; height: 28px; box-sizing: border-box; } }
+@media (min-width: 1360px) { .vue-appli .rapport-excel .panneau table.dense thead th { position: sticky; top: 0px; z-index: 2; padding-block: 6px; height: 32px; } }
+@media (min-width: 1360px) { .vue-appli .page-ecran.rapport-excel:not(.graphes-excel) .panneau { min-height: 0px; display: flex; flex-direction: column; } }
+@media (min-width: 1360px) { .vue-appli .page-ecran.rapport-excel:not(.graphes-excel) .panneau-corps { flex: 1 1 0%; min-height: 0px; overflow: auto; } }
+@media (min-width: 1360px) { .vue-appli .page-ecran.rapport-excel:not(.graphes-excel) .panneau table.dense thead th { position: sticky; top: 0px; z-index: 2; } }
+.vue-appli .rapport-excel .panneau table.dense th, .vue-appli .rapport-excel .panneau table.dense td { white-space: nowrap; }
+.vue-appli .panneau-corps { overscroll-behavior: contain; }
+@media (max-width: 1099px) { .vue-appli .page-ecran.rapport-excel:not(.graphes-excel) .panneau-corps { max-height: 68dvh; overflow: auto; } }
+@media (max-width: 1099px) { .vue-appli .page-ecran.rapport-excel:not(.graphes-excel) .panneau table.dense thead th { position: sticky; top: 0px; z-index: 2; } }
+@media (min-width: 1360px) { .vue-appli .rapport-excel .panneau table.dense th, .vue-appli .rapport-excel .panneau table.dense td { padding-block: var(--ligne-pad); line-height: 1.35; } }
+@media (min-width: 1360px) { .vue-appli .rapport-excel .panneau table.dense thead th { padding-block: 0.375rem; } }
+@media (min-width: 1360px) { .vue-appli .rapport-excel table.dense.aligne { table-layout: fixed; width: 100%; } }
+@media (min-width: 1360px) { .vue-appli .rapport-excel table.dense.aligne :is(th, td) { width: calc(10.8571%); } }
+@media (min-width: 1360px) { .vue-appli .rapport-excel table.dense.aligne :is(th, td):first-child { width: 24%; overflow: hidden; text-overflow: ellipsis; } }
+.vue-appli .hausse { color: var(--red-deep); }
+.vue-appli .baisse { color: var(--success); }
+.vue-appli .axe-pied { margin: var(--sp-2) 0 0; font-size: var(--fs-xs); color: var(--muted); }
+.vue-appli .charges-corps { flex: 1 1 0%; min-height: 0px; overflow-y: auto; display: flex; flex-direction: column; gap: var(--sp-3); align-content: start; }
+.vue-appli .charges-corps > .panneau { flex: 0 0 auto; }
+.vue-appli .charges-corps .panneau-corps { overflow: visible; }
+.vue-appli .charges-corps table.dense { width: 100%; }
+.vue-appli .charges-corps table.dense tr.total :is(th, td) { background: var(--rapport-total); font-weight: var(--fw-bold); } .vue-appli .charges-corps .panneau table.dense tbody.pied > tr:not(.total) > * { background: var(--rapport-total); color: var(--navy-3); } /* 2e ligne du pied dans le bloc bleu, en retrait */
+.vue-appli .charges-corps .panneau table.dense :is(th, td) { border-inline: 0px; }
+.vue-appli .charges-corps table.dense th:first-child { width: 34%; }
+.vue-appli .charges-corps .panneau-corps > table.dense > thead th { position: sticky; top: 0px; z-index: 4; background: var(--surface); color: var(--navy); border-bottom: 2px solid var(--navy); }
+.vue-appli .charges-corps .panneau table.dense tbody.pied { position: sticky; bottom: 0px; z-index: 2; }
+.vue-appli .charges-corps table.dense tr.ligne { cursor: pointer; }
+.vue-appli .charges-corps table.dense tr.ligne:hover > * { background: var(--info-soft); }
+.vue-appli .depli-ligne { color-scheme: unset; forced-color-adjust: unset; math-depth: unset; position: unset; position-anchor: unset; text-size-adjust: unset; appearance: unset; color: unset; font: unset; font-palette: unset; font-synthesis: unset; position-area: unset; text-orientation: unset; text-rendering: unset; text-spacing-trim: unset; -webkit-font-smoothing: unset; -webkit-locale: unset; -webkit-text-orientation: unset; -webkit-writing-mode: unset; writing-mode: unset; zoom: unset; accent-color: unset; place-content: unset; place-items: unset; place-self: unset; alignment-baseline: unset; anchor-name: unset; anchor-scope: unset; animation-composition: unset; animation: unset; animation-trigger: unset; app-region: unset; aspect-ratio: unset; backdrop-filter: unset; backface-visibility: unset; background: unset; background-blend-mode: unset; baseline-shift: unset; baseline-source: unset; block-size: unset; border-block: unset; border: unset; border-radius: unset; border-collapse: unset; border-end-end-radius: unset; border-end-start-radius: unset; border-inline: unset; border-shape: unset; border-start-end-radius: unset; border-start-start-radius: unset; inset: unset; box-decoration-break: unset; box-shadow: unset; box-sizing: unset; break-after: unset; break-before: unset; break-inside: unset; buffered-rendering: unset; caption-side: unset; caret-animation: unset; caret-color: unset; caret-shape: unset; clear: unset; clip: unset; clip-path: unset; clip-rule: unset; color-interpolation: unset; color-interpolation-filters: unset; color-rendering: unset; columns: unset; column-fill: unset; gap: unset; rule-break: unset; rule: unset; rule-inset: unset; rule-visibility-items: unset; column-span: unset; contain: unset; contain-intrinsic-block-size: unset; contain-intrinsic-size: unset; contain-intrinsic-inline-size: unset; container: unset; content: unset; content-visibility: unset; corner-shape: unset; corner-block-end-shape: unset; corner-block-start-shape: unset; counter-increment: unset; counter-reset: unset; counter-set: unset; cx: unset; cy: unset; d: unset; dominant-baseline: unset; dynamic-range-limit: unset; empty-cells: unset; field-sizing: unset; fill: unset; fill-opacity: unset; fill-rule: unset; filter: unset; flex: unset; flex-flow: unset; flex-line-count: unset; float: unset; flood-color: unset; flood-opacity: unset; frame-sizing: unset; grid: unset; grid-area: unset; height: unset; hyphenate-character: unset; hyphenate-limit-chars: unset; hyphens: unset; image-orientation: unset; image-rendering: unset; initial-letter: unset; inline-size: unset; inset-block: unset; inset-inline: unset; interactivity: unset; interest-delay: unset; interpolate-size: unset; isolation: unset; letter-spacing: unset; lighting-color: unset; line-break: unset; list-style: unset; margin-block: unset; margin: unset; margin-inline: unset; margin-trim: unset; marker: unset; mask: unset; mask-type: unset; math-shift: unset; math-style: unset; max-block-size: unset; max-height: unset; max-inline-size: unset; max-width: unset; min-block-size: unset; min-height: unset; min-inline-size: unset; min-width: unset; mix-blend-mode: unset; object-fit: unset; object-position: unset; object-view-box: unset; offset: unset; opacity: unset; order: unset; orphans: unset; outline: unset; outline-offset: unset; overflow-anchor: unset; overflow-block: unset; overflow-clip-margin: unset; overflow-inline: unset; overflow-wrap: unset; overflow: unset; overlay: unset; overscroll-behavior-block: unset; overscroll-behavior-inline: unset; overscroll-behavior: unset; padding-block: unset; padding: unset; padding-inline: unset; page: unset; page-margin-safety: unset; page-orientation: unset; paint-order: unset; perspective: unset; perspective-origin: unset; pointer-events: unset; position-try: unset; position-visibility: unset; print-color-adjust: unset; quotes: unset; r: unset; reading-flow: unset; reading-order: unset; resize: unset; rotate: unset; ruby-align: unset; ruby-overhang: unset; ruby-position: unset; rule-overlap: unset; rx: unset; ry: unset; scale: unset; scroll-axis-lock: unset; scroll-behavior: unset; scroll-initial-target: unset; scroll-margin-block: unset; scroll-margin: unset; scroll-margin-inline: unset; scroll-marker-group: unset; scroll-padding-block: unset; scroll-padding: unset; scroll-padding-inline: unset; scroll-snap-align: unset; scroll-snap-stop: unset; scroll-snap-type: unset; scroll-target-group: unset; scroll-timeline: unset; scrollbar-color: unset; scrollbar-gutter: unset; scrollbar-width: unset; shape-image-threshold: unset; shape-margin: unset; shape-outside: unset; shape-rendering: unset; size: unset; speak: unset; stop-color: unset; stop-opacity: unset; stroke: unset; stroke-dasharray: unset; stroke-dashoffset: unset; stroke-linecap: unset; stroke-linejoin: unset; stroke-miterlimit: unset; stroke-opacity: unset; stroke-width: unset; tab-size: unset; table-layout: unset; text-align: unset; text-align-last: unset; text-anchor: unset; text-autospace: unset; text-box: unset; text-combine-upright: unset; text-decoration: unset; text-decoration-inset: unset; text-decoration-skip-ink: unset; text-emphasis: unset; text-emphasis-position: unset; text-fit: unset; text-indent: unset; text-justify: unset; text-overflow: unset; text-shadow: unset; text-transform: unset; text-underline-offset: unset; text-underline-position: unset; text-wrap: unset; timeline-scope: unset; timeline-trigger: unset; touch-action: unset; transform: unset; transform-box: unset; transform-origin: unset; transform-style: unset; transition: unset; translate: unset; trigger-scope: unset; user-select: unset; vector-effect: unset; vertical-align: unset; view-timeline: unset; view-transition-class: unset; view-transition-group: unset; view-transition-name: unset; view-transition-scope: unset; visibility: unset; border-spacing: unset; -webkit-box-align: unset; -webkit-box-decoration-break: unset; -webkit-box-direction: unset; -webkit-box-flex: unset; -webkit-box-ordinal-group: unset; -webkit-box-orient: unset; -webkit-box-pack: unset; -webkit-box-reflect: unset; -webkit-line-break: unset; -webkit-line-clamp: unset; -webkit-mask-box-image: unset; -webkit-rtl-ordering: unset; -webkit-ruby-position: unset; -webkit-tap-highlight-color: unset; -webkit-text-combine: unset; -webkit-text-decorations-in-effect: unset; -webkit-text-fill-color: unset; -webkit-text-security: unset; -webkit-text-stroke: unset; -webkit-user-drag: unset; white-space-collapse: unset; widows: unset; width: unset; will-change: unset; window-drag: unset; word-break: unset; word-spacing: unset; x: unset; y: unset; z-index: unset; display: inline; cursor: pointer; }
+.vue-appli .depli-ligne:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+.vue-appli .var-eff { margin-left: 6px; font-size: var(--fs-xs); font-weight: var(--fw-regular); color: var(--ink); }
+@media (min-width: 1100px) { .vue-appli .page-ecran.rapport-excel .charges-corps { flex: 0 1 auto; min-height: 0px; display: flex; flex-direction: column; } }
+@media (min-width: 1100px) { .vue-appli .page-ecran.rapport-excel .charges-corps .panneau { flex: 0 1 auto; min-height: 0px; display: flex; flex-direction: column; } }
+@media (min-width: 1100px) { .vue-appli .page-ecran.rapport-excel .charges-corps .panneau-corps { flex: 0 1 auto; min-height: 0px; overflow: auto; } }
+.vue-appli .rapport-excel .charges-corps table.dense.aligne.large :is(th, td) { width: auto; }
+.vue-appli .rapport-excel .charges-corps table.dense.aligne.arbre { table-layout: fixed; min-width: 760px; }
+.vue-appli .rapport-excel .charges-corps table.dense.aligne.large.arbre :is(th, td):first-child { width: 28%; }
+.vue-appli .charges-corps table.arbre col.c-lib { width: 28%; }
+.vue-appli .charges-corps table.arbre td.num { white-space: nowrap; }
+.vue-appli .charges-corps table.arbre .cel-var .pc { display: inline-block; min-width: 4.6em; margin-left: 8px; font-size: var(--fs-sm); text-align: right; }
+.vue-appli .charges-corps table.arbre .cel-var .hausse { color: var(--red-deep); }
+.vue-appli .charges-corps table.arbre .cel-var .baisse { color: var(--success); }
+.vue-appli .charges-corps .panneau table.arbre { border-collapse: separate; border-spacing: 0px; }
+.vue-appli .charges-corps .panneau table.arbre > thead th { box-shadow: 0 -12px 0 0 var(--surface); }
+.vue-appli .periode-titre { margin: 0 0 var(--sp-3); font-size: var(--fs-md, 15px); color: var(--muted); }
+.vue-appli .periode-titre strong { color: var(--navy); font-weight: 700; }
+.vue-appli .charges-excel .panneau table.dense thead th { background: var(--navy); color: rgb(255, 255, 255); }
+.vue-appli th .th-sous { display: block; font-size: var(--fs-xs); font-weight: 400; opacity: 0.85; white-space: nowrap; }
+.vue-appli th[title] { cursor: help; }
+.vue-appli .rapport-excel .panneau table.dense thead th[title] { height: auto; white-space: normal; vertical-align: bottom; line-height: 1.25; }
+.vue-appli .page-ecran :is(tbody td.num, tfoot td.num, tbody .var, .val, .sk-texte, .case > strong, .case > .note, .case > .variation, .case > .second):not([aria-busy="true"] *) { animation: mv-fondu var(--mv-dur-retour) ease-out backwards; }
+.vue-appli .page-ecran.relais :is(tbody td.num, tfoot td.num, tbody .var, .val, .sk-texte, .case > strong, .case > .note, .case > .variation, .case > .second):not([aria-busy="true"] *) { animation-duration: ; animation-timing-function: ; animation-iteration-count: ; animation-direction: ; animation-fill-mode: ; animation-play-state: ; animation-name: ; animation-timeline: ; animation-range-start: ; animation-range-end: ; animation-delay: calc(var(--mv-r, 0) * var(--mv-decalage-chiffre)); }
+.vue-appli .page-ecran.relais :is(tbody tr, .cases .case):nth-child(2) { --mv-r: 1; }
+.vue-appli .page-ecran.relais :is(tbody tr, .cases .case):nth-child(3) { --mv-r: 2; }
+.vue-appli .page-ecran.relais :is(tbody tr, .cases .case):nth-child(4) { --mv-r: 3; }
+.vue-appli .page-ecran.relais :is(tbody tr, .cases .case):nth-child(5) { --mv-r: 4; }
+.vue-appli .page-ecran.relais :is(tbody tr, .cases .case):nth-child(6) { --mv-r: 5; }
+.vue-appli .page-ecran.relais :is(tbody tr, .cases .case):nth-child(7) { --mv-r: 6; }
+.vue-appli .page-ecran.relais :is(tbody tr, .cases .case):nth-child(8) { --mv-r: 7; }
+.vue-appli .page-ecran.relais :is(tbody tr, .cases .case):nth-child(9) { --mv-r: 8; }
+.vue-appli .page-ecran.relais :is(tbody tr, .cases .case):nth-child(n+10) { --mv-r: 9; }
+@media (prefers-reduced-motion: reduce) { .vue-appli .page-ecran :is(tbody td.num, tfoot td.num, tbody .var, .val, .sk-texte, .case > strong, .case > .note, .case > .variation, .case > .second):not([aria-busy="true"] *) { animation: auto ease 0s 1 normal none running none !important; } }
+.vue-appli :where(button, summary, select, a[href], label[for], label:has(> input[type="checkbox"], > input[type="radio"]), [role="button"], [role="tab"], [role="link"], [role="menuitem"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"], input[type="checkbox"], input[type="radio"], input[type="submit"], input[type="button"], input[type="reset"], input[type="file"], input[type="range"], input[type="color"], [onclick]) { cursor: pointer; }
+.vue-appli :where(button, summary, [role="button"], [role="tab"], [role="menuitem"], nav a, th) { user-select: none; }
+.vue-appli :where(button, a[href], summary, select, [role="button"], [role="tab"], input, label) { touch-action: manipulation; }
+.vue-appli .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0px, 0px, 0px, 0px); white-space: nowrap; }
+.vue-appli button, .vue-appli input, .vue-appli select { font-size: inherit; }
+.vue-appli .bouton { font-family: var(--font-display); font-weight: var(--fw-bold); border-radius: var(--radius); padding: 10px 18px; cursor: pointer; border: 1px solid transparent; transition: background var(--dur-fast) var(--ease); }
+.vue-appli .bouton-secondaire { background: var(--surface); color: var(--navy); border-color: var(--rule-strong); }
+.vue-appli .bouton-secondaire:hover { background: var(--surface-hover); }
+.vue-appli .bouton:disabled { opacity: 0.6; cursor: default; }
+@media (max-width: 720px) { .vue-appli input, .vue-appli select { font-size: var(--fs-base) !important; } }
+.vue-appli .bouton { font-family: var(--font-body); font-weight: 700; transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease); }
+.vue-appli .bouton-secondaire { background: var(--paper); }
+.vue-appli .bouton:disabled { background: var(--paper-3); color: var(--muted-2); border-color: var(--rule); opacity: 1; cursor: not-allowed; }
+.vue-appli .charges-corps .panneau table.dense tbody tr.ligne.ouverte:nth-child(n) > * { background-position-x: ; background-position-y: ; background-size: ; background-repeat: ; background-attachment: ; background-origin: ; background-clip: ; background-color: ; background-image: none; font-weight: var(--fw-bold); }
+.vue-appli .etiq { display: inline-block; margin-left: 6px; padding: 0px 5px; font-size: var(--fs-xs); font-weight: var(--fw-bold); line-height: 1.5; color: var(--navy); background: var(--info-soft); border: 1px solid var(--navy-3); }
+.vue-appli .etiq.entree { color: var(--success); border-color: var(--success); background: color-mix(in srgb, var(--success) 10%, var(--surface)); }
+.vue-appli .etiq.sortie { color: var(--red-deep); border-color: var(--red-deep); background: color-mix(in srgb, var(--red-deep) 8%, var(--surface)); }
+.vue-appli .champ-loupe { position: relative; display: inline-flex; }
+.vue-appli .champ-loupe svg { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.vue-appli .champ-loupe input { width: 220px; height: 32px; padding-left: 30px; }
+@media (max-width: 700px) { .vue-appli .champ-loupe input { width: 100%; } }
+.vue-appli .charges-corps .panneau table.arbre tbody tr.niv1:nth-child(n) > * { background-position-x: ; background-position-y: ; background-size: ; background-repeat: ; background-attachment: ; background-origin: ; background-clip: ; background-color: ; background-image: none; }
+.vue-appli .charges-corps .panneau table.arbre tbody tr.ligne.ouverte:nth-child(n) > * { background: var(--info-soft); }
+.vue-appli .charges-corps .panneau table.arbre tbody tr.niv1 > th { padding-left: 30px; }
+.vue-appli .charges-corps .panneau table.arbre tbody tr:is(.pers, .pers-barre, .pers-pied):nth-child(n) > * { background-position-x: ; background-position-y: ; background-size: ; background-repeat: ; background-attachment: ; background-origin: ; background-clip: ; background-color: ; background-image: none; font-weight: var(--fw-regular); }
+.vue-appli .charges-corps .panneau table.arbre > tbody:not(.pied) > tr:is(.niv1, .niv2, .ouverte, .pers, .pers-barre, .pers-pied) > :first-child { box-shadow: inset 3px 0 0 var(--navy); }
+.vue-appli .charges-corps .panneau table.arbre > tbody:not(.pied) > tr.pers-pied > * { border-bottom: 2px solid var(--navy); }
+.vue-appli .charges-corps .panneau table.arbre tr.pers-pied .pied-liste, .vue-appli .charges-corps .panneau table.arbre tr.pers-barre .barre-liste { border-bottom: 0px; }
+.vue-appli .charges-corps .panneau table.arbre tbody tr.pers > th { padding-left: 16px; }
+.vue-appli .charges-corps .panneau table.arbre tbody tr.pers:hover > * { background: var(--info-soft); }
+.vue-appli .charges-corps .panneau table.arbre tbody tr.pers { cursor: default; }
+.vue-appli .charges-corps .panneau table.arbre td.muet { color: var(--muted); }
+.vue-appli .charges-corps .panneau table.arbre tr:is(.pers-barre, .pers-pied) > td { padding: 0px; }
+.vue-appli .pers-nom { color: var(--ink); }
+.vue-appli .pers-mat { margin-left: 8px; font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
+/* Maquette : une personne = une ligne de la hauteur des autres (nom puis matricule), liste plus courte à parcourir. */
+.vue-appli .charges-corps table.arbre tr.pers > th { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vue-appli .barre-liste { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: 10px 16px; border-bottom: 1px solid var(--rule); background: color-mix(in srgb, var(--info-soft) 35%, var(--surface)); }
+.vue-appli .barre-liste .liste-titre { font-size: var(--fs-sm); color: var(--muted); }
+.vue-appli .barre-liste .liste-titre strong { color: var(--navy); }
+.vue-appli .barre-liste .champ-loupe { flex: 1 1 240px; max-width: 360px; }
+.vue-appli .barre-liste .champ-loupe input { width: 100%; }
+.vue-appli .barre-liste #exportListe { margin-left: auto; }
+.vue-appli .legende-poids { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--muted); }
+.vue-appli .legende-poids .poids { width: 32px; min-width: 0px; }
+.vue-appli .pied-liste { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); padding: 8px 16px; font-size: var(--fs-xs); color: var(--muted); border-top: 1px solid var(--rule); border-bottom: 2px solid var(--navy); }
+.vue-appli .pagine { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; font-size: var(--fs-sm); color: var(--ink); }
+.vue-appli .pagine .rang { font-variant-numeric: tabular-nums; }
+.vue-appli .pagine button { min-width: 32px; height: 32px; font-style: inherit; font-variant: inherit; font-weight: inherit; font-stretch: inherit; line-height: inherit; font-family: inherit; font-optical-sizing: inherit; font-size-adjust: inherit; font-kerning: inherit; font-feature-settings: inherit; font-variation-settings: inherit; font-language-override: inherit; font-size: var(--fs-md); color: var(--navy); background: var(--surface); border: 1px solid var(--rule-strong); border-radius: 8px; cursor: pointer; }
+.vue-appli .pagine button:disabled { opacity: 0.4; cursor: default; }
+.vue-appli .pagine label { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.vue-appli .pagine select { height: 32px; padding: 0px 6px; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--rule-strong); }
+.vue-appli td.cel-poids { white-space: nowrap; }
+.vue-appli .poids { display: inline-block; width: calc(100% - 7em); min-width: 48px; max-width: 220px; height: 6px; vertical-align: middle; background: var(--rule); }
+.vue-appli .poids > span { display: block; height: 100%; background: var(--navy-3); }
+.vue-appli td.cel-poids .etiq { margin-left: 10px; }
+@media (max-width: 700px) { .vue-appli .barre-liste .champ-loupe { max-width: none; } }
+@media (max-width: 700px) { .vue-appli .barre-liste #exportListe { margin-left: 0px; } }
+@media (max-width: 700px) { .vue-appli .poids { display: none; } }
+@media (max-width: 700px) { .vue-appli .pagine { margin-left: 0px; } }
+.vue-appli .charges-corps .panneau table.arbre > tbody:not(.pied) > tr.collee > * { box-shadow: 0 -2px 0 0 var(--info-soft); }
+.vue-appli .charges-corps .panneau table.arbre > tbody:not(.pied) > tr.collee > :first-child { box-shadow: 0 -2px 0 0 var(--info-soft); overflow: clip; overflow-clip-margin: 3px; }
+.vue-appli .charges-corps .panneau table.arbre > tbody:not(.pied) > tr.collee > :first-child::before { content: ""; position: absolute; left: 0px; top: -3px; bottom: -1px; width: 3px; background: var(--navy); pointer-events: none; }
+.vue-appli .bouton.petit { padding: 4px 10px; font-size: var(--fs-sm); }
+.vue-appli :where(input:not([type="checkbox"], [type="radio"], [type="submit"], [type="button"], [type="reset"], [type="file"], [type="range"], [type="color"]), textarea, [contenteditable="true"]) { cursor: text; }
+.vue-appli .charges-corps .panneau table.arbre > tbody:not(.pied) > tr.collee:has(+ tr.collee) > * { border-bottom-color: var(--info-soft); }
+.vue-appli button, .vue-appli input { font-size: inherit; }
+@media (max-width: 720px) { .vue-appli input { font-size: var(--fs-base) !important; } }
+/* Maquette : la page défile (pas la zone), l'en-tête du tableau se colle sous la barre et le bandeau de contexte. */
+.vue-appli.vue-appli .charges-corps { overflow: visible; flex: none; min-height: 0; }
+/* Pas de zone défilante dans le tableau : elle bloquait la molette (contain) et l'en-tête collé. */
+.vue-appli.vue-appli .page-ecran .charges-corps .panneau, .vue-appli.vue-appli .page-ecran .charges-corps .panneau-corps { overflow: visible; flex: none; max-height: none; overscroll-behavior: auto; }
+/* Écran étroit : le tableau garde son défilement horizontal, la hauteur suit le contenu (seule la page défile en hauteur). */
+@media (max-width: 1099px) { .vue-appli.vue-appli .page-ecran .charges-corps .panneau-corps { overflow-x: auto; } }
+@media (min-width: 1100px) { .vue-appli.vue-appli.vue-appli .page-ecran .charges-corps .panneau-corps > table.dense > thead th { top: calc(var(--barre-h) + var(--ctx-vu, 0px)); } }
+/* Tableau d'un axe : colonnes lisibles sur la largeur (filets verticaux, largeurs selon le contenu, sous-valeurs calées). */
+.vue-appli.vue-appli .charges-corps table.arbre col:nth-child(1) { width: 24%; }
+.vue-appli.vue-appli .charges-corps table.arbre col:nth-child(2) { width: 13%; }
+.vue-appli.vue-appli .charges-corps table.arbre col:nth-child(3) { width: 14%; }
+.vue-appli.vue-appli .charges-corps table.arbre col:nth-child(4) { width: 16%; }
+.vue-appli.vue-appli .charges-corps table.arbre col:nth-child(5) { width: 8%; }
+.vue-appli.vue-appli .charges-corps table.arbre col:nth-child(6) { width: 10%; }
+.vue-appli.vue-appli .charges-corps table.arbre col:nth-child(7) { width: 15%; }
+.vue-appli.vue-appli .rapport-excel .charges-corps table.dense.aligne.large.arbre :is(th, td):first-child { width: auto; }
+.vue-appli.vue-appli .charges-corps .panneau table.arbre tr:not(.pers-barre, .pers-pied) > :is(th, td) + :is(th, td) { border-left: 1px solid var(--rule); }
+.vue-appli.vue-appli .charges-corps .panneau table.arbre > thead th + th { border-left-color: rgba(255, 255, 255, .22); }
+.vue-appli.vue-appli .charges-corps .panneau table.arbre tr.total > :is(th, td) + :is(th, td) { border-left-color: var(--rule-strong); }
+.vue-appli.vue-appli .charges-corps table.arbre .cel-bud .pc { display: inline-block; min-width: 3.6em; margin-left: 8px; font-size: var(--fs-sm); text-align: right; color: var(--muted); }
+.vue-appli.vue-appli .charges-corps table.arbre .cel-bud .pc.hausse { color: var(--red-deep); font-weight: var(--fw-bold); }
+.vue-appli.vue-appli .charges-corps table.arbre .var-eff { display: inline-block; min-width: 2.4em; margin-left: 8px; text-align: right; color: var(--muted); }
+.vue-appli.vue-appli .charges-corps table.arbre :is(tr.total, tr.ouverte) :is(.var-eff, .cel-bud .pc:not(.hausse)) { color: var(--navy-2); } /* fond teinté : gris trop pâle */
+/* Arbre : un dépliage ne rejoue pas le fondu de tout l'écran ; seules les lignes apparues glissent en place. */
+.app .page-ecran.calme * { animation: none !important; }
+@media (prefers-reduced-motion: no-preference) {
+  .app .page-ecran.calme table.arbre tr.neuve > * { animation: arbre-arrivee .18s var(--courbe-sortie, ease-out) both !important; }
+}
+@keyframes arbre-arrivee { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (min-width: 1360px) { .vue-appli .page-ecran.rapport-excel:not(.graphes-excel) .panneau > .zd { flex: 1 1 0%; min-height: 0px; display: flex; flex-direction: column; } }

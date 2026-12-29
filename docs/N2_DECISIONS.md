@@ -73,10 +73,12 @@ Il y a trois listes :
 | CA par employé front office | CA cumulé divisé par l'effectif moyen du front office. |
 | Type des sites | Tous sont « principal ». L'administrateur peut changer le type. |
 | Sites, services, employés | On ne les supprime jamais, on les désactive : l'historique reste lisible. |
+| Département nouveau à l'import de la paie | Qui peut importer la paie peut créer un département, comme pour les services. Il n'est créé qu'à l'intégration ; un nom déjà connu (ou un ancien nom) désigne ce département ; un département désactivé est refusé. La création est tracée dans l'historique (`create ref_departement`). |
 | Création d'un employé | Seuls le matricule et le nom sont obligatoires. Le matricule est saisi, jamais inventé par l'application. |
 | Export annuel | Il a sa propre disposition, pas celle de l'onglet ANNUEL de l'Excel. |
 | Fichier des commerciaux PL (`ANALYSE_COMMERCIAUX_PL`) | Il n'est pas repris tel quel. Ses chiffres passent par les nouvelles colonnes du fichier mensuel. |
 | Hébergement | Réseau interne. |
+| Page Individuel | Une période libre (jusqu'à 60 mois) comparée à une autre ; mois en colonnes, rubriques en lignes, total, période comparée et variation calculés par le serveur. Une rubrique sortie du total reste visible « hors total ». |
 
 ## 3. En attente (seul le client peut répondre)
 

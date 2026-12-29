@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, queryRetry } from './client'
 
-export interface Notification {
+interface Notification {
   id: number
   type: string
   titre: string
@@ -11,7 +11,7 @@ export interface Notification {
   lue: boolean
 }
 
-export interface Notifications {
+interface Notifications {
   notifications: Notification[]
   non_lues: number
 }
@@ -41,22 +41,21 @@ export function useToutLu() {
   })
 }
 
-export const usePreferencesMail = (actif: boolean) =>
-  useQuery({
-    queryKey: ['notifications-preferences'],
-    queryFn: () => api<{ notif_mail: boolean }>('/notifications/preferences'),
-    enabled: actif,
-    retry: queryRetry,
-  })
 
-export function useChangerPreferenceMail() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (notif_mail: boolean) =>
-      api<{ notif_mail: boolean }>('/notifications/preferences', { method: 'PUT', body: JSON.stringify({ notif_mail }) }),
-    onSuccess: (r) => qc.setQueryData(['notifications-preferences'], r),
-  })
-}
 
 export const desabonner = (jeton: string) =>
   api<{ status: string }>('/notifications/desabonner', { method: 'POST', body: JSON.stringify({ jeton }) })
+
+/** Destinataires du lien « Besoin d'aide » du menu Aide (support pour un administrateur, administrateurs RH sinon). */
+interface ContactAide {
+  support: boolean
+  destinataires: string[]
+}
+export const useContactAide = (actif: boolean) =>
+  useQuery({
+    queryKey: ['contact-aide'],
+    queryFn: () => api<ContactAide>('/auth/contact-aide'),
+    enabled: actif,
+    staleTime: 5 * 60_000,
+    retry: queryRetry,
+  })

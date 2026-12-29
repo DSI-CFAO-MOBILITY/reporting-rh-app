@@ -5,8 +5,10 @@ Aucune dépendance base de données : l'entrée est une liste de `Ligne` par pé
 
 from collections import defaultdict
 from dataclasses import dataclass, field, replace
+from datetime import date
 from decimal import Decimal
 
+from app.core.montants import ajouter, somme
 from app.imports.regles import COMPOSANTES_BRUT
 from app.kpi import formules as f
 
@@ -42,17 +44,17 @@ HORS_REMUNERATION = frozenset((ABSENCES, *COMPOSANTES_BRUT))
 def remuneration_globale(pd: "PeriodeData") -> Decimal:
     """TOTAL CHARGES + rubriques hors total, sauf absences et composantes du Brut Réel (F7, 06/11) :
     chaque montant compte une fois."""
-    return pd.ms + sum((pd.rubrique(r) for r in pd.exclues if r not in HORS_REMUNERATION), ZERO)
+    return pd.ms + somme(pd.rubrique(r) for r in pd.exclues if r not in HORS_REMUNERATION)
 
 
 def total_ligne(montants: dict[str, Decimal], exclues: frozenset[str]) -> Decimal:
     """TOTAL CHARGES d'une ligne : somme des rubriques non exclues."""
-    return sum((v for r, v in montants.items() if r not in exclues), ZERO)
+    return somme((v for r, v in montants.items() if r not in exclues))
 
 
 def exclusions_ligne(montants: dict[str, Decimal], exclues: frozenset[str]) -> Decimal:
     """Total exclusions (technique) de DONNEES : somme des rubriques exclues, absences comprises."""
-    return sum((v for r, v in montants.items() if r in exclues), ZERO)
+    return somme((v for r, v in montants.items() if r in exclues))
 
 
 @dataclass(frozen=True)
@@ -68,6 +70,9 @@ class Ligne:
     indicateurs: dict[str, Decimal] = field(default_factory=dict)  # rubriques d'activité
     reference: str | None = None  # référence reporting (texte libre)
     productif: bool = False  # service marqué productif
+    sexe: str | None = None  # « H » ou « F » ; None : non renseigné
+    date_naissance: date | None = None
+    date_embauche: date | None = None
 
 
 @dataclass(frozen=True)
@@ -91,6 +96,7 @@ class PeriodeData:
     marge: Decimal | None = None  # saisie avec le CA
     saisies: tuple[Saisie, ...] = ()
     vides: tuple[Saisie, ...] = ()  # cases attendues sans valeur (valeur None)
+    fin: date | None = None  # dernier jour du mois (date de référence des âges et anciennetés)
 
     @property
     def partiel(self) -> frozenset[str]:
@@ -107,10 +113,10 @@ class PeriodeData:
 
     @property
     def ms(self) -> Decimal:
-        return sum((self.total(L) for L in self.lignes), ZERO)
+        return somme(self.total(L) for L in self.lignes)
 
     def rubrique(self, nom: str) -> Decimal:
-        return sum((L.montants.get(nom, ZERO) for L in self.lignes), ZERO)
+        return somme(L.montants.get(nom, ZERO) for L in self.lignes)
 
 
 @dataclass(frozen=True)
@@ -151,6 +157,59 @@ def _bud(m: Decimal | None, b: Decimal | None) -> dict:
     return {"budget": b, "ecart": ecart, "ecart_pct": pct}
 
 
+TRANCHES_AGE = ((25, "<25"), (35, "25-34"), (45, "35-44"), (55, "45-54"), (None, "55+"))
+TRANCHES_ANCIENNETE = ((1, "<1"), (3, "1-3"), (5, "3-5"), (10, "5-10"), (None, "10+"))
+
+
+def _contrat(L: Ligne) -> str:
+    return L.contrat.strip().casefold()
+
+
+def _mois_revolus(debut: date, fin: date) -> int:
+    return (fin.year - debut.year) * 12 + fin.month - debut.month - (fin.day < debut.day)
+
+
+def _tranches(mois: list[int], bornes) -> list[dict]:
+    """Effectif par tranche d'années révolues : borne basse incluse, borne haute exclue."""
+    comptes = [0] * len(bornes)
+    for m in mois:
+        a = m // 12
+        comptes[next(i for i, (haut, _) in enumerate(bornes) if haut is None or a < haut)] += 1
+    return [{"cle": cle, "n": n} for (_, cle), n in zip(bornes, comptes, strict=True)]
+
+
+def tranche(debut: date | None, fin: date | None, bornes) -> str:
+    """Tranche d'années révolues au jour `fin`, même découpage que `profil` ; « nr » sans date
+    connue ou pour une date postérieure à `fin`."""
+    if debut is None or fin is None or debut > fin:
+        return "nr"
+    a = _mois_revolus(debut, fin) // 12
+    return next(cle for haut, cle in bornes if haut is None or a < haut)
+
+
+def profil(pd: PeriodeData | None) -> dict | None:
+    """Sexe, âge et ancienneté des salariés distincts de la période, à son dernier jour. Une valeur
+    absente (ou une date postérieure à la période) est « non renseignée », jamais devinée."""
+    if pd is None or pd.fin is None:
+        return None
+    gens = {L.salarie_id: L for L in pd.lignes}.values()
+    sexe = {"H": 0, "F": 0, "nr": 0}
+    for L in gens:
+        sexe[L.sexe if L.sexe in ("H", "F") else "nr"] += 1
+    ages = [_mois_revolus(L.date_naissance, pd.fin) for L in gens
+            if L.date_naissance is not None and L.date_naissance <= pd.fin]
+    anc = [_mois_revolus(L.date_embauche, pd.fin) for L in gens
+           if L.date_embauche is not None and L.date_embauche <= pd.fin]
+
+    def moyenne(mois: list[int]) -> Decimal | None:
+        return Decimal(sum(mois)) / (12 * len(mois)) if mois else None
+    return {"effectif": len(gens), "sexe": sexe,
+            "age": {"moyenne": moyenne(ages), "tranches": _tranches(ages, TRANCHES_AGE),
+                    "nr": len(gens) - len(ages)},
+            "anciennete": {"moyenne": moyenne(anc), "tranches": _tranches(anc, TRANCHES_ANCIENNETE),
+                           "nr": len(gens) - len(anc)}}
+
+
 def _ok(pd: PeriodeData | None) -> PeriodeData | None:
     return pd if pd is not None and pd.lignes else None
 
@@ -179,7 +238,7 @@ def _objectifs(pd: PeriodeData | None, budgets: Budgets, params: Params) -> dict
         "ms": f.budget(len(pd.ids), params.budget_employe) if _ok(pd) else None,
         "frais_mission": rub.get(FRAIS_MISSION),
         "commissions": rub.get(COMMISSION),
-        "remuneration": sum(paie, ZERO) if paie else None,
+        "remuneration": somme(paie) if paie else None,
         **{cle: saisi(cle) for cle in OBJECTIF},
     }
 
@@ -223,12 +282,12 @@ DONNEES_ACTIVITE = ("ventes", "clients", "productivite", "or", "devis", "facture
 
 def _somme_opt(vals) -> Decimal | None:
     vals = list(vals)
-    return sum(vals, ZERO) if vals else None
+    return somme(vals) if vals else None
 
 
 def _moyenne_opt(vals) -> Decimal | None:
     vals = list(vals)
-    return sum(vals, ZERO) / len(vals) if vals else None
+    return somme(vals) / len(vals) if vals else None
 
 
 def _ratio(a: Decimal | None, b: Decimal | None) -> Decimal | None:
@@ -319,7 +378,7 @@ def _somme(cells: list[dict], budget: bool = False) -> dict:
     """Ligne TOTAL GÉNÉRAL d'un tableau : somme des lignes affichées, variations recalculées."""
     def tot(k):
         vals = [c[k] for c in cells if c[k] is not None]
-        return sum(vals, ZERO) if vals else None
+        return somme(vals) if vals else None
     m, m1 = tot("m"), tot("m1")
     return {**cell(m, m1), **(_bud(m, tot("budget")) if budget else {})}
 
@@ -335,13 +394,20 @@ def _part(pd: PeriodeData | None, r: str, compte: bool) -> Decimal | None:
 def _par(pd: PeriodeData | None, cle, mesure) -> dict:
     out: dict = defaultdict(lambda: ZERO)
     for L in pd.lignes if pd else ():
-        out[cle(L)] += mesure(pd, L)
+        out[cle(L)] = ajouter(out[cle(L)], mesure(pd, L))
     return out
 
 
 def _cells(cur: PeriodeData, prev: PeriodeData | None, noms, cle, mesure) -> list[tuple]:
     a, b = _par(cur, cle, mesure), _par(prev, cle, mesure)
     return [(n, cell(a.get(n, ZERO), b.get(n, ZERO) if prev else None)) for n in noms]
+
+
+def _front_back_var(fb: dict | None, fb1: dict | None) -> dict | None:
+    """34-f : évolution en % de l'effectif front et back entre la période et la période comparée."""
+    if not fb or not fb1:
+        return None
+    return {k: f.variation_pct(Decimal(fb[k]), Decimal(fb1[k])) for k in ("front", "back")}
 
 
 def _front_back(pd: PeriodeData | None) -> dict | None:
@@ -381,7 +447,7 @@ def _agreger_contrats(pds: list[PeriodeData] | None, axe: str) -> dict | None:
         ids: dict = defaultdict(set)
         for L in pd.lignes:
             k = (getattr(L, axe), L.activite, L.contrat)
-            ms[k] += pd.total(L)
+            ms[k] = ajouter(ms[k], pd.total(L))
             ids[k].add(L.salarie_id)
         for k, v in ids.items():
             eff[k] += len(v)
@@ -424,7 +490,7 @@ def _avec_parts(blocs: list[dict], global_m: Decimal | None) -> list[dict]:
         return (b.get("total") or b.get("ms") or {}).get("m")
 
     vals = [masse(b) for b in blocs if masse(b) is not None]
-    global_ms = sum(vals, ZERO) if vals else None
+    global_ms = somme(vals) if vals else None
     for b in blocs:
         e, ms = b["effectif"]["m"], masse(b)
         b["part_globale"] = _ratio(e, global_m)
@@ -459,7 +525,7 @@ def mensuel(cur: PeriodeData, prev: PeriodeData | None, refs: Refs, params: Para
     absences = cur.rubrique(ABSENCES)
     bud = f.budget(eff, params.budget_employe)
     ecart, ecart_pct = f.ecart_budget(ms, bud)
-    exclus = sum((cur.rubrique(r) for r in cur.exclues if r != ABSENCES), ZERO)
+    exclus = somme(cur.rubrique(r) for r in cur.exclues if r != ABSENCES)
 
     synthese = {
         "ms": {**cell(ms, ms1), "budget": bud, "ecart": ecart, "ecart_pct": ecart_pct},
@@ -476,11 +542,11 @@ def mensuel(cur: PeriodeData, prev: PeriodeData | None, refs: Refs, params: Para
         "exclus": exclus,
         "remuneration_globale": remuneration_globale(cur),
         "commissions": cell(cur.rubrique(COMMISSION), prev.rubrique(COMMISSION) if prev else None),
-        "primes_total": cell(sum((cur.rubrique(r) for r in PRIMES), ZERO),
-                             sum((prev.rubrique(r) for r in PRIMES), ZERO) if prev else None),
+        "primes_total": cell(somme(cur.rubrique(r) for r in PRIMES),
+                             somme(prev.rubrique(r) for r in PRIMES) if prev else None),
         "salaire": cell(cur.rubrique(SALAIRE), prev.rubrique(SALAIRE) if prev else None),
-        "primes_toutes": cell(sum((cur.rubrique(r) for r in PRIMES_TOUTES), ZERO),
-                              sum((prev.rubrique(r) for r in PRIMES_TOUTES), ZERO)
+        "primes_toutes": cell(somme(cur.rubrique(r) for r in PRIMES_TOUTES),
+                              somme(prev.rubrique(r) for r in PRIMES_TOUTES)
                               if prev else None),
         "primes": [
             {"rubrique": r, **cell(cur.rubrique(r), prev.rubrique(r) if prev else None)}
@@ -488,9 +554,6 @@ def mensuel(cur: PeriodeData, prev: PeriodeData | None, refs: Refs, params: Para
         ],
         "front_back": _front_back(cur),
     }
-
-    def mont(rub):
-        return lambda pd, L: L.montants.get(rub, ZERO)
 
     a_type = [
         {"rubrique": r, "exclu": r in cur.exclues,
@@ -501,8 +564,8 @@ def mensuel(cur: PeriodeData, prev: PeriodeData | None, refs: Refs, params: Para
     # chemin indépendant de PeriodeData.ms : somme des rubriques comptées dans le total
     parts = {x["rubrique"]: (_part(cur, x["rubrique"], True), _part(prev, x["rubrique"], True))
              for x in a_type}
-    ms_a = sum((p[0] for p in parts.values()), ZERO)
-    ms_a1 = sum((p[1] for p in parts.values()), ZERO) if prev else None
+    ms_a = somme(p[0] for p in parts.values())
+    ms_a1 = somme(p[1] for p in parts.values()) if prev else None
 
     def total(pd, L):
         return pd.total(L)
@@ -532,7 +595,7 @@ def mensuel(cur: PeriodeData, prev: PeriodeData | None, refs: Refs, params: Para
                 Decimal(len({L.salarie_id for L in sub1.lignes if L.contrat == c}))
                 if sub1 else None) for c in refs.contrats},
         })
-    ms_services = sum((b["total"]["m"] for b in b_service), ZERO)
+    ms_services = somme(b["total"]["m"] for b in b_service)
 
     sites_ms = dict(_cells(cur, prev, refs.sites, lambda L: L.site, total))
     sites_eff = {s: (len({L.salarie_id for L in cur.lignes if L.site == s}),
@@ -550,13 +613,13 @@ def mensuel(cur: PeriodeData, prev: PeriodeData | None, refs: Refs, params: Para
     def ms_site_contrat(pd, s, c):
         if not pd:
             return None
-        return sum((pd.total(L) for L in pd.lignes if L.site == s and L.contrat == c), ZERO)
+        return somme(pd.total(L) for L in pd.lignes if L.site == s and L.contrat == c)
 
     def site_act(pd, s, a):
         if not pd:
             return None, None
         sel = [L for L in pd.lignes if L.site == s and L.activite == a]
-        return sum((pd.total(L) for L in sel), ZERO), len({L.salarie_id for L in sel})
+        return somme(pd.total(L) for L in sel), len({L.salarie_id for L in sel})
 
     agg_t, agg_t1 = _agreger_contrats([cur], "site"), _agreger_contrats(prev and [prev], "site")
 
@@ -576,7 +639,7 @@ def mensuel(cur: PeriodeData, prev: PeriodeData | None, refs: Refs, params: Para
                                     for c in refs.contrats},
                "ms_contrat": {c: cell(ms_site_contrat(cur, s, c), ms_site_contrat(prev, s, c))
                               for c in refs.contrats}} for s in refs.sites]
-    ms_sites = sum((c["ms"]["m"] for c in c_site), ZERO)
+    ms_sites = somme(c["ms"]["m"] for c in c_site)
     c_site_total = {"ms": _somme([c["ms"] for c in c_site], budget=True),
                     "effectif": _somme([c["effectif"] for c in c_site])}
 
@@ -588,10 +651,10 @@ def mensuel(cur: PeriodeData, prev: PeriodeData | None, refs: Refs, params: Para
     d_eff = [{"contrat": c, **cell(Decimal(eff_contrat(cur, c)),
                                    None if prev is None else Decimal(eff_contrat(prev, c)))}
              for c in refs.contrats]
-    total_contrats = sum((d["m"] for d in d_eff), ZERO)
+    total_contrats = somme(d["m"] for d in d_eff)
     def ventil(pd, c, a):
         sel = [L for L in pd.lignes if L.contrat == c and L.activite == a] if pd else []
-        return (sum((pd.total(L) for L in sel), ZERO), Decimal(len({L.salarie_id for L in sel}))
+        return (somme(pd.total(L) for L in sel), Decimal(len({L.salarie_id for L in sel}))
                 ) if pd else (None, None)
 
     ventilation = []
@@ -670,8 +733,9 @@ def _controle(libelle: str, *valeurs: Decimal) -> dict:
     return {"controle": libelle, "ecart": ecart, "bloquant": ecart > f.TOLERANCE}
 
 
-def avec_donnees(pds: dict[int, PeriodeData], jusqu_au: int = 12) -> list[int]:
-    return [m for m in sorted(pds) if m <= jusqu_au and _ok(pds[m])]
+def avec_donnees(pds: dict[int, PeriodeData], jusqu_au: int | None = None) -> list[int]:
+    """Rangs qui ont des données (jusqu'au rang `jusqu_au` ; absent : tous)."""
+    return [m for m in sorted(pds) if (jusqu_au is None or m <= jusqu_au) and _ok(pds[m])]
 
 
 def _blocs_annuels(n, ok, n1, ok1, refs: Refs, params: Params,
@@ -681,7 +745,7 @@ def _blocs_annuels(n, ok, n1, ok1, refs: Refs, params: Params,
     nb = len(ok)
 
     def cum(pds, mois_ok, mesure) -> Decimal | None:
-        return sum((mesure(pds[m]) for m in mois_ok), ZERO) if mois_ok else None
+        return somme(mesure(pds[m]) for m in mois_ok) if mois_ok else None
 
     def moy_eff(pds, mois_ok, pred) -> Decimal | None:
         if not mois_ok:
@@ -690,8 +754,8 @@ def _blocs_annuels(n, ok, n1, ok1, refs: Refs, params: Params,
         return Decimal(tot) / len(mois_ok)
 
     def cell_ms(pred) -> dict:
-        return cell(cum(n, ok, lambda pd: sum((pd.total(L) for L in pd.lignes if pred(L)), ZERO)),
-                    cum(n1, ok1, lambda pd: sum((pd.total(L) for L in pd.lignes if pred(L)), ZERO)))
+        return cell(cum(n, ok, lambda pd: somme(pd.total(L) for L in pd.lignes if pred(L))),
+                    cum(n1, ok1, lambda pd: somme(pd.total(L) for L in pd.lignes if pred(L))))
 
     def cell_eff(pred) -> dict:
         return cell(moy_eff(n, ok, pred), moy_eff(n1, ok1, pred))
@@ -699,7 +763,7 @@ def _blocs_annuels(n, ok, n1, ok1, refs: Refs, params: Params,
     def bud(axe: str, cle: str, reel: Decimal | None) -> dict:
         vals = [getattr(budgets[m], axe).get(cle) for m in ok if m in budgets]
         vals = [v for v in vals if v is not None]
-        return _bud(reel, sum(vals, ZERO) if vals else None)
+        return _bud(reel, somme(vals) if vals else None)
 
     exclues = n[ok[-1]].exclues if ok else frozenset()
     a_type = [
@@ -768,9 +832,8 @@ def _blocs_annuels(n, ok, n1, ok1, refs: Refs, params: Params,
         rec = len(c - p) if p is not None else None
         dep = len(p - c) if p is not None else None
         fin, debut = fin_an(n, ok, contrat), fin_an(n1, ok1, contrat)
-        abs_ = cum(n, ok, lambda pd: sum(
-            (L.montants.get(ABSENCES, ZERO) for L in pd.lignes
-             if contrat is None or L.contrat == contrat), ZERO)) or ZERO
+        abs_ = cum(n, ok, lambda pd: somme(L.montants.get(ABSENCES, ZERO) for L in pd.lignes
+             if contrat is None or L.contrat == contrat)) or ZERO
         return {
             "contrat": contrat or "TOTAL", "debut": debut, "recrutements": rec, "departs": dep,
             "fin": fin or 0,
@@ -804,16 +867,177 @@ def _blocs_annuels(n, ok, n1, ok1, refs: Refs, params: Params,
     }
 
 
+AXES_REP = ("service", "site", "contrat", "activite")
+# Saisies (CA, marge) : le niveau le plus fin est la case site x service.
+AXES_SAISIE = ("service", "site")
+LIBELLE_AXE = {"service": "service", "site": "site", "contrat": "type de contrat",
+               "activite": "activité"}
+
+
+def _cle_axe(L: Ligne, axe: str) -> str:
+    if axe == "activite":
+        return ("Front office" if _est(L, "front") else "Back office" if _est(L, "back")
+                else "Sans activité")
+    return getattr(L, axe)
+
+
+def _paie_par(pds, mois_ok, axe, mesure) -> dict[str, Decimal] | None:
+    """Cumul d'une mesure de paie par valeur de l'axe sur les mois donnés ; None sans mois."""
+    if not mois_ok:
+        return None
+    out: dict[str, Decimal] = defaultdict(lambda: ZERO)
+    for m in mois_ok:
+        for L in pds[m].lignes:
+            out[_cle_axe(L, axe)] += mesure(L)
+    return dict(out)
+
+
+def _effectif_par(pds, mois_ok, axe, garder=lambda L: True) -> dict[str, Decimal] | None:
+    """Effectif moyen par valeur de l'axe (salariés distincts de chaque mois, moyenne des mois)."""
+    if not mois_ok:
+        return None
+    out: dict[str, Decimal] = defaultdict(lambda: ZERO)
+    for m in mois_ok:
+        vus: dict[str, set] = defaultdict(set)
+        for L in pds[m].lignes:
+            if garder(L):
+                vus[_cle_axe(L, axe)].add(L.salarie_id)
+        for k, s in vus.items():
+            out[k] += len(s)
+    return {k: v / len(mois_ok) for k, v in out.items()}
+
+
+def _saisi_par(pds, mois_ok, indicateur, axe):
+    """Valeurs saisies par site ou service des mois détaillés sur l'axe, total des autres mois
+    (« non réparti ») et nombre de mois détaillés. Un mois est détaillé si toutes ses cases
+    distinguent l'axe (niveau de l'axe ou case site x service) ; None sans mois."""
+    if not mois_ok:
+        return None, None, 0
+    out: dict[str, Decimal] = defaultdict(lambda: ZERO)
+    reste, detailles = ZERO, 0
+    for m in mois_ok:
+        cases = [s for s in pds[m].saisies if s.indicateur == indicateur and s.valeur is not None]
+        if cases and all(getattr(s, axe) is not None for s in cases):
+            detailles += 1
+            for s in cases:
+                out[getattr(s, axe)] += s.valeur
+        else:
+            reste += somme(s.valeur for s in cases)
+    return dict(out), reste, detailles
+
+
+def _sans_evolution(c: dict) -> dict:
+    return {**c, "var": None, "var_pct": None}
+
+
+def _bloc_rep(a: dict | None, b: dict | None, reste=None, reste1=None,
+              comparable: bool = True) -> dict:
+    """Lignes d'une répartition (N et période comparée), ligne « non réparti » et total.
+    comparable=False (mois détaillés différents entre N et la période comparée) : pas
+    d'évolution sur les lignes ni sur « non réparti », seul le total reste comparable."""
+    noms = sorted(set(a or {}) | set(b or {}))
+    lignes = [{"lib": k, **cell(None if a is None else a.get(k, ZERO),
+                                None if b is None else b.get(k, ZERO))} for k in noms]
+    tot = None if a is None else somme(a.values()) + (reste or ZERO)
+    tot1 = None if b is None and reste1 is None else somme((b or {}).values()) + (reste1 or ZERO)
+    nr = cell(reste, reste1) if (reste or reste1) else None
+    if not comparable:
+        lignes = [_sans_evolution(x) for x in lignes]
+        nr = nr and _sans_evolution(nr)
+    return {"lignes": lignes, "non_reparti": nr, "total": cell(tot, tot1)}
+
+
+def _bloc_ratio(num, den, num1, den1, total: dict) -> dict:
+    def r(x, y):
+        return None if x is None or y is None else {
+            k: x.get(k, ZERO) / y[k] for k in y if y[k]}
+    a, b = r(num, den), r(num1, den1)
+    noms = sorted(set(a or {}) | set(b or {}))
+    return {"lignes": [{"lib": k, **cell(None if a is None else a.get(k),
+                                         None if b is None else b.get(k))} for k in noms],
+            "non_reparti": None, "total": total}
+
+
+def repartitions(n, ok, n1, ok1, mois_ca, mois_ca1, mois_marge, mois_marge1,
+                 ca_par_effectif: dict) -> dict:
+    """Répartitions du détail de chaque indicateur (étude repartitions-par-niveau) : axe ->
+    bloc, ou {"raison": texte} quand les données ne le permettent pas. Paie : quatre axes.
+    CA et marge : site et service, selon le niveau de saisie de chaque mois."""
+    def paie(mesure):
+        return {axe: _bloc_rep(_paie_par(n, ok, axe, mesure), _paie_par(n1, ok1, axe, mesure))
+                for axe in AXES_REP}
+
+    def com(L):
+        return L.montants.get(COMMISSION, ZERO)
+
+    def pri(L):
+        return somme(L.montants.get(r, ZERO) for r in PRIMES)
+
+    def mad(L):
+        return L.contrat == "MAD"
+
+    out: dict = {
+        "commissions": paie(com),
+        "primes": paie(pri),
+        "part_mad": {axe: _bloc_rep(_effectif_par(n, ok, axe, mad),
+                                    _effectif_par(n1, ok1, axe, mad))
+                     for axe in ("service", "site", "activite")},
+    }
+    for ind, nom, mm, mm1 in (("ca", "Le CA", mois_ca, mois_ca1),
+                              ("marge", "La marge", mois_marge, mois_marge1)):
+        reps: dict = {}
+        e = "e" if ind == "marge" else ""  # accord : la marge est saisie
+        for axe in AXES_REP:
+            if axe not in AXES_SAISIE:
+                reps[axe] = {"raison": f"{nom} est saisi{e} au plus par site et par service : "
+                                       f"il n'existe pas par {LIBELLE_AXE[axe]}."}
+                continue
+            a, reste, det = _saisi_par(n, mm, ind, axe)
+            b, reste1, det1 = _saisi_par(n1, mm1, ind, axe)
+            b = b if det1 else None  # période comparée jamais détaillée : pas de 0 trompeur
+            if not mm:
+                reps[axe] = {"raison": f"{nom} n'est saisi{e} sur aucun mois de la période."}
+            elif not a and not reste:
+                reps[axe] = {"raison": f"{nom} : aucune saisie ne correspond au périmètre "
+                                       f"choisi sur la période."}
+            elif det == 0:
+                reps[axe] = {"raison": f"{nom} de la période n'est saisi{e} par {axe} sur aucun "
+                                       f"mois (saisie au niveau global ou sur l'autre axe)."}
+            else:
+                comparable = not mm1 or (det == len(mm) and det1 == len(mm1))
+                reps[axe] = _bloc_rep(a, b, reste, reste1, comparable)
+        out[ind] = reps
+    cas: dict = {}
+    for axe in AXES_REP:
+        if axe not in AXES_SAISIE:
+            cas[axe] = {"raison": f"Le CA est saisi au plus par site et par service : le CA par "
+                                  f"salarié n'existe pas par {LIBELLE_AXE[axe]}."}
+            continue
+        a, reste, det = _saisi_par(n, mois_ca, "ca", axe)
+        b, reste1, det1 = _saisi_par(n1, mois_ca1, "ca", axe)
+        if not mois_ca or det < len(mois_ca):
+            cas[axe] = {"raison": f"Le CA n'est pas saisi par {axe} sur tous les mois de la "
+                                  f"période : un CA par salarié par {axe} serait faux."}
+            continue
+        complet1 = bool(mois_ca1) and det1 == len(mois_ca1)
+        cas[axe] = _bloc_ratio(a, _effectif_par(n, ok, axe), b if complet1 else None,
+                               _effectif_par(n1, ok1, axe) if complet1 else None,
+                               ca_par_effectif)
+    out["ca_salarie"] = cas
+    return out
+
+
 def annuel(
     n: dict[int, PeriodeData], n1: dict[int, PeriodeData], mois: int, refs: Refs, params: Params,
     budgets: dict[int, Budgets] | None = None, params_mois: dict[int, Params] | None = None,
-    debut: int = 1, comparaison: dict[int, PeriodeData] | None = None,
+    debut: int = 1, comparaison: dict[int, PeriodeData] | None = None, nb_rangs: int = 12,
 ) -> dict:
     """n, n1 : mois -> données de l'année N et N-1. Cumul des mois `debut` à `mois`. `budgets` et
     `params_mois` : budgets et paramètres de chaque mois de N (série des objectifs ; `params` à
     défaut). `comparaison` : données comparées au cumul, rangées sur les mois de N (période
     précédente ; vide : aucune comparaison) ; absent : les mêmes mois de N-1. Les séries mensuelles
-    restent les deux années entières."""
+    restent les deux cadres entiers (`nb_rangs` mois : 12, ou la période si elle est
+    plus longue)."""
     refs = _contrats_vus(refs, *n.values(), *n1.values(), *(comparaison or {}).values())
     n_tout, n1_tout = n, n1
     n = {m: pd for m, pd in n_tout.items() if m >= debut}
@@ -830,16 +1054,18 @@ def annuel(
             "effectif": len(pd.ids),
             "absences": pd.rubrique(ABSENCES),
             "commissions": pd.rubrique(COMMISSION),
-            "primes": sum((pd.rubrique(r) for r in PRIMES), ZERO),
+            "primes": somme(pd.rubrique(r) for r in PRIMES),
             "salaire": pd.rubrique(SALAIRE),
-            "primes_toutes": sum((pd.rubrique(r) for r in PRIMES_TOUTES), ZERO),
+            "primes_toutes": somme(pd.rubrique(r) for r in PRIMES_TOUTES),
             "frais_mission": pd.rubrique(FRAIS_MISSION),
             "logement": pd.rubrique(LOGEMENT),
             "assurance": pd.rubrique(ASSURANCE),
             "formation": pd.rubrique(FORMATION),
             "carburant": pd.rubrique(CARBURANT),
             "credit_telephonique": pd.rubrique(CREDIT_TEL),
-            "remuneration": remuneration_globale(pd),
+            "remuneration": (remu := remuneration_globale(pd)),
+            # part de la rémunération globale hors masse salariale (graphe empilé)
+            "remuneration_hors_ms": remu - pd.ms,
             "effectif_contrat": par_contrat(pd),
         }
 
@@ -852,29 +1078,29 @@ def annuel(
                  **_ca_marge(pds.get(m)),
                  "activite": _activite(pds.get(m)),
                  **({"objectifs": objectifs[m]} if objectifs is not None else {})}
-                for m in range(1, 13)]
+                for m in range(1, nb_rangs + 1)]
 
     def cumul(pds):
         mois_ok = avec_donnees(pds, mois)
-        c = sum((pds[m].ms for m in mois_ok), ZERO)
+        c = somme(pds[m].ms for m in mois_ok)
         return c, len(mois_ok), f.moyenne(c, len(mois_ok)), mois_ok
 
     c, nb, moy, ok = cumul(n)
     c1, nb1, moy1, _ = cumul(n1)
     avec_ca = [m for m in sorted(n) if m <= mois and n[m].ca is not None]
     avec_marge = [m for m in avec_ca if n[m].marge is not None]
-    ca_ytd = sum((n[m].ca for m in avec_ca), ZERO) if avec_ca else None
-    marge_ytd = sum((n[m].marge for m in avec_marge), ZERO) if avec_marge else None
+    ca_ytd = somme(n[m].ca for m in avec_ca) if avec_ca else None
+    marge_ytd = somme(n[m].marge for m in avec_marge) if avec_marge else None
     # taux sur les seuls mois où CA et marge sont saisis
-    ca_avec_marge = sum((n[m].ca for m in avec_marge), ZERO) if avec_marge else None
-    commissions_ytd = sum((n[m].rubrique(COMMISSION) for m in ok), ZERO) if nb else None
-    primes_ytd = sum((n[m].rubrique(r) for m in ok for r in PRIMES), ZERO) if nb else None
+    ca_avec_marge = somme(n[m].ca for m in avec_marge) if avec_marge else None
+    commissions_ytd = somme(n[m].rubrique(COMMISSION) for m in ok) if nb else None
+    primes_ytd = somme(n[m].rubrique(r) for m in ok for r in PRIMES) if nb else None
 
     def ms_service(pds, mois_ok):
         out = defaultdict(lambda: ZERO)
         for m in mois_ok:
             for L in pds[m].lignes:
-                out[L.service] += pds[m].total(L)
+                out[L.service] = ajouter(out[L.service], pds[m].total(L))
         return out
 
     def distincts(pds, mois_ok, pred) -> Decimal | None:
@@ -885,10 +1111,11 @@ def annuel(
     ok1 = avec_donnees(n1, mois)
     s_n = ms_service(n, ok)
     s_n1 = ms_service(n1, ok1)
-    complet1 = sum((n1_tout[m].ms for m in avec_donnees(n1_tout)), ZERO)
+    complet1 = somme(n1_tout[m].ms for m in avec_donnees(n1_tout))
     blocs = _blocs_annuels(n, ok, n1, ok1, refs, params, budgets or {})
     objectifs_n = {m: _objectifs(n_tout.get(m), (budgets or {}).get(m, Budgets()),
-                                 (params_mois or {}).get(m, params)) for m in range(1, 13)}
+                                 (params_mois or {}).get(m, params))
+                   for m in range(1, nb_rangs + 1)}
 
     manque: set[str] = set()
 
@@ -917,9 +1144,10 @@ def annuel(
     # Résumé : cumuls N-1 sur la même période, part des MAD et CA par effectif moyen global
     # (docs/QUESTIONS_CLIENT.md C1, C3).
     avec_ca1 = [m for m in sorted(n1) if m <= mois and n1[m].ca is not None]
-    ca1 = sum((n1[m].ca for m in avec_ca1), ZERO) if avec_ca1 else None
+    ca1 = somme(n1[m].ca for m in avec_ca1) if avec_ca1 else None
     avec_marge1 = [m for m in avec_ca1 if n1[m].marge is not None]
-    marge1 = sum((n1[m].marge for m in avec_marge1), ZERO) if avec_marge1 else None
+    marge1 = somme(n1[m].marge for m in avec_marge1) if avec_marge1 else None
+    ca_avec_marge1 = somme(n1[m].ca for m in avec_marge1) if avec_marge1 else None
     eff = blocs["effectif_global"]
     partiel_n = frozenset().union(*(n[m].partiel for m in n if m <= mois))
     obj_ca, obj_marge = objectif_cumul("ca", avec_ca), objectif_cumul("marge", avec_marge)
@@ -938,27 +1166,30 @@ def annuel(
         return cell(compte(fin), compte(fin1))
 
     def avec_part(c: dict, total: dict) -> dict:
-        return {**c, "part": ratio(c["m"], total["m"])}
+        # Part de la période comparée aussi : la carte de détail affiche les deux côtés (34-f).
+        return {**c, "part": ratio(c["m"], total["m"]),
+                "part1": ratio(c.get("m1"), total.get("m1"))}
 
     eff_fin_total = eff_fin(lambda L: True)
     mad_fin = eff_fin(lambda L: L.contrat == "MAD")
     mad_moyen = next((c for c in blocs["d_contrat"]["effectifs"] if c["contrat"] == "MAD"),
                      {"m": ZERO, "m1": ZERO})
-    ms_total = {"m": c if nb else None}
+    ms_total = {"m": c if nb else None, "m1": c1 if nb1 else None}
 
     def ms_contrat(pds, mois_ok, contrat) -> Decimal | None:
-        return sum((pds[m].total(L) for m in mois_ok for L in pds[m].lignes
-                    if L.contrat == contrat), ZERO) if mois_ok else None
+        return somme(pds[m].total(L) for m in mois_ok for L in pds[m].lignes
+                    if L.contrat == contrat) if mois_ok else None
 
     def cumul_rub(nom: str) -> Decimal | None:
-        return sum((n[m].rubrique(nom) for m in ok), ZERO) if nb else None
+        return somme(n[m].rubrique(nom) for m in ok) if nb else None
 
     # R9 (réunion du 17/11) : masse salariale cumulée en front et en back office ; CA et marge par
     # employé front office = cumul / effectif moyen front office des mois de paie (C2).
-    def ms_fb(mot: str) -> Decimal:
-        return sum((n[m].total(L) for m in ok for L in n[m].lignes if _est(L, mot)), ZERO)
+    def ms_fb(mot: str, pds=n, mois_ok=ok) -> Decimal:
+        return somme(pds[m].total(L) for m in mois_ok for L in pds[m].lignes if _est(L, mot))
 
     ms_front, ms_back = (ms_fb("front"), ms_fb("back")) if nb else (None, None)
+    ms_front1, ms_back1 = (ms_fb("front", n1, ok1), ms_fb("back", n1, ok1)) if ok1 else (None, None)
     eff_front = (Decimal(sum(len({L.salarie_id for L in n[m].lignes if _est(L, "front")})
                              for m in ok)) / nb) if nb else None
 
@@ -985,29 +1216,48 @@ def annuel(
                                     "marge", obj_marge, partiel_obj)},
         "frais_mission": {
             **cell(cumul_rub(FRAIS_MISSION),
-                   sum((n1[m].rubrique(FRAIS_MISSION) for m in ok1), ZERO) if ok1 else None),
+                   somme(n1[m].rubrique(FRAIS_MISSION) for m in ok1) if ok1 else None),
             **_bud(cumul_rub(FRAIS_MISSION), budget_cumul(FRAIS_MISSION))},
         "budget_partiel": _budget_partiel(partiel_obj),
         "activite": _bloc_activite(_activite_cumul(n, mois), _activite_cumul(n1, mois), partiel_obj,
                                    objectifs_activite),
         "commissions_cumul": cell(commissions_ytd,
-                                  sum((n1[m].rubrique(COMMISSION) for m in ok1), ZERO)
+                                  somme(n1[m].rubrique(COMMISSION) for m in ok1)
                                   if ok1 else None),
-        "primes_cumul": cell(primes_ytd, sum((n1[m].rubrique(r) for m in ok1 for r in PRIMES), ZERO)
+        "primes_cumul": cell(primes_ytd, somme(n1[m].rubrique(r) for m in ok1 for r in PRIMES)
                              if ok1 else None),
         "salaire_cumul": cell(cumul_rub(SALAIRE),
-                              sum((n1[m].rubrique(SALAIRE) for m in ok1), ZERO) if ok1 else None),
+                              somme(n1[m].rubrique(SALAIRE) for m in ok1) if ok1 else None),
         "primes_toutes_cumul": cell(
-            sum((n[m].rubrique(r) for m in ok for r in PRIMES_TOUTES), ZERO) if nb else None,
-            sum((n1[m].rubrique(r) for m in ok1 for r in PRIMES_TOUTES), ZERO) if ok1 else None),
+            somme(n[m].rubrique(r) for m in ok for r in PRIMES_TOUTES) if nb else None,
+            somme(n1[m].rubrique(r) for m in ok1 for r in PRIMES_TOUTES) if ok1 else None),
         "frais_mission_ytd": cumul_rub(FRAIS_MISSION),
         "logement_ytd": cumul_rub(LOGEMENT),
+        # Suivi mensuel du Résumé : ligne « total de la période comparée » (réunion du 23/11).
+        "logement_cumul": cell(cumul_rub(LOGEMENT),
+                               somme(n1[m].rubrique(LOGEMENT) for m in ok1) if ok1 else None),
+        "taux_marge_cmp": f.taux_marge(ca_avec_marge1, marge1),
         "effectif_moyen": eff,
         "mois_fin": der,
         "effectif_fin": eff_fin_total,
+        "profil": {"m": profil(fin), "m1": profil(fin1)},
+        # Effectif de fin par type de contrat : CDI, CDD et tout le reste (MAD, stagiaires…).
+        "contrat_fin": {
+            "CDI": avec_part(eff_fin(lambda L: _contrat(L) == "cdi"), eff_fin_total),
+            "CDD": avec_part(eff_fin(lambda L: _contrat(L) == "cdd"), eff_fin_total),
+            "autres": avec_part(eff_fin(lambda L: _contrat(L) not in ("cdi", "cdd")),
+                                eff_fin_total)},
         "front_back": _front_back(fin),
+        # 34-f : répartition de la période comparée, pour la carte de détail (deux côtés).
+        "front_back1": _front_back(fin1),
+        "front_back_var": _front_back_var(_front_back(fin), _front_back(fin1)),
         "ms_front_back": {"front": ms_front, "back": ms_back, "front_pct": ratio(ms_front, c),
-                          "back_pct": ratio(ms_back, c)} if nb else None,
+                          "back_pct": ratio(ms_back, c),
+                          "front1": ms_front1, "back1": ms_back1,
+                          "front_pct1": ratio(ms_front1, c1), "back_pct1": ratio(ms_back1, c1),
+                          "front_var_pct": f.variation_pct(ms_front, ms_front1),
+                          "back_var_pct": f.variation_pct(ms_back, ms_back1)}
+        if nb else None,
         "effectif_moyen_front": eff_front,
         "ca_par_front": ratio(ca_ytd, eff_front),
         "marge_par_front": ratio(marge_ytd, eff_front),
@@ -1025,7 +1275,9 @@ def annuel(
                             "effectif": cell(distincts(n, ok, lambda L, ct=ct: L.contrat == ct),
                                              distincts(n1, ok1, lambda L, ct=ct: L.contrat == ct))}
                        for ct in refs.contrats},
-        "ca_par_effectif": cell(ratio(ca_ytd, eff["m"]), ratio(ca1, eff["m1"])),
+        "ca_par_effectif": (ca_eff := cell(ratio(ca_ytd, eff["m"]), ratio(ca1, eff["m1"]))),
+        "repartitions": repartitions(n, ok, n1, ok1, avec_ca, avec_ca1, avec_marge, avec_marge1,
+                                     ca_eff),
         "cumul_annee_n1": complet1 if avec_donnees(n1_tout) else None,
         "par_service": [
             {"service": s, **cell(s_n.get(s, ZERO) if nb else None,
@@ -1063,7 +1315,7 @@ def individuel(pds: dict[int, PeriodeData], salarie_id: int, refs: Refs) -> dict
             "reference": ligne.reference if ligne else None,
         })
     presents = [x["total"] for x in mois if x["present"]]
-    cumul = sum(presents, ZERO)
+    cumul = somme(presents)
     return {"mois": mois, "cumul": cumul, "nb_mois": len(presents),
             "moyenne": f.moyenne(cumul, len(presents)),
             "activite_total": activite_total([x["activite"] for x in mois])}
@@ -1075,6 +1327,65 @@ def activite_total(activites: list[dict | None]) -> dict:
     out = {}
     for k in ("ventes", "clients", "productivite", "ca_individuel", "marge_individuelle"):
         vals = [a[k] for a in activites if a and a.get(k) is not None]
-        out[k] = (None if not vals else f.moyenne(sum(vals, ZERO), len(vals))
-                  if k == "productivite" else sum(vals, ZERO))
+        out[k] = (None if not vals else f.moyenne(somme(vals), len(vals))
+                  if k == "productivite" else somme(vals))
     return out
+
+
+def synthese_individuel(mois: list[dict], mois_cmp: list[dict] | None, rubriques: list[str],
+                        exclues: list[str], logement: str, brut: str,
+                        activite: dict, activite_cmp: dict | None, vendeurs: int = 0) -> dict:
+    """Totaux du reporting individuel, période et période comparée (`m`, `m1`, variation) :
+    montant et personnes concernées (moyenne mensuelle) par rubrique, total compté, effectif
+    payé moyen, activité ; part du brut réel dans le total (None s'il est hors total) et somme
+    des rubriques hors total (`hors`, et `hors_cell` : montant et personnes concernées, période et
+    période comparée, d'après les rubriques non comptées de chaque mois). Mois sans données
+    ignorés ; logement sans objet (None) si aucun mois n'a de site déporté.
+    Sans période comparée, `m1` est None. Pieds des cartes : charges par personne payée (total
+    sur effectif payé moyen) et ventes par vendeur (`vendeurs` : salariés aux ventes
+    renseignées)."""
+    def presents(liste):
+        return [m for m in (liste or []) if m.get("present")]
+
+    def montant(c, liste):
+        p = presents(liste)
+        if not p or (c == logement and not any(m.get("deporte") for m in p)):
+            return None
+        return somme(m["montants"].get(c, ZERO) for m in p)
+
+    def moyenne(cle, liste, c=None):
+        p = presents(liste)
+        vals = [Decimal((m[cle] or {}).get(c, 0) if c else m.get(cle) or 0) for m in p]
+        return f.moyenne(somme(vals), len(vals))
+
+    def total(liste):
+        p = presents(liste)
+        return somme(m.get("total") or ZERO for m in p) if p else None
+
+    def paire(fn):
+        return cell(fn(mois), fn(mois_cmp) if mois_cmp is not None else None)
+
+    tc = total(mois)
+    b = montant(brut, mois)
+    hors = [x for x in (montant(c, mois) for c in exclues) if x is not None]
+    cmp = activite_cmp or {}
+    eff = moyenne("effectif", mois)
+    ventes = activite.get("ventes")
+    return {
+        "rubriques": {c: {"montant": paire(lambda li, c=c: montant(c, li)),
+                          "personnes": paire(lambda li, c=c: moyenne("staff", li, c))}
+                      for c in rubriques},
+        "total": paire(total),
+        "effectif": paire(lambda li: moyenne("effectif", li)),
+        "brut_part": None if brut in exclues or b is None or not tc else b / tc,
+        "hors": somme(hors) if hors else None,
+        # Groupe « Hors total » du tableau : rubriques non comptées à la date de chaque mois.
+        "hors_cell": {"montant": paire(lambda li: somme(m.get("hors") or ZERO
+                                                        for m in presents(li))
+                                       if presents(li) else None),
+                      "personnes": paire(lambda li: moyenne("staff_hors", li))},
+        "par_personne": tc / eff if tc is not None and eff else None,
+        "ventes_par_vendeur": ventes / vendeurs if ventes is not None and vendeurs else None,
+        "activite": {k: cell(activite.get(k), cmp.get(k) if activite_cmp is not None else None)
+                     for k in activite},
+    }

@@ -23,10 +23,11 @@ from app.models.referentiel import (
 
 SERVICES = ["Commerce VN", "Commerce Pièces", "Administration", "SAV PL",
             "SAV Engins", "SAV Chariot", "Sites Déportés", "Pneumatique",
-            "Winpart", "Motul", "Autofast"]
-DEPARTEMENTS = ["Equipment", "Winpart"]
+            "Winpart", "Motul", "Autofast", "Logistique", "Approvisionnement"]
+DEPARTEMENTS = ["Equipment", "Winpart", "Supply Chain"]
 # Département de chaque service (les autres : Equipment).
-DEPARTEMENT_DE = {"Winpart": "Winpart", "Motul": "Winpart", "Autofast": "Winpart"}
+DEPARTEMENT_DE = {"Winpart": "Winpart", "Motul": "Winpart", "Autofast": "Winpart",
+                  "Logistique": "Supply Chain", "Approvisionnement": "Supply Chain"}
 ACTIVITES = ["Front office", "Back Office"]
 CONTRATS = ["CDI", "CDD", "MAD", "Stage"]
 SITES = ["Yaoundé", "Douala", "Bertoua", "Ngaoundéré", "Garoua", "Dehane",

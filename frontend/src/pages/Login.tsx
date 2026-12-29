@@ -6,8 +6,10 @@ import { useAuth } from '../auth/AuthContext'
 import ChampMotDePasse from '../components/ChampMotDePasse'
 import PageConnexion from '../components/PageConnexion'
 import { cibleSure, messagePanne } from '../lib/connexion'
+import { useTitreOnglet } from '../lib/titreOnglet'
 
 export default function Login() {
+  useTitreOnglet('Connexion')
   const { login } = useAuth()
   const navigate = useNavigate()
   const [sp] = useSearchParams()
@@ -115,7 +117,6 @@ export default function Login() {
               <ChampMotDePasse
                 id="password"
                 libelle="Mot de passe"
-               
                 placeholder="Votre mot de passe"
                 valeur={password}
                 onChange={setPassword}

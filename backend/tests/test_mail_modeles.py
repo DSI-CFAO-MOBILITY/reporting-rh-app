@@ -46,3 +46,8 @@ def test_alerte_mise_en_forme_et_echappee():
     c = mail_modeles.alerte("Droits <b>", "Le compte a@b.c a été créé.", "https://x/admin/utilisateurs")
     assert c.texte.startswith("Le compte a@b.c") and "https://x/admin/utilisateurs" in c.texte
     assert "<table" in c.html and "Ouvrir les utilisateurs" in c.html and "Droits &lt;b&gt;" in c.html
+
+
+def test_apercu_echappe():
+    c = mail_modeles.fichier_refuse("paie.csv", "<script>x</script> & co", "https://x/saisie")
+    assert "<script>" not in c.html and "&lt;script&gt;x&lt;/script&gt; &amp; co" in c.html

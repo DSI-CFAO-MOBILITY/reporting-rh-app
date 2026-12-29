@@ -8,10 +8,10 @@ pg() {
   cd /repo/backend
   export DATABASE_URL="$TEST_DATABASE_URL" ENV=test SECRET_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"
   $PY -m alembic upgrade head
-  $PY -m alembic downgrade 0020
+  $PY -m alembic downgrade base
   $PY -m alembic upgrade head
   $PY -m alembic downgrade base
-  $PY -m pytest -q tests/test_import_pg.py tests/test_demarrage_pg.py
+  $PY -m pytest -q tests/test_import_pg.py tests/test_coffre_pg.py tests/test_demarrage_pg.py
   unset DATABASE_URL ENV SECRET_KEY
 }
 back() {

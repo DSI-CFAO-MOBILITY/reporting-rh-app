@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { apresNavigation } from '../lib/doux'
 
 // Un seul montage par tranche : le navigateur peint entre deux, la page répond pendant le tracé.
 // Les graphes se montent dans l'ordre de lecture (ordre du document : ligne par ligne, de gauche à droite),
@@ -7,7 +8,9 @@ type Tache = { el: Element; lancer: () => void }
 const file: Tache[] = []
 let enCours = false
 
-function suivant() {
+async function suivant() {
+  // Pendant un changement d'écran animé, aucun montage : il saccaderait l'animation.
+  await apresNavigation()
   const tache = file.shift()
   if (!tache) {
     enCours = false

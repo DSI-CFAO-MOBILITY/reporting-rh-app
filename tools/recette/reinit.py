@@ -167,7 +167,7 @@ def main() -> None:
                     help="dernier mois de paie, AAAA-MM (défaut : dernier mois clos)")
     ap.add_argument("--demo", action="store_true",
                     help="ajoute les cas de démonstration "
-                         "(activité, objectifs par niveau, conflit)")
+                         "(activité, objectifs par niveau, conflit, CA et marge par niveau)")
     args = ap.parse_args()
     comptes = charger()
     mdp_de = {c["email"]: c["mot_de_passe"] for c in comptes}
@@ -263,6 +263,12 @@ def main() -> None:
 
     if args.demo:
         notes += _demo(c, api, cibles, args.fin)
+        # CA et marge saisis par site (septembre) et par case site x service (octobre) : répartitions
+        # du détail d'un indicateur (ligne « Non réparti », raisons quand un axe est impossible).
+        subprocess.run([sys.executable, str(ICI / "saisies_par_niveau.py"), args.base], cwd=BACKEND,
+                       check=True, capture_output=True)
+        notes.append("CA et marge de septembre saisis par site, d'octobre par site et service "
+                     "(2025 et 2026)")
 
     print(f"Base {args.base} prête : {lot['nb_lignes']} lignes de paie, "
           f"{len(comptes)} comptes (mots de passe dans tools/recette/comptes.local.csv).")

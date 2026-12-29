@@ -11,6 +11,7 @@ from app.models.auth import (  # noqa: F401
 )
 from app.models.donnees import Montant, Periode, Salarie, SituationMensuelle  # noqa: F401
 from app.models.imports import (  # noqa: F401
+    FichierSource,
     ImportAnomalie,
     LotImport,
     LotImportPrecedent,

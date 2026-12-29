@@ -15,9 +15,6 @@ const ECRITURES: Appel[] = [
   { methode: 'PUT', url: 'salaries/1', data: { matricule: 'EMP001', nom: 'Piraté' } },
   { methode: 'PUT', url: 'pilotage/saisies', data: { annee: 2026, mois: 6, groupe: 'ca_marge', niveau: 'global', cases: [{ site_id: null, service_id: null, valeurs: { ca: '1', marge: '1' } }] } },
   { methode: 'PUT', url: 'pilotage/budgets', data: { annee: 2026, mois: 6, lignes: [] } },
-  { methode: 'POST', url: 'donnees/lignes', data: { annee: 2026, mois: 6, matricule: 'EMP001', montants: {} } },
-  { methode: 'POST', url: 'donnees/verifier', data: { annee: 2026, mois: 6, lignes: [] } },
-  { methode: 'POST', url: 'donnees/lots', data: { brouillon_id: 'brouillon-intrus', annee: 2026, mois: 6, lignes: [] } },
   { methode: 'POST', url: 'imports/1/valider' },
   { methode: 'POST', url: 'imports/1/annuler' },
   { methode: 'POST', url: 'referentiels/service', data: { libelle: 'Service intrus' } },
@@ -25,7 +22,7 @@ const ECRITURES: Appel[] = [
   { methode: 'PUT', url: 'parametrage/colonnes', data: { colonnes: [] } },
   { methode: 'POST', url: 'parametrage/rubriques', data: { libelle: 'Rubrique intrus', unite: 'FCFA' } },
 ]
-const LECTURES_ADMIN = ['users', 'audit', 'imports', 'donnees/tableau', 'donnees/preparation?annee=2026&mois=6', 'parametrage']
+const LECTURES_ADMIN = ['users', 'audit', 'imports', 'donnees/tableau', 'parametrage']
 
 // Entrées du journal hors connexions : les refus n'en ajoutent aucune
 async function ecritures(admin: Page) {

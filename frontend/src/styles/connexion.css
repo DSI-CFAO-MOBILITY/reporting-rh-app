@@ -1,0 +1,113 @@
+/* Pages de connexion (connexion, mot de passe, réinitialisation, désabonnement) : styles repris de l'ancienne base.css
+   retirée en 40-d ; règles génériques bornées à .login-page pour ne pas toucher l'appli. */
+.login-page :is(h1, h2, h3) { font-family: var(--font-display); letter-spacing: -0.025em; line-height: 1.1; font-weight: 600; }
+.login-page .btn { min-height: 0; font-family: var(--font-display); font-weight: 600; border: 0; border-radius: 8px; padding: 12px 20px; background: var(--red); color: #fff; cursor: pointer; width: 100%; }
+.login-page .btn:hover { background: var(--red-deep); }
+.login-page .btn:disabled { opacity: 0.6; cursor: default; }
+@media print {
+  .login-page .btn-link {display: none !important;}
+}
+.login-page .field { display: grid; gap: 6px; margin-bottom: 16px; }
+.login-page .field label { font-size: var(--fs-sm); font-weight: 600; color: var(--navy); }
+.login-page .field input { padding: 11px 12px; border: 1px solid var(--rule); border-radius: 8px; font: inherit; background: var(--paper); }
+.login-page .field input:focus { outline: 2px solid var(--navy-3); outline-offset: 1px; }
+.login-page .alert { background: var(--red-soft); color: var(--red-deep); border-radius: 8px; padding: 10px 12px; margin-bottom: 16px; font-size: var(--fs-md); }
+.login-page .btn-link { background: none; border: 0; color: var(--red-deep); cursor: pointer; font: inherit; text-decoration: underline; }
+.login-page .topbar .btn-link { text-decoration: none; font-weight: var(--fw-bold); }
+.login-page .topbar .btn-link:hover { text-decoration: underline; }
+.login-page .saisie-oubli { color: var(--red-deep); font-weight: var(--fw-bold); }
+.login-page .field input { border: 1px solid var(--rule-strong); border-radius: 0; background-color: var(--paper); color: var(--ink); transition: border-color var(--dur), box-shadow var(--dur); }
+.login-page .field input:focus { outline: none; border-color: var(--red); box-shadow: var(--anneau-focus); }
+/* Connexion : formulaire sobre à gauche, panneau marine à droite (masse salariale en relief + usages) */
+@property --h { syntax: '<length>'; inherits: true; initial-value: 0px; }
+.login-page { display: grid; grid-template-columns: minmax(440px, 5fr) 7fr; min-height: 100dvh; background: var(--paper); }
+.login-main { display: flex; flex-direction: column; gap: 32px; padding: clamp(24px, 4dvh, 40px) clamp(24px, 5vw, 72px); }
+.login-marque { display: flex; align-items: center; gap: 12px; }
+.login-marque img { display: block; }
+.login-marque p { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -0.02em; color: var(--navy); }
+.login-card--glass { width: min(400px, 100%); margin: auto 0; color: var(--ink); }
+.login-pied { display: flex; align-items: center; gap: 14px; }
+.login-pied img { display: block; height: 26px; width: auto; flex: none; }
+.login-pied p { margin: 0; max-width: 34ch; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+
+.login-vitrine { position: relative; display: flex; flex-direction: column; justify-content: center; padding: clamp(28px, 5dvh, 56px) clamp(28px, 4.5vw, 72px); overflow: hidden; color: #fff; background: radial-gradient(ellipse 70% 55% at 55% 38%, var(--navy-2) 0%, var(--navy) 70%); }
+.vit { display: flex; flex-direction: column; gap: clamp(18px, 3dvh, 28px); max-width: 640px; margin: 0 auto; width: 100%; }
+.vit-titre { margin: 0; max-width: 18ch; font-size: clamp(28px, 2.6vw, 40px); font-weight: 700; letter-spacing: -0.035em; line-height: 1.08; color: #fff; }
+.vit-usages { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 32px; margin: 0; padding: 0; list-style: none; }
+.vit-usages li { display: flex; gap: 12px; align-items: flex-start; }
+.vit-usages svg { flex: none; margin-top: 1px; color: #ff4d5e; }
+.vit-usages strong { display: block; font-size: 15px; font-weight: 600; color: #fff; }
+.vit-usages p { margin: 4px 0 0; font-size: 13.5px; line-height: 1.5; color: #b9bdd6; }
+
+/* Scène : plateau incliné, colonnes en volume (5 faces), hauteur animée par --h */
+.vit-scene { position: relative; height: clamp(250px, 42dvh, 400px); perspective: 1600px; }
+.vit-plateau { position: absolute; left: 50%; top: 52%; translate: -50% -50%; transform-style: preserve-3d; transform: rotateX(58deg) rotateZ(-34deg); border-radius: 10px; background: rgba(255, 255, 255, 0.035) repeating-linear-gradient(90deg, transparent 0 55px, rgba(255, 255, 255, 0.07) 55px 56px), repeating-linear-gradient(0deg, transparent 0 55px, rgba(255, 255, 255, 0.07) 55px 56px); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08); }
+.vit-col { position: absolute; transform-style: preserve-3d; transition: --h 1.1s cubic-bezier(0.3, 0.7, 0.2, 1); }
+.vit-col i { position: absolute; display: block; }
+.f-haut { inset: 0; transform: translateZ(var(--h)); background: #f4f5fb; }
+.f-avant, .f-arriere { left: 0; width: 100%; height: var(--h); transform-origin: top; transform: rotateX(90deg); }
+.f-avant { top: 100%; background: #a9aed0; }
+.f-arriere { top: 0; background: #59608f; }
+.f-droite, .f-gauche { top: 0; width: var(--h); height: 100%; transform-origin: left; transform: rotateY(-90deg); }
+.f-droite { left: 100%; background: #7c82b0; }
+.f-gauche { left: 0; background: #464d7a; }
+.vit-col.is-rouge .f-haut { background: #ff4d5e; }
+.vit-col.is-rouge .f-avant { background: var(--red); }
+.vit-col.is-rouge .f-droite { background: var(--red-deep); }
+.vit-col.is-rouge .f-arriere, .vit-col.is-rouge .f-gauche { background: #7d000f; }
+@media (prefers-reduced-motion: no-preference) {
+  .vit-plateau { animation: vit-pivote 4.5s ease-in-out 1; }
+  .login-card--glass { animation: login-card-in 0.45s cubic-bezier(0.22, 0.61, 0.36, 1) 0.08s both; }
+  .login-form-track { transition: transform 0.42s cubic-bezier(0.22, 0.61, 0.36, 1); }
+}
+@media (prefers-reduced-motion: reduce) { .vit-col { transition: none; } }
+@keyframes vit-pivote { 50% { transform: rotateX(56deg) rotateZ(-24deg); } }
+@keyframes login-card-in { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+
+/* Deux panneaux qui glissent : le panneau caché reste rogné par le cadre */
+.login-form-slider { width: 100%; overflow: hidden; }
+.login-form-track { display: flex; width: 200%; }
+.login-form-track.is-oubli { transform: translateX(-50%); }
+.login-form-panel { width: 50%; flex: none; min-width: 0; padding: 3px; }
+
+.login-form-eyebrow { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--red-deep); }
+.login-form-title { margin: 0; font-size: 30px; font-weight: 700; letter-spacing: -0.03em; color: var(--navy); }
+.login-form-sub { margin: 8px 0 clamp(16px, 3dvh, 28px); font-size: 14px; line-height: 1.5; color: var(--muted); }
+
+.login-page .field-aide { margin: 4px 0 0; font-size: 12px; opacity: 0.85; }
+.login-page .login-card--glass .field-aide { color: var(--muted); opacity: 1; }
+.login-card--glass .field { margin-bottom: 16px; }
+.login-card--glass .field label { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 600; color: var(--navy); }
+.login-card--glass .field input { width: 100%; padding: 11px 14px; border: 1.5px solid var(--rule-strong); border-radius: var(--radius); background: var(--paper); color: var(--ink); font-size: 15px; }
+.login-card--glass .field input::placeholder { color: var(--muted-2); }
+.login-card--glass .field input:focus { outline: none; border-color: var(--navy-3); box-shadow: 0 0 0 3px rgba(61, 68, 112, 0.16); }
+
+.login-input-wrap { position: relative; }
+.login-card--glass .login-input-wrap input { padding-right: 44px; }
+.login-input-toggle { position: absolute; top: 50%; right: 8px; transform: translateY(-50%); display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--radius); background: transparent; color: var(--muted); cursor: pointer; }
+.login-input-toggle:hover:not(:disabled) { color: var(--ink); background: var(--paper-3); }
+.login-input-toggle:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.login-options { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 20px; }
+.login-remember { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink); cursor: pointer; user-select: none; }
+.login-remember input { width: 16px; height: 16px; margin: 0; accent-color: var(--red); cursor: pointer; }
+.login-forgot { padding: 0; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--navy-3); cursor: pointer; }
+.login-forgot:hover { color: var(--red-deep); text-decoration: underline; }
+.login-submit { width: 100%; margin: 0; padding: 12px 22px; font-size: 15px; }
+.login-contact-note { margin: 24px 0 0; padding-top: 16px; border-top: 1px solid var(--rule); font-size: 13px; color: var(--muted); }
+.login-succes { margin-bottom: 16px; padding: 10px 12px; background: var(--success-soft); color: var(--success); font-size: var(--fs-md); }
+.login-retour { margin: 20px 0 0; font-size: 13px; }
+.login-retour .btn-link { color: var(--navy-3); font-weight: 600; }
+.login-retour .btn-link:hover { color: var(--red-deep); }
+
+/* Étroit : formulaire d'abord, les usages en dessous, sans la scène */
+@media (max-width: 900px) {
+  .login-page { grid-template-columns: 1fr; }
+  .login-main { gap: 28px; padding: 24px 20px 32px; }
+  .login-card--glass { margin: 0; }
+  .login-vitrine { padding: 32px 20px 40px; }
+  .vit-scene { display: none; }
+  .vit-titre { font-size: 26px; }
+  .vit-usages { grid-template-columns: 1fr; gap: 18px; }
+}
+

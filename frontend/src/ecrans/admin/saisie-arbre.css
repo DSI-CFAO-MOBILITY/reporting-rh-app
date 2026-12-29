@@ -1,0 +1,129 @@
+/* Saisie du pilotage en arbre : copie de la maquette docs/maquettes/pilotage-arbre/arbre.css (40-ev). */
+.arbre-defile { overflow-x: visible; }
+@media (max-width: 1300px) { .arbre-defile { overflow-x: auto; } }
+
+table.t-arbre { table-layout: fixed; width: 100%; min-width: 1000px; }
+table.t-arbre col.c-m { width: 112px; } table.t-arbre col.c-n { width: 68px; } table.t-arbre col.c-d { width: 94px; } table.t-arbre col.c-pc { width: 64px; }
+table.t-arbre thead tr:first-child th { top: var(--barre-h); height: 32px; box-sizing: border-box; padding-block: 4px; z-index: 3; }
+table.t-arbre thead tr + tr th { top: calc(var(--barre-h) + 32px); height: 28px; box-sizing: border-box; padding-block: 2px; font-size: var(--fs-xs); font-weight: 500; z-index: 3; }
+@media (max-width: 1300px) { table.t-arbre thead th { top: 0 !important; } table.t-arbre thead tr + tr th { top: 32px !important; } }
+table.t-arbre thead th.perimetre { text-align: left; vertical-align: bottom; }
+table.t-arbre thead th.ind { text-align: center; border-left: 1px solid rgba(255,255,255,.25); }
+table.t-arbre thead th.role.debut { border-left: 1px solid rgba(255,255,255,.25); }
+table.t-arbre thead th.fam-act.ind:first-of-type { border-left-width: 2px; }
+
+table.t-arbre th[scope="row"] { position: sticky; left: 0; z-index: 1; background: var(--paper); box-shadow: inset -1px 0 0 var(--rule); white-space: nowrap; }
+table.t-arbre tbody td { padding: 3px 4px; vertical-align: top; position: relative; }
+table.t-arbre .case-n { min-width: 0; width: 100%; min-height: 30px; padding: 0 6px; }
+table.t-arbre td.calc { color: var(--navy-2); padding-top: 9px; white-space: nowrap; }
+
+/* Niveaux : Total en tête (fond de total), sites en gras, services en retrait. */
+table.t-arbre tr.niv-1 > * { background: var(--rapport-total); }
+table.t-arbre tr.niv-1 th .lib { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .05em; font-weight: 600; color: var(--navy); }
+table.t-arbre tr.niv-2 > * { border-top: 1px solid var(--rule-strong); }
+table.t-arbre tr.niv-2 th .pli { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 4px 0 12px; border: 0; background: none; font: inherit; font-weight: 600; color: var(--navy); cursor: pointer; }
+table.t-arbre tr.niv-2 th .pli:hover { text-decoration: underline; text-underline-offset: 3px; }
+table.t-arbre .pli .chevron { width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform .15s; margin-right: 2px; }
+table.t-arbre .pli[aria-expanded="true"] .chevron { transform: rotate(45deg); }
+@media (prefers-reduced-motion: reduce) { table.t-arbre .pli .chevron { transition: none; } }
+table.t-arbre .nb-svc { font-weight: 400; font-size: var(--fs-xs); }
+table.t-arbre tr.niv-3 th .lib { display: inline-block; padding: 6px 0 0 40px; font-weight: 400; color: var(--navy-2); }
+table.t-arbre tr.niv-1 th .lib { padding: 6px 0 0 4px; display: inline-block; }
+table.t-arbre th [tabindex]:focus-visible { outline: 2px solid var(--navy); outline-offset: 1px; }
+
+/* Case calculée : chiffre gris en italique (placeholder) ; saisie au-dessus garde le style normal. */
+table.t-arbre .case-n.calcule::placeholder { color: var(--ink-3, #6b7080); font-style: italic; opacity: 1; }
+table.t-arbre span.calcule { color: var(--ink-3, #6b7080); font-style: italic; }
+table.t-arbre .case-n[aria-invalid="true"] { border-color: var(--danger, #c0392b); }
+table.t-arbre .note { display: block; margin-top: 2px; font-size: 11px; line-height: 1.2; text-align: right; white-space: normal; }
+table.t-arbre .note.non-reparti { color: var(--warn-ink, #8a5a00); }
+table.t-arbre .note.erreur { color: var(--danger, #c0392b); font-weight: 600; }
+
+/* Écart avec la paie. */
+table.t-arbre td.a-conflit .case-n { border-color: var(--warn, #d68a00); box-shadow: inset 3px 0 0 var(--warn, #d68a00); }
+table.t-arbre td.a-conflit .case-n { padding-left: 18px; }
+table.t-arbre .marque-conflit { position: absolute; top: 10px; left: 7px; width: 16px; height: 16px; border: 0; border-radius: 0; background: var(--warn, #d68a00); color: #fff; font-size: 11px; font-weight: 700; line-height: 16px; cursor: pointer; }
+
+.barre-arbre { margin-top: 4px; }
+.niveaux-deduits { margin: 12px 0 0; font-size: var(--fs-sm); text-align: right; }
+.garde-arbre { margin-top: 12px; }
+
+/* Allègement (22/12) : cases sans cadre, lues comme un tableau de chiffres ; le cadre n'apparaît qu'au survol de la ligne et à la saisie. */
+table.t-arbre .case-n { border-color: transparent; background: transparent; }
+table.t-arbre tbody tr:hover .case-n { border-color: var(--rule); }
+table.t-arbre .case-n:hover { border-color: var(--rule-strong); background: var(--paper); }
+table.t-arbre .case-n:focus { border-color: var(--navy); background: var(--paper); outline: none; box-shadow: 0 0 0 1px var(--navy); }
+table.t-arbre tbody td + td { box-shadow: inset 1px 0 0 var(--rule); }
+table.t-arbre td.a-conflit .case-n { border-color: var(--warn, #d68a00); }
+table.t-arbre .case-n[aria-invalid="true"] { border-color: var(--danger, #c0392b); }
+
+/* Quatre tableaux (22/12) : peu de colonnes, plus larges ; récapitulatif en cartes au-dessus. */
+table.t-arbre { min-width: 0; }
+table.t-arbre col.c-m { width: 190px; } table.t-arbre col.c-n, table.t-arbre col.c-d { width: 150px; } table.t-arbre col.c-pc { width: 130px; }
+table.t-arbre thead th { top: var(--barre-h); }
+.recap-arbre { margin-bottom: 16px; }
+.budgets-3 table.t-grille .case-n { border-color: transparent; background: transparent; }
+.budgets-3 table.t-grille tbody tr:hover .case-n { border-color: var(--rule); }
+.budgets-3 table.t-grille .case-n:focus { border-color: var(--navy); background: var(--paper); outline: none; box-shadow: 0 0 0 1px var(--navy); }
+/* Carte choisie : même marque que le survol des cartes de l'appli. */
+.recap-arbre .kpi.choisie { border-color: var(--rule-strong); box-shadow: inset 3px 0 0 var(--navy), 0 4px 12px rgba(19, 23, 54, .08); }
+
+/* 23/12 : ligne saisie ou détaillée. Ligne détaillée : somme en gras, sans case ; lien de bascule dans le libellé. */
+table.t-arbre { width: auto; }
+table.t-arbre col.c-perimetre { width: 340px; }
+table.t-arbre th[scope="row"] { white-space: normal; }
+table.t-arbre .lien-niv { display: inline; margin-left: 10px; padding: 0; border: 0; background: none; font: inherit; font-size: var(--fs-xs); color: var(--navy-2); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+table.t-arbre .lien-niv:hover { color: var(--navy); }
+table.t-arbre tr.niv-2 th .lib { display: inline-block; padding: 6px 0 0 16px; font-weight: 600; color: var(--navy); }
+table.t-arbre td.somme { padding-top: 9px; padding-right: 11px; white-space: nowrap; }
+table.t-arbre tr.detaillee td.somme .v { font-weight: 600; color: var(--navy); }
+/* Pleine largeur, équilibrée : Périmètre 30 %, colonnes de chiffres à parts égales. */
+table.t-arbre { width: 100%; }
+table.t-arbre col.c-perimetre { width: 30%; }
+table.t-arbre col.c-m, table.t-arbre col.c-n, table.t-arbre col.c-d, table.t-arbre col.c-pc { width: auto; }
+/* 23/12 bis : flèche d'arbre sur Total et sites ; case à saisir = trait dessous ; somme calculée = gras. */
+table.t-arbre tr.niv-1 th .pli, table.t-arbre tr.niv-2 th .pli { display: inline-flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 4px; border: 0; background: none; font: inherit; font-weight: 600; color: var(--navy); cursor: pointer; }
+table.t-arbre tr.niv-2 th .pli { padding-left: 16px; }
+table.t-arbre tr.niv-1 th .pli { text-transform: uppercase; font-size: var(--fs-xs); letter-spacing: .05em; }
+table.t-arbre .pli .nb-svc { text-transform: none; letter-spacing: 0; font-weight: 400; }
+table.t-arbre .pli:hover .chevron { color: var(--red, #e30613); }
+table.t-arbre .case-n { border-color: transparent; border-bottom-color: var(--rule-strong); }
+.legende-arbre .ex-saisie { display: inline-block; min-width: 26px; padding: 0 4px; border-bottom: 1px solid var(--rule-strong); text-align: right; color: var(--navy); }
+.legende-arbre b { color: var(--navy); }
+/* 23/12 ter : norme table.dense. Chiffres et libellés centrés sur une même ligne, une seule hauteur de ligne,
+   en-têtes de chiffres à droite (au-dessus des chiffres), trait de saisie de la largeur d'un nombre, plus de filets verticaux.
+   Les chiffres saisis et calculés finissent au même bord : 12 px de cellule + 7 px de case = 19 px. */
+table.t-arbre tbody th, table.t-arbre tbody td { vertical-align: middle; height: 40px; box-sizing: border-box; padding: 4px 12px; }
+table.t-arbre tbody td + td { box-shadow: none; }
+table.t-arbre thead th { vertical-align: middle; }
+table.t-arbre thead th.ind { text-align: right; padding-right: 19px; border-left: 0; }
+table.t-arbre td.somme, table.t-arbre td.calc { padding-top: 4px; padding-right: 19px; }
+table.t-arbre tr.niv-1 th .lib, table.t-arbre tr.niv-2 th .lib, table.t-arbre tr.niv-3 th .lib { padding-top: 0; }
+table.t-arbre .case-n { display: block; width: 100%; max-width: 168px; margin-left: auto; }
+table.t-arbre td:not(.somme) > .note { padding-right: 7px; }
+table.t-arbre .marque-conflit { top: 12px; left: auto; right: 163px; }
+/* Budgets : même trait de saisie et mêmes alignements que l'arbre ; total en tête, comme l'arbre (totaux alignés d'un tableau à l'autre). */
+.budgets-3 table.t-grille tbody th, .budgets-3 table.t-grille tbody td { vertical-align: middle; height: 40px; box-sizing: border-box; padding: 4px 12px; }
+.budgets-3 table.t-grille th.n { padding-right: 19px; }
+.budgets-3 table.t-grille .case-n { display: block; width: 100%; min-width: 0; max-width: 168px; margin-left: auto; padding: 0 6px; border-bottom-color: var(--rule-strong); }
+.budgets-3 table.t-grille tr.total > * { background: var(--rapport-total); font-weight: 600; color: var(--navy); padding-right: 19px; }
+.budgets-3 table.t-grille tr.total th { font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .05em; padding-right: 12px; }
+/* 23/12 quater : même logique que les tableaux de répartition (charges-corps table.arbre). Flèche ▸ / ▾ en caractère,
+   ligne ouverte sur fond bleu clair, barre bleu foncé à gauche de la ligne ouverte et des lignes du dessous,
+   filets verticaux entre colonnes, en-têtes en petites majuscules. */
+table.t-arbre .pli .chevron { width: 10px; height: auto; border: 0; transform: none; margin: 0; font-size: 12px; line-height: 1; color: var(--navy-2); }
+table.t-arbre .pli[aria-expanded="true"] .chevron { transform: none; }
+:is(table.t-arbre, .budgets-3 table.t-grille) thead th { font-weight: 600; } /* en-têtes au format des autres tableaux : 13 px, casse normale */
+:is(table.t-arbre, .budgets-3 table.t-grille) :is(th, td) + :is(th, td) { border-left: 1px solid var(--rule); }
+:is(table.t-arbre, .budgets-3 table.t-grille) thead th + th { border-left-color: rgba(255, 255, 255, .22); }
+:is(table.t-arbre tr.niv-1, .budgets-3 table.t-grille tr.total) > :is(th, td) + :is(th, td) { border-left-color: var(--rule-strong); }
+table.t-arbre th[scope="row"] { box-shadow: none; }
+table.t-arbre tr.niv-2.detaillee > * { background: var(--info-soft); }
+table.t-arbre tr:is(.niv-2.detaillee, .niv-3) > th { box-shadow: inset 3px 0 0 var(--navy); }
+table.t-arbre tr.niv-2:not(.detaillee):hover > *, table.t-arbre tr.niv-3:hover > * { background: var(--info-soft); }
+
+/* Propre à l'appli : largeur du tableau dense, placeholder d'une case non saisie (paie, somme du dessous). */
+.vue-appli table.dense.t-arbre { width: 100%; min-width: 0; }
+table.t-arbre tr.detaillee td.somme .v .t-neutre { font-weight: 400; }
+.budgets-3 table.t-grille th.exclue small { font-weight: 400; color: var(--muted); }
+.verif-budgets { max-width: 640px; }

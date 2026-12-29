@@ -44,6 +44,7 @@ Annuel : N / N-1, cumul YTD, moyenne mensuelle, nb de mois saisis, ventilation p
 | Rôle | Qui | Périmètre | Écriture | Détail nominatif |
 |---|---|---|---|---|
 | `rh_admin` | Administrateurs RH (deux personnes), même niveau | Global | Oui : import, saisie, CA, budgets, listes de valeurs, règles, comptes | Oui |
+| `super` | Super administrateur | Global | Comptes seulement ; tout le paramétrage, la saisie et les imports en consultation (pages ouvertes, fiches en lecture, aucune commande de modification) | Oui |
 | `lecteur_global` | DRH, DOP | Global | Non | Oui |
 | `lecteur_perimetre` | DPS | `dps` : Commerce Pièces, SAV PL, SAV Engins, Sites Déportés | Non | Non, agrégats seulement |
 | `lecteur_perimetre` | Directeur commercial | `commerce_vn` : Commerce VN | Non | Non |
@@ -52,7 +53,7 @@ Annuel : N / N-1, cumul YTD, moyenne mensuelle, nb de mois saisis, ventilation p
 | `lecteur_perimetre` | Responsable technique SAV Engins | `sav_engins` : SAV Engins | Non | Non |
 | `lecteur_perimetre` | Responsable des sites déportés | `sites_deportes` : Sites Déportés | Non | Non |
 
-Périmètres : créés par la migration 0011 (retours du 16/10, remplacent Equipment), filtrés par service, éditables en données.
+Périmètres : créés par la migration de départ (retours du 16/10, remplacent Equipment), filtrés par service, éditables en données.
 
 Règles :
 - Le filtre de périmètre est appliqué côté serveur (couche dépôt), jamais côté front.

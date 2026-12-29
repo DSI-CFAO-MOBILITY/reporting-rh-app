@@ -8,7 +8,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 
-from app.exports.xlsx import neutraliser
+from app.exports.formules import neutraliser
 
 GRIS = PatternFill("solid", fgColor="D9D9D9")
 EMPLOYES_ENTETES = ["Matricule", "Noms", "Poste", "Type Contrat", "Activité", "Site", "Service", "Actif"]

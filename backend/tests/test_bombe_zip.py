@@ -7,7 +7,9 @@ from pathlib import Path
 import pytest
 
 from app.core.config import settings
-from app.imports.lecture import FichierIllisible, controler_archive
+from app.imports import garde
+from app.imports.garde import FichierIllisible
+from app.imports.garde import verifier_xlsx as controler_archive
 from tests.identites import courriel
 from tests.test_import_regles import ligne, xlsx
 
@@ -43,6 +45,8 @@ def test_bombe_refusee(bombe):
 def test_volume_decompresse_plafonne(bombe, monkeypatch):
     # sans le plafond de compression, le plafond de volume (réglable) arrête encore la bombe
     monkeypatch.setattr(settings, "IMPORT_ZIP_MAX_RATIO", 10**9)
+    monkeypatch.setattr(garde, "MAX_PARTIE", 10**12)  # plafonds locaux levés : seul IMPORT_ZIP_MAX_MO
+    monkeypatch.setattr(garde, "MAX_DECOMPRESSE", 10**12)
     controler_archive(bombe)
     monkeypatch.setattr(settings, "IMPORT_ZIP_MAX_MO", 100)
     with pytest.raises(FichierIllisible, match="anormalement volumineux"):

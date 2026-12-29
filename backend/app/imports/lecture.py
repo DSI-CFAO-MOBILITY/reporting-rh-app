@@ -3,21 +3,22 @@
 import io
 import re
 import unicodedata
-import zipfile
 from dataclasses import dataclass, field
 
 from fastapi import HTTPException
 from openpyxl import load_workbook
 
-MAX_OCTETS = 20 * 1024 * 1024
+from app.imports.garde import FichierIllisible as FichierIllisible
+from app.imports.garde import contient_formules, verifier_ligne, verifier_xlsx
+
+MAX_MO = 20
+MAX_OCTETS = MAX_MO * 1024 * 1024
 MAX_LIGNES_VIDES = 50  # la plage déclarée d'un xlsx peut aller à 1 048 576 lignes
 LIGNES_ENTETE = 10
 MAX_LIGNES_APRES = 20_000  # recherche de données oubliées après l'arrêt de lecture
 CLES_ENTETE = ("annee", "mois", "matricule")
 
 
-class FichierIllisible(ValueError):
-    pass
 
 
 def verifier_extension(nom: str | None, *admises: str) -> str:
@@ -25,6 +26,17 @@ def verifier_extension(nom: str | None, *admises: str) -> str:
     if not nom or not nom.lower().endswith(admises):
         raise HTTPException(422, f"Type de fichier refusé. Formats acceptés : {', '.join(admises)}")
     return nom
+
+
+# Signatures de classeurs binaires : ZIP (xlsx, xlsm) et OLE (xls).
+_SIGNATURES_BINAIRES = (b"PK\x03\x04", b"\xd0\xcf\x11\xe0")
+
+
+def verifier_contenu(nom: str, contenu: bytes) -> None:
+    """Refuse un .csv dont le contenu est en fait un classeur ou une archive (ASVS 5.2.2) ; un .xlsx
+    est contrôlé par verifier_xlsx à la lecture."""
+    if nom.lower().endswith(".csv") and contenu.startswith(_SIGNATURES_BINAIRES):
+        raise HTTPException(422, "Type de fichier refusé : le contenu ne correspond pas à un .csv")
 
 
 def norm(v) -> str:
@@ -53,6 +65,10 @@ class Feuille:
     formules: dict[int, dict[int, str]] = field(default_factory=dict)  # ligne -> {position: formule}
     # Export de paie : département de chaque service (service normalisé -> intitulé du fichier).
     departements: dict[str, str] = field(default_factory=dict)
+    # Avis sur le fichier entier, non bloquants : (code, message) ; repris à chaque relance des contrôles.
+    avis: list[tuple[str, str]] = field(default_factory=list)
+    # Lignes remplies après l'arrêt de lecture (la 1re est `ligne_ignoree`) : intégrées sur décision.
+    suite: list[tuple[int, tuple]] = field(default_factory=list)
 
 
 # Valeurs d'erreur d'Excel (codes du fichier, et leur version française collée en texte).
@@ -91,95 +107,89 @@ def ligne_vide(row, utiles) -> bool:
     return all(j >= len(row) or cellule_vide(row[j]) for j in utiles)
 
 
-def _limites_zip():
-    """Réglages de l'API ; valeurs par défaut pour tools/valider_import.py, qui n'a qu'openpyxl."""
-    try:
-        from app.core.config import settings
-    except (ImportError, ValueError):
-        from types import SimpleNamespace
-        return SimpleNamespace(IMPORT_ZIP_MAX_MO=500, IMPORT_ZIP_MAX_RATIO=200, IMPORT_ZIP_MAX_ENTREES=1000)
-    return settings
-
-
-def controler_archive(contenu: bytes) -> None:
-    """Bombe de décompression (CWE-409) : un xlsx est un zip, contrôlé avant toute lecture.
-    Tailles déclarées dans le zip (zipfile ne décompresse jamais au-delà). Plafonds réglables
-    (IMPORT_ZIP_*), au moins 10 fois les vrais fichiers (modèle : 2,7 Mo, ratio 21, 15 entrées)."""
-    try:
-        entrees = zipfile.ZipFile(io.BytesIO(contenu)).infolist()
-    except (zipfile.BadZipFile, ValueError) as e:
-        raise FichierIllisible("Fichier xlsx illisible.") from e
-    s = _limites_zip()
-    if len(entrees) > s.IMPORT_ZIP_MAX_ENTREES:
-        raise FichierIllisible(f"Fichier refusé : archive anormale ({len(entrees)} éléments, "
-                               f"{s.IMPORT_ZIP_MAX_ENTREES} au maximum). Réenregistrer le fichier depuis Excel.")
-    total = sum(i.file_size for i in entrees)
-    if total > s.IMPORT_ZIP_MAX_MO * 1024 * 1024:
-        raise FichierIllisible(f"Fichier refusé : son contenu décompressé est anormalement volumineux "
-                               f"({total // 2**20} Mo, {s.IMPORT_ZIP_MAX_MO} Mo au maximum). "
-                               "Réenregistrer le fichier depuis Excel.")
-    for i in entrees:
-        # Un petit élément très compressé est sans danger : seul un gros élément compte.
-        if i.file_size > 2**20 and i.file_size > s.IMPORT_ZIP_MAX_RATIO * max(i.compress_size, 1):
-            raise FichierIllisible("Fichier refusé : contenu anormalement compressé (archive piégée ?). "
-                                   "Réenregistrer le fichier depuis Excel.")
-
-
 def lire(contenu: bytes, reconnues: set[str] | None = None) -> Feuille:
     """reconnues : en-têtes normalisés qui décident si une ligne est vide (ceux que les règles
     lisent) ; par défaut toute colonne nommée non calculée."""
     if len(contenu) > MAX_OCTETS:
-        raise FichierIllisible("Fichier trop volumineux (20 Mo maximum).")
-    controler_archive(contenu)
+        raise FichierIllisible(f"Fichier trop volumineux ({MAX_MO} Mo maximum).")
+    verifier_xlsx(contenu)
+    wb = wbf = None
     try:
-        wb = load_workbook(io.BytesIO(contenu), read_only=True, data_only=True)
-        wbf = load_workbook(io.BytesIO(contenu), read_only=True)  # formules, pour celles sans valeur
-    except Exception as e:  # zip invalide, format inconnu
-        raise FichierIllisible("Fichier xlsx illisible.") from e
-    try:
-        if "DONNEES" not in wb.sheetnames:
-            raise FichierIllisible("Feuille DONNEES introuvable.")
-        formules: dict[int, dict[int, str]] = {}
-
-        def fusionnees():
-            for n, (r, rf) in enumerate(zip(wb["DONNEES"].iter_rows(values_only=True),
-                                            wbf["DONNEES"].iter_rows(values_only=True), strict=False), start=1):
-                row, fs = _fusion(r, rf)
-                if fs:
-                    formules[n] = fs
-                yield row
-
-        it = fusionnees()
-        entete, entete_ligne = None, 0
-        for num, row in enumerate(it, start=1):
-            if num > LIGNES_ENTETE:
-                break
-            normes = {norm(v) for v in row if v is not None}
-            if all(c in normes for c in CLES_ENTETE):
-                entete, entete_ligne = list(row), num
-                break
-        if entete is None:
-            raise FichierIllisible("En-tête introuvable (ANNÉE, MOIS, MATRICULE) dans les 10 premières lignes.")
-        utiles = [j for j, v in enumerate(entete) if v is not None and str(v).strip() != ""
-                  and (norm(v) in reconnues if reconnues is not None else not calculee(norm(v)))]
-        lignes, vides, num = [], 0, entete_ligne
-        for num, row in enumerate(it, start=entete_ligne + 1):
-            if ligne_vide(row, utiles):
-                vides += 1
-                if vides >= MAX_LIGNES_VIDES:
-                    break
-                continue
-            vides = 0
-            lignes.append((num, tuple(row)))
-        ignoree = None
-        if vides >= MAX_LIGNES_VIDES:  # données plus bas : signalées, jamais perdues en silence
-            for k, row in enumerate(it, start=num + 1):
-                if k > num + MAX_LIGNES_APRES:
-                    break
-                if not ligne_vide(row, utiles):
-                    ignoree = k
-                    break
-        return Feuille(entete_ligne, entete, lignes, ignoree, {n: formules[n] for n, _ in lignes if n in formules})
+        try:
+            wb = load_workbook(io.BytesIO(contenu), read_only=True, data_only=True)
+            # Formules (liaisons, sommes, formules sans valeur) : 2e lecture seulement s'il y en a.
+            if contient_formules(contenu):
+                wbf = load_workbook(io.BytesIO(contenu), read_only=True)
+        except Exception as e:  # zip invalide, format inconnu
+            raise FichierIllisible("Fichier xlsx illisible.") from e
+        try:
+            return _lire_donnees(wb, wbf, reconnues)
+        except FichierIllisible:
+            raise
+        except Exception as e:  # XML corrompu découvert en cours de lecture
+            raise FichierIllisible("Fichier xlsx illisible.") from e
     finally:
-        wb.close()
-        wbf.close()
+        for w in (wb, wbf):
+            if w is not None:
+                w.close()
+
+
+def _lire_donnees(wb, wbf, reconnues: set[str] | None) -> Feuille:
+    if "DONNEES" not in wb.sheetnames:
+        raise FichierIllisible("Feuille DONNEES introuvable.")
+    formules: dict[int, dict[int, str]] = {}
+
+    def fusionnees():
+        valeurs = wb["DONNEES"].iter_rows(values_only=True)
+        if wbf is None:
+            for n, r in enumerate(valeurs, start=1):
+                verifier_ligne(n, r)
+                yield tuple(r)
+            return
+        for n, (r, rf) in enumerate(zip(valeurs, wbf["DONNEES"].iter_rows(values_only=True), strict=False),
+                                    start=1):
+            verifier_ligne(n, r)
+            row, fs = _fusion(r, rf)
+            if fs:
+                formules[n] = fs
+            yield row
+
+    it = fusionnees()
+    entete, entete_ligne = None, 0
+    for num, row in enumerate(it, start=1):
+        if num > LIGNES_ENTETE:
+            break
+        normes = {norm(v) for v in row if v is not None}
+        if all(c in normes for c in CLES_ENTETE):
+            entete, entete_ligne = list(row), num
+            break
+    if entete is None:
+        raise FichierIllisible("En-tête introuvable (ANNÉE, MOIS, MATRICULE) dans les 10 premières lignes.")
+    utiles = [j for j, v in enumerate(entete) if v is not None and str(v).strip() != ""
+              and (norm(v) in reconnues if reconnues is not None else not calculee(norm(v)))]
+    lignes, vides, num = [], 0, entete_ligne
+    for num, row in enumerate(it, start=entete_ligne + 1):
+        if ligne_vide(row, utiles):
+            vides += 1
+            if vides >= MAX_LIGNES_VIDES:
+                break
+            continue
+        vides = 0
+        lignes.append((num, tuple(row)))
+    suite, trop = [], 0
+    if vides >= MAX_LIGNES_VIDES:  # données plus bas : signalées, jamais perdues en silence, intégrables
+        for k, row in enumerate(it, start=num + 1):
+            if ligne_vide(row, utiles):
+                continue
+            if k > num + MAX_LIGNES_APRES:  # au-delà : rien d'intégrable, le fichier est à reprendre
+                trop = k
+                break
+            suite.append((k, tuple(row)))
+    lues = lignes + suite
+    f = Feuille(entete_ligne, entete, lignes, suite[0][0] if suite else (trop or None),
+                {n: formules[n] for n, _ in lues if n in formules}, suite=[] if trop else suite)
+    if trop:
+        f.avis.append(("SUITE_TROP_LONGUE", f"Données après {MAX_LIGNES_VIDES} lignes vides consécutives, sur plus "
+                                            f"de {MAX_LIGNES_APRES} lignes : trop pour les intégrer ici. Reprendre "
+                                            "le fichier (supprimer les lignes vides), ou les ignorer pour ce fichier."))
+    return f

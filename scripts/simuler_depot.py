@@ -5,6 +5,7 @@ Usage :
 
 Sans --source, un petit CSV de test est généré (latin-1, séparateur « ; »).
 Le fichier est écrit sous un nom temporaire puis renommé, comme le ferait un dépôt complet.
+L'API le range en base dès sa réception puis le retire du dossier : le dossier se vide de lui-même.
 """
 
 import argparse

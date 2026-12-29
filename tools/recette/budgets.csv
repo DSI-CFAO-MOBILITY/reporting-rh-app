@@ -37,3 +37,7 @@ annee;mois;axe;cible;valeur;cas couvert
 2025;6;site;Douala;3500000;sous le budget
 2025;12;service;Commerce Pièces;6400000;au-dessus du budget
 2025;12;rubrique;Primes exceptionnelles;2500000;sous le budget
+2026;5;service;Logistique;4000000;Supply Chain
+2026;5;service;Approvisionnement;3600000;Supply Chain
+2026;6;service;Logistique;4000000;Supply Chain
+2026;6;service;Approvisionnement;3600000;Supply Chain

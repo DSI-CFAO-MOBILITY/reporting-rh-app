@@ -62,11 +62,22 @@ def test_desactiver_activer_et_mot_de_passe(db, monkeypatch):
 
 
 def test_jamais_zero_admin_actif(db):
+    # Le super administrateur actif ne compte pas : il n'a pas tous les droits.
+    assert _u(db, courriel("super")).actif is True
     assert main(["desactiver", courriel("admin")], db) == 1
     assert main(["droits", courriel("admin"), "--modele", "global"], db) == 1
     assert _u(db, courriel("admin")).actif is True
     assert main(["droits", courriel("drh"), "--modele", "admin"], db) == 0
     assert main(["desactiver", courriel("admin")], db) == 0
+
+
+def test_dernier_compte_complet_malgre_un_super_admin(db, capsys):
+    """Sans compte qui a tous les droits, plus personne ne pourrait accorder l'import."""
+    assert main(["droits", courriel("super"), "--modele", "super"], db) == 0
+    capsys.readouterr()
+    assert main(["desactiver", courriel("admin")], db) == 1
+    assert "tous les droits" in capsys.readouterr().err + capsys.readouterr().out
+    assert _u(db, courriel("admin")).actif is True
 
 
 def test_droits_remplaces_et_journal(db, capsys):

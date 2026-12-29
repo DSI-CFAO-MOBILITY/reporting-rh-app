@@ -1,5 +1,6 @@
 """Lecture des données (toujours filtrées par périmètre) vers les structures du moteur."""
 
+import calendar
 from collections import defaultdict
 from collections.abc import Collection
 from datetime import date
@@ -8,10 +9,13 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.montants import somme
 from app.kpi import niveaux as nv
 from app.kpi.moteur import (
     CA_INDIVIDUEL,
     MARGE_INDIVIDUELLE,
+    TRANCHES_AGE,
+    TRANCHES_ANCIENNETE,
     Budgets,
     Ligne,
     Params,
@@ -20,6 +24,7 @@ from app.kpi.moteur import (
     Saisie,
     exclusions_ligne,
     total_ligne,
+    tranche,
 )
 from app.models.donnees import Montant, Periode, Salarie, SituationMensuelle
 from app.models.pilotage import Budget, Parametre
@@ -86,12 +91,13 @@ def charger_params(db: Session, annee: int, mois: int) -> Params:
 def charger_budgets(db: Session, scope: Scope, annee: int, mois: int,
                     service: Choix, site: Choix, *, type_site: Choix = None,
                     poste: Choix = None, salarie_id: int | None = None,
-                    activite: Choix = None, type_contrat: Choix = None) -> Budgets:
+                    activite: Choix = None, type_contrat: Choix = None, sexe: Choix = None,
+                    age: Choix = None, anciennete: Choix = None) -> Budgets:
     """Budgets de la période visibles pour ce périmètre et ces filtres : un budget n'est montré
     que si le réel correspondant est complet (pas de budget par rubrique hors périmètre global).
     Aucun budget pour un poste, une activité ou une personne ; un type de site ne garde que les
-    budgets site."""
-    if poste or activite or type_contrat or salarie_id is not None:
+    budgets site. Pas de budget non plus par sexe, âge ou ancienneté."""
+    if poste or activite or type_contrat or sexe or age or anciennete or salarie_id is not None:
         return Budgets()
     pid = db.scalar(select(Periode.id).where(Periode.annee == annee, Periode.mois == mois))
     if pid is None:
@@ -134,6 +140,21 @@ def exclues_a_date(db: Session, annee: int, mois: int) -> frozenset[str]:
     return frozenset(db.scalars(q))
 
 
+def periodes_avec_lignes(db: Session, scope: Scope) -> list[tuple[int, int]]:
+    """Mois ayant au moins une ligne de paie dans le périmètre : mêmes jointures et même filtre
+    que `charger_periode`, sans charger les montants de chaque mois."""
+    q = apply_scope(
+        select(Periode.annee, Periode.mois)
+        .join(SituationMensuelle, SituationMensuelle.periode_id == Periode.id)
+        .join(Salarie, Salarie.id == SituationMensuelle.salarie_id)
+        .join(Service, Service.id == SituationMensuelle.service_id)
+        .join(Site, Site.id == SituationMensuelle.site_id)
+        .join(Activite, Activite.id == SituationMensuelle.activite_id)
+        .join(TypeContrat, TypeContrat.id == SituationMensuelle.type_contrat_id),
+        scope, service=Service.libelle, site=Site.libelle)
+    return [tuple(r) for r in db.execute(q.distinct().order_by(Periode.annee, Periode.mois))]
+
+
 def charger_periode(db: Session, scope: Scope, annee: int, mois: int) -> PeriodeData | None:
     periode = db.scalar(select(Periode).where(Periode.annee == annee, Periode.mois == mois))
     if periode is None:
@@ -141,7 +162,9 @@ def charger_periode(db: Session, scope: Scope, annee: int, mois: int) -> Periode
     q = apply_scope(
         select(SituationMensuelle.id, SituationMensuelle.salarie_id, Service.libelle,
                Site.libelle, Activite.libelle, TypeContrat.libelle, Site.type_site, Poste.libelle,
-               SituationMensuelle.reference_activite, Service.productif)
+               SituationMensuelle.reference_activite, Service.productif,
+               Salarie.sexe, Salarie.date_naissance, Salarie.date_embauche)
+        .join(Salarie, Salarie.id == SituationMensuelle.salarie_id)
         .join(Service, Service.id == SituationMensuelle.service_id)
         .join(Site, Site.id == SituationMensuelle.site_id)
         .join(Activite, Activite.id == SituationMensuelle.activite_id)
@@ -161,35 +184,39 @@ def charger_periode(db: Session, scope: Scope, annee: int, mois: int) -> Periode
             # jamais une rubrique d'activité
             (montants if nature == "paie" else indicateurs)[sid][rub] = Decimal(str(val))
     lignes = tuple(Ligne(sal, srv, site, act, ctr, montants.get(sid, {}), tsite, poste,
-                         indicateurs.get(sid, {}), ref, bool(prod))
-                   for sid, sal, srv, site, act, ctr, tsite, poste, ref, prod in rows)
+                         indicateurs.get(sid, {}), ref, bool(prod), sexe, naiss, emb)
+                   for (sid, sal, srv, site, act, ctr, tsite, poste, ref, prod,
+                        sexe, naiss, emb) in rows)
     saisies, vides = _saisies_visibles(db, scope, periode.id)
+    fin = date(annee, mois, calendar.monthrange(annee, mois)[1])
     return PeriodeData(lignes, exclues_a_date(db, annee, mois), ca=_total(saisies, "ca"),
-                       marge=_total(saisies, "marge"), saisies=saisies, vides=vides)
+                       marge=_total(saisies, "marge"), saisies=saisies, vides=vides, fin=fin)
 
 
 def _saisies_visibles(db: Session, scope: Scope, pid: int) -> tuple[tuple[Saisie, ...],
                                                                    tuple[Saisie, ...]]:
-    """Valeurs saisies ou calculées des deux groupes (CA et marge, activité) à leur niveau, dans
-    le périmètre : (cases avec valeur, cases attendues restées vides)."""
+    """Valeurs saisies ou calculées des groupes, rangées sans double compte (`repartition`), dans
+    le périmètre : (lignes avec valeur, lignes attendues restées vides)."""
     ctx = rs.contexte(db, pid)
     avec: list[Saisie] = []
     vides: list[Saisie] = []
     for groupe in nv.GROUPES:
-        for case in rs.resolution(ctx, groupe).cases:
-            site, service = ctx.sites.get(case.site_id), ctx.services.get(case.service_id)
-            if not rs.dans_perimetre(scope, site and site.libelle, service and service.libelle):
-                continue
-            for ind, v in case.valeurs.items():
-                (avec if v.valeur is not None else vides).append(Saisie(
+        a = rs.arbre(ctx, groupe)
+        for ind in nv.GROUPES[groupe]:
+            for (si, se), valeur in nv.repartition(a, ind):
+                site, service = ctx.sites.get(si), ctx.services.get(se)
+                if not rs.dans_perimetre(scope, site and site.libelle,
+                                         service and service.libelle):
+                    continue
+                (avec if valeur is not None else vides).append(Saisie(
                     service and service.libelle, site and site.libelle, site and site.type_site,
-                    ind, v.valeur))
+                    ind, valeur))
     return tuple(avec), tuple(vides)
 
 
 def _total(saisies: tuple[Saisie, ...], indicateur: str) -> Decimal | None:
     vals = [s.valeur for s in saisies if s.indicateur == indicateur]
-    return sum(vals, Decimal(0)) if vals else None
+    return somme(vals) if vals else None
 
 
 def texte_montant(v: Decimal) -> str:
@@ -304,23 +331,34 @@ def options_tableau(db: Session, scope: Scope, choix: dict | None = None) -> dic
 def filtrer(pd: PeriodeData | None, service: Choix, site: Choix, *,
             type_site: Choix = None, poste: Choix = None,
             salarie_id: int | None = None, activite: Choix = None,
-            type_contrat: Choix = None) -> PeriodeData | None:
+            type_contrat: Choix = None, sexe: Choix = None, age: Choix = None,
+            anciennete: Choix = None) -> PeriodeData | None:
     """Filtre d'affichage choisi par l'utilisateur, appliqué après le périmètre (jamais en deçà)."""
     if pd is None:
         return None
     service, site, type_site = ens(service), ens(site), ens(type_site)
     poste, activite, type_contrat = ens(poste), ens(activite), ens(type_contrat)
+    sexe, age, anciennete = ens(sexe), ens(age), ens(anciennete)
+
+    def profil_garde(L: Ligne) -> bool:
+        # âge et ancienneté au dernier jour du mois chargé ; « nr » : valeur non renseignée
+        return ((not sexe or (L.sexe if L.sexe in ("H", "F") else "nr") in sexe)
+                and (not age or tranche(L.date_naissance, pd.fin, TRANCHES_AGE) in age)
+                and (not anciennete
+                     or tranche(L.date_embauche, pd.fin, TRANCHES_ANCIENNETE) in anciennete))
     lignes = tuple(L for L in pd.lignes
                    if (not service or L.service in service) and (not site or L.site in site)
                    and (not type_site or L.type_site in type_site)
                    and (not poste or L.poste in poste)
                    and (not activite or L.activite in activite)
                    and (not type_contrat or L.contrat in type_contrat)
-                   and (salarie_id is None or L.salarie_id == salarie_id))
+                   and (salarie_id is None or L.salarie_id == salarie_id)
+                   and profil_garde(L))
     # Une saisie (CA, marge, OR, devis, factures) n'est gardée que si son niveau permet de
     # répondre au filtre : un filtre site ou type de site veut un site renseigné, un filtre service
-    # un service renseigné. Poste, activité, contrat et personne n'ont aucune saisie.
-    sans_saisie = poste or activite or type_contrat or salarie_id is not None
+    # un service renseigné. Poste, activité, contrat, profil et personne n'ont aucune saisie.
+    sans_saisie = (poste or activite or type_contrat or sexe or age or anciennete
+                   or salarie_id is not None)
 
     def gardee(s: Saisie) -> bool:
         return not sans_saisie and (
@@ -330,7 +368,7 @@ def filtrer(pd: PeriodeData | None, service: Choix, site: Choix, *,
 
     saisies = tuple(s for s in pd.saisies if gardee(s))
     return PeriodeData(lignes, pd.exclues, ca=_total(saisies, "ca"), marge=_total(saisies, "marge"),
-                       saisies=saisies, vides=tuple(s for s in pd.vides if gardee(s)))
+                       saisies=saisies, vides=tuple(s for s in pd.vides if gardee(s)), fin=pd.fin)
 
 
 def precedente(annee: int, mois: int) -> tuple[int, int]:

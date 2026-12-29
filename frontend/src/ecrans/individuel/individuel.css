@@ -1,0 +1,65 @@
+/* Écran Individuel (maquette l.540-589) : fiche du salarié, tête de tableau, segments, tableau t-indiv dans le cadre .vue-appli. */
+.indiv-ident { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 32px; margin: 0 0 16px; padding: 12px 16px; background: var(--paper); border: 1px solid var(--rule); border-left: 3px solid var(--navy); }
+.indiv-ident .nom { font-size: var(--fs-md); font-weight: 700; color: var(--navy); }
+.indiv-ident dl { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 0; }
+.indiv-ident dt { font-size: var(--fs-xs); color: var(--muted); } .indiv-ident dd { margin: 2px 0 0; color: var(--navy); }
+.indiv-ident .nominatif { margin-left: auto; align-self: center; font-size: var(--fs-xs); color: var(--muted); }
+.tete-tableau { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 24px 0 10px; }
+.tete-tableau h2.section { margin: 0; display: block; }
+.aide { width: 20px; height: 20px; padding: 0; margin: 0 2px; border: 1px solid var(--rule-strong); border-radius: 8px; background: var(--paper); color: var(--navy-2); font: 600 var(--fs-xs)/1 inherit; cursor: help; vertical-align: 2px; }
+.aide-txt { margin: 0 0 8px; padding: 8px 12px; max-width: 72ch; background: var(--info-soft); color: var(--ink); font-size: var(--fs-sm); }
+.aide:focus-visible, .segments button:focus-visible, .ordre-ctl button:focus-visible, .depli:focus-visible, .groupe-hors button:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+.segments { display: inline-flex; border: 1px solid var(--rule-strong); border-radius: 8px; overflow: hidden; }
+.segments button { min-height: 30px; padding: 0 12px; border: 0; background: var(--paper); color: var(--navy-2); font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.segments button + button { border-left: 1px solid var(--rule-strong); }
+.segments button:hover { background: var(--surface-hover); }
+.segments button[aria-pressed="true"] { background: var(--navy); color: #fff; font-weight: 600; }
+.segments button:focus-visible { outline-offset: -3px; }
+.indiv table.dense th[scope="row"] { position: sticky; left: 0; z-index: 1; background: var(--paper); font-weight: 500; color: var(--navy); box-shadow: inset -1px 0 0 var(--rule); }
+.indiv table.dense thead th:first-child { left: 0; z-index: 3; box-shadow: inset -1px 0 0 rgba(255,255,255,.25); }
+.indiv table.dense thead th { line-height: 1.25; vertical-align: bottom; }
+.page.indiv .vue-appli .rapport-excel .panneau table.dense thead th { text-transform: none; font-size: var(--fs-sm); font-weight: 600; letter-spacing: 0; } /* en-têtes en casse de phrase, comme table.dense */
+.indiv table.dense thead th.hors { color: var(--muted); font-weight: 500; }
+.vue-appli.vue-appli.vue-appli .charges-corps table.arbre.t-indiv { table-layout: auto; min-width: 100%; }
+.vue-appli.vue-appli.vue-appli .rapport-excel .charges-corps table.t-indiv :is(th, td):first-child { width: auto; min-width: 220px; overflow: visible; text-overflow: clip; }
+.vue-appli.vue-appli .charges-corps .panneau table.t-indiv tbody tr.hors-total:nth-child(n) > * { background: repeating-linear-gradient(135deg, var(--paper) 0 6px, var(--paper-3) 6px 8px); }
+.indiv .t-indiv th small { font-weight: 400; color: var(--muted); }
+.indiv table.dense tbody tr:hover th[scope="row"] { background: var(--surface-hover); }
+.indiv table.dense td.hors { color: var(--muted); }
+.indiv table.dense :is(tr.ouverte, tbody.pied tr) td.hors { color: var(--navy-2); } /* gris trop pâle sur fond teinté (contraste < 4,5) */
+.indiv table.dense td.courant { font-weight: 600; }
+.indiv table.dense .tot { box-shadow: inset 1px 0 0 var(--rule-strong); }
+.indiv table.dense tfoot th[scope="row"] { background: var(--rapport-total); border-top: 1px solid var(--rule-strong); font-weight: 600; }
+.indiv table.dense tfoot tr + tr th[scope="row"] { border-top: 0; background: var(--paper); font-weight: 500; }
+.indiv table.dense th small { font-weight: 400; color: var(--muted); }
+.indiv .nom-l { display: flex; align-items: center; gap: 4px; }
+.indiv .depli, .groupe-hors button { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.indiv .chev { display: inline-block; width: 10px; color: var(--navy-2); transition: transform var(--duree-courte) var(--courbe-standard); }
+.indiv [aria-expanded="true"] > .chev { transform: rotate(90deg); }
+.indiv tr.compo th[scope="row"] { padding-left: 40px; font-weight: 400; color: var(--navy-2); }
+.indiv tr.compo td { color: var(--navy-2); }
+.indiv tr.groupe-hors th { padding: 0; background: var(--paper-3); }
+.groupe-hors button { position: sticky; left: 0; min-height: 36px; padding: 0 12px; font-weight: 600; color: var(--navy); }
+.groupe-hors small { font-weight: 400; color: var(--muted); }
+.indiv tr.hors-total > td, .indiv table.dense tr.hors-total > th[scope="row"] { background: repeating-linear-gradient(135deg, var(--paper) 0 6px, var(--paper-3) 6px 8px); }
+.poignee { flex: none; width: 14px; color: var(--muted-2); cursor: grab; letter-spacing: -2px; opacity: 0; }
+.ordre-ctl { display: inline-flex; gap: 2px; margin-left: auto; padding-left: 10px; opacity: 0; }
+.ordre-ctl button { width: 24px; height: 24px; padding: 0; border: 1px solid var(--rule-strong); border-radius: 8px; background: var(--paper); color: var(--navy-2); font-size: 12px; line-height: 1; cursor: pointer; }
+.ordre-ctl button:hover:not(:disabled) { background: var(--surface-hover); }
+.ordre-ctl button:disabled { opacity: .35; cursor: default; }
+.indiv tr:is(:hover, :focus-within) :is(.poignee, .ordre-ctl), .mobile .indiv :is(.poignee, .ordre-ctl) { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .indiv .chev { transition: none; } }
+/* 15 colonnes : si le tableau ne tient pas en largeur, il défile dans sa zone défilante (DECISIONS 11/12) au lieu de déborder de la carte ; tenant en largeur (zd-plat), l'en-tête reste collé sous la barre. */
+.vue-appli.vue-appli.vue-appli .page-ecran .charges-corps .zd:not(.zd-plat) > .panneau-corps { overflow-x: auto; }
+.vue-appli.vue-appli.vue-appli.vue-appli .page-ecran .charges-corps .zd:not(.zd-plat) > .panneau-corps > table.t-indiv > thead th { top: 0; }
+/* Marge de 16 px des deux côtés portée par le panneau : la zone défilante coupe le tableau à l'intérieur de la marge, à droite comme à gauche. */
+.vue-appli.vue-appli.vue-appli .page-ecran .charges-corps .panneau:has(table.t-indiv) { padding: 16px; background: var(--surface); }
+.vue-appli.vue-appli.vue-appli.vue-appli .page-ecran .charges-corps .panneau-corps:has(> table.t-indiv) { padding: 0; background: transparent; }
+/* En-tête de la 1re colonne figé au-dessus des autres en-têtes collés (défilement horizontal). */
+.vue-appli.vue-appli.vue-appli.vue-appli .page-ecran .charges-corps .panneau-corps > table.t-indiv > thead th:first-child { z-index: 5; }
+/* Libellés : emplacements fixes poignée (14 px), flèche (14 px), libellé ; flèches alignées entre elles, libellés d'un même niveau alignés. */
+.indiv .nom-l .chev-vide { flex: none; width: 14px; }
+.indiv .nom-l .poignee { position: absolute; top: 0; bottom: 0; left: 0; width: 12px; display: flex; align-items: center; justify-content: center; } /* dans la marge intérieure de la cellule (th collée = bloc conteneur) : pas d'espace réservé avant le libellé */
+.indiv .nom-l .depli-ligne { display: inline-flex; align-items: center; gap: 4px; }
+.indiv .nom-l .depli-ligne .chevron { flex: none; width: 14px; text-align: center; }
+.indiv table.dense thead .attend { background: color-mix(in srgb, #fff 22%, transparent); } /* barres d'attente discrètes sur l'en-tête foncé */

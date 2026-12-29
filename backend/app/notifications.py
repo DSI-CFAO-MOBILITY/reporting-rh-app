@@ -54,8 +54,45 @@ def notifier(db: Session, ids: list[int], type: str, titre: str, texte: str,
 def lot_recu(db: Session, lot: LotImport) -> None:
     n = lot.nb_bloquants or 0
     texte = f"{n} problème{'s' if n > 1 else ''} à régler" if n else "Prêt pour l’aperçu"
-    notifier(db, admins(db), "lot_recu", f"Fichier reçu : {lot.fichier_nom}", texte,
-             LIEN_IMPORT, lot.id)
+    ids = admins(db)
+    notifier(db, ids, "lot_recu", f"Fichier reçu : {lot.fichier_nom}", texte, LIEN_IMPORT, lot.id)
+    db.commit()  # notification enregistrée avant tout e-mail
+    if not settings.SMTP_HOST:
+        return
+    c = mail_modeles.fichier_recu(lot.fichier_nom, texte,
+                                  f"{settings.APP_URL.rstrip('/')}{LIEN_IMPORT}")
+    for u in db.scalars(select(Utilisateur).where(Utilisateur.id.in_(ids))):
+        if u.notif_mail:
+            try:
+                mail.envoyer(u.email, c.sujet, c.texte, c.html)
+            except Exception:
+                LOG.exception("E-mail « fichier reçu » impossible (utilisateur %s)", u.id)
+
+
+def fichier_refuse(db: Session, nom: str, raison: str) -> None:
+    """Fichier du dépôt hors règle (format, taille), rangé dans `refusés/` : admins prévenus."""
+    texte = (f"{raison[:1].upper()}{raison[1:]}. "
+             "Rangé dans le sous-dossier « refusés » du dossier de paie.")
+    ids = admins(db)
+    notifier(db, ids, "fichier_refuse", f"Fichier refusé : {nom}", texte, LIEN_IMPORT)
+    db.commit()  # notification enregistrée avant tout e-mail
+    if not settings.SMTP_HOST:
+        return
+    c = mail_modeles.fichier_refuse(nom, texte, f"{settings.APP_URL.rstrip('/')}{LIEN_IMPORT}")
+    for u in db.scalars(select(Utilisateur).where(Utilisateur.id.in_(ids))):
+        if u.notif_mail:
+            try:
+                mail.envoyer(u.email, c.sujet, c.texte, c.html)
+            except Exception:
+                LOG.exception("E-mail « fichier refusé » impossible (utilisateur %s)", u.id)
+
+
+def fichier_deja_recu(db: Session, nom: str, premier_nom: str, recu_le) -> None:
+    """Fichier du dépôt dont le contenu est déjà au coffre : retiré sans nouvelle lecture, admins
+    prévenus dans l'application (pas d'e-mail : rien à corriger)."""
+    texte = (f"Même contenu que « {premier_nom} », reçu le {recu_le:%d/%m/%Y à %H:%M}. "
+             "Retiré du dossier de paie sans nouvelle lecture.")
+    notifier(db, admins(db), "fichier_deja_recu", f"Fichier déjà reçu : {nom}", texte, LIEN_IMPORT)
 
 
 def _en_scope(scope: Scope, service: str | None, site: str | None) -> bool:

@@ -1,6 +1,6 @@
 import { useState, type DragEvent, type KeyboardEvent } from 'react'
 
-export interface Colonne {
+interface Colonne {
   colonne: string
   exclu: boolean
 }
@@ -106,6 +106,12 @@ export function useOrdreColonnes(
     exclues: zone,
     entete,
     erreur,
+    /** Boutons ↑ ↓ d'une ligne (maquette deplacer l.2537) : `c` prend la place de sa voisine dans l'ordre
+     *  affiché `vue` (comptées puis hors total) ; passer la limite des deux zones change la zone (confirmée). */
+    monter: (c: string, sens: -1 | 1, vue: string[]) => {
+      const voisin = vue[vue.indexOf(c) + sens]
+      if (voisin) proposer(c, voisin)
+    },
     /** Changement de zone en attente de confirmation. */
     attente: attente?.colonne ?? null,
     confirmer: () => {

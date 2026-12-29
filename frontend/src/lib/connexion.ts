@@ -1,6 +1,17 @@
 import { ApiError, ErreurReseau } from '../api/client'
 /** Longueur minimale d'un mot de passe : même règle que le serveur, qui reste l'autorité. */
 export const MDP_MIN = 12
+export const MDP_MAX = 128
+/** Longueur comptée comme le serveur (Python) : en caractères, pas en unités UTF-16 (un émoji vaut 1). */
+export const longueurMdp = (pw: string) => [...pw].length
+/** Mêmes refus de forme que `check_password` (backend/app/security/passwords.py), message court, ou null.
+ * Liste noire et mots du compte : vérifiés par le serveur seul. */
+export function erreurMdp(pw: string): string | null {
+  if (longueurMdp(pw) < MDP_MIN) return `${MDP_MIN} caractères minimum.`
+  if (longueurMdp(pw) > MDP_MAX) return `${MDP_MAX} caractères maximum.`
+  if (!pw.trim()) return 'Pas uniquement des espaces.'
+  return null
+}
 
 const PAGES_CONNEXION = ['/login', '/changer-mot-de-passe', '/reinitialiser', '/connexion-rapide']
 

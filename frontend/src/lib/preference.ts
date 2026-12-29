@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, ApiError } from '../api/client'
 import { useMonId } from '../auth/AuthContext'
+import { apresNavigation } from './doux'
 
 /** Réglage d'affichage propre à chaque utilisateur (ex. `groupes.evolution`). Le serveur le garde
  *  (`/auth/preferences/<nom>`, suivi sur tous les postes) ; le navigateur en garde une copie
@@ -51,7 +52,7 @@ function marquer(cle: string, oui: boolean) {
 }
 
 /** Envoi non encore reçu par le serveur (échec ou en cours) : la copie du navigateur fait foi. */
-export function enAttente(cle: string): boolean {
+function enAttente(cle: string): boolean {
   try {
     return localStorage.getItem(CLE + cle + ATTENTE) !== null
   } catch {
@@ -96,8 +97,9 @@ function envoyer(cle: string, valeur: unknown) {
   suivant()
 }
 
-/** `lire` valide une valeur venue du serveur ou du navigateur (null si la forme est mauvaise). */
-export function usePreference<T>(nom: string, lire: Lire<T>, defaut: T): [T, (v: T) => void] {
+/** `lire` valide une valeur venue du serveur ou du navigateur (null si la forme est mauvaise).
+ *  Troisième élément : réponse du serveur reçue (ou serveur injoignable), la valeur n'attend plus rien. */
+export function usePreference<T>(nom: string, lire: Lire<T>, defaut: T): [T, (v: T) => void, boolean] {
   const id = useMonId() ?? 0
   const cle = `${id}.${nom}`
   idCourant = id
@@ -108,12 +110,19 @@ export function usePreference<T>(nom: string, lire: Lire<T>, defaut: T): [T, (v:
   const valeur = etat.cle === cle ? etat.valeur : lirePref(cle, lire, defaut)
   if (etat.cle !== cle) setEtat({ cle, valeur })
   const modifie = useRef(false)
+  const [lue, setLue] = useState('')
   useEffect(() => {
     if (!id) return
     let fini = false
     modifie.current = false
     api<{ valeur?: unknown }>(`/auth/preferences/${nom}`)
+      // réponse arrivée pendant un changement d'écran animé : traitée à la fin, sans redessin au milieu
+      .then(async (rep) => {
+        await apresNavigation()
+        return rep
+      })
       .then((rep) => {
+        if (!fini) setLue(cle)
         if (fini || modifie.current) return // changé entre-temps : le réglage de l'écran prime
         const { lire: lec, defaut: def } = outils.current
         if (enAttente(cle)) {
@@ -126,11 +135,12 @@ export function usePreference<T>(nom: string, lire: Lire<T>, defaut: T): [T, (v:
           const v = lec(rep.valeur)
           if (v === null) return
           ecrirePref(cle, v, def)
-          setEtat({ cle, valeur: v })
+          // même valeur : pas de redessin
+          setEtat((e) => (e.cle === cle && JSON.stringify(e.valeur) === JSON.stringify(v) ? e : { cle, valeur: v }))
         }
       })
       .catch(() => {
-        /* serveur injoignable : la copie du navigateur fait foi */
+        if (!fini) setLue(cle) // serveur injoignable : la copie du navigateur fait foi
       })
     return () => {
       fini = true
@@ -154,5 +164,5 @@ export function usePreference<T>(nom: string, lire: Lire<T>, defaut: T): [T, (v:
     modifie.current = true
     if (id) envoyer(cle, v)
   }
-  return [valeur, changer]
+  return [valeur, changer, lue === cle]
 }

@@ -429,3 +429,17 @@ def test_stage_sans_montant_sans_avertissement():
     L, ens, _, _ = run(rows, postes={"p"})
     assert ens == {(3, "Primes sur ventes", "LIGNE_SANS_MONTANT")}
     assert L[0].type_contrat == "Stage" and not L[0].bloquant
+
+
+def test_montants_enregistres_lus_seulement_pour_le_mois_precedent_utile():
+    """Seul le dernier mois enregistré avant la première ligne du fichier est lu, en un appel."""
+    demandes = []
+
+    def lire(cles):
+        demandes.append(set(cles))
+        return {("emp001", 2025, 12): {"Bonus": Decimal(100)}}
+    hist = {"emp001": [(2025, 11, {}), (2025, 12, {})], "emp003": [(2025, 12, {})]}
+    _, _, anos, _ = run([ligne(Bonus=1000), ligne(MOIS="Février", Bonus=1000)],
+                        historique=hist, lire_montants=lire)
+    assert demandes == [{("emp001", 2025, 12)}]
+    assert _codes(anos, "MONTANT_X10") == [(2, "Bonus")]

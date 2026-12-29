@@ -4,6 +4,8 @@ import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { avecCascade, compatibles, facettes, sansIncompatibles, useFiltres } from './useFiltres'
 
+vi.mock('../auth/AuthContext', () => ({ usePeut: () => true }))
+
 const PERIODES = [{ annee: 2025, mois: 12 }, { annee: 2026, mois: 1 }, { annee: 2026, mois: 2 }]
 
 function enveloppe(chemin = '/') {
@@ -38,6 +40,20 @@ test('un filtre choisi sur une page vaut pour les autres ; une nouvelle année r
   expect(mensuel.result.current.filtres?.ref_annee).toBeUndefined()
 })
 
+test("un employé choisi ne filtre que les pages qui affichent le filtre Employé, et s'y retrouve au retour", async () => {
+  const individuel = renderHook(() => useFiltres({ avecMois: false, comparaison: 'annee', avecEmploye: true }), { wrapper: enveloppe() })
+  await waitFor(() => expect(individuel.result.current.filtres).not.toBeNull())
+  act(() => individuel.result.current.set({ matricule: 'E1', service: 'SAV PL' }))
+  expect(individuel.result.current.filtres).toMatchObject({ matricule: 'E1', service: 'SAV PL' })
+
+  const budget = renderHook(() => useFiltres({ avecMois: false, comparaison: 'annee' }), { wrapper: enveloppe() })
+  await waitFor(() => expect(budget.result.current.filtres).toMatchObject({ service: 'SAV PL' }))
+  expect(budget.result.current.filtres?.matricule).toBeUndefined()
+
+  const retour = renderHook(() => useFiltres({ avecMois: false, comparaison: 'annee', avecEmploye: true }), { wrapper: enveloppe() })
+  await waitFor(() => expect(retour.result.current.filtres).toMatchObject({ matricule: 'E1' }))
+})
+
 test('pages annuelles : sans choix, le dernier mois comparé au mois d\'avant', async () => {
   const { result } = renderHook(() => useFiltres({ avecMois: false, comparaison: 'annee' }), { wrapper: enveloppe() })
   await waitFor(() => expect(result.current.filtres).toMatchObject({
@@ -57,6 +73,15 @@ test('un lien qui porte la période et la comparaison les impose dès le premier
   // une comparaison qui n'a pas la même longueur est écartée au profit du défaut
   act(() => result.current.set({ comparee: '2025-01' }))
   expect(result.current.filtres).toMatchObject({ cmp_du: '2024-04', cmp_au: '2025-03' })
+})
+
+test('un lien vers un mois pas encore publié ramène au dernier mois disponible', async () => {
+  const { result } = renderHook(() => useFiltres({ avecMois: false, comparaison: 'annee' }), {
+    wrapper: enveloppe('/?periode=2026-03'),
+  })
+  await waitFor(() => expect(result.current.filtres).toMatchObject({
+    annee: 2026, mois: 2, du: '2026-02', au: '2026-02', cmp_du: '2026-01', cmp_au: '2026-01',
+  }))
 })
 
 test('anciens liens : année, vue et mois traduits en période, puis anciennes clés retirées', async () => {

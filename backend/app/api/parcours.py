@@ -12,7 +12,7 @@ from app.models.imports import LotImport, StagingLigne
 from app.models.pilotage import Budget
 from app.repos import saisies
 from app.security.deps import current_principal
-from app.security.policy import Principal, authorize
+from app.security.policy import Principal, authorize, masquer_noms
 
 router = APIRouter(tags=["parcours"])
 
@@ -39,7 +39,7 @@ def parcours(
     p: Principal = Depends(current_principal),
     db: Session = Depends(get_db),
 ):
-    authorize(p, "saisie:write")
+    authorize(p, "saisie:read")
     per = db.scalar(select(Periode).where(Periode.annee == annee, Periode.mois == mois))
     if per is None:
         return {
@@ -58,6 +58,7 @@ def parcours(
     cur = _salaries(db, annee, mois)
     pa, pm = ch.precedente(annee, mois)
     prev = _salaries(db, pa, pm)
+    masquer_noms(p, [*cur.values(), *prev.values()])
     entrees = [v for k, v in cur.items() if k not in prev] if prev and cur else []
     sorties = [v for k, v in prev.items() if k not in cur] if prev and cur else []
 

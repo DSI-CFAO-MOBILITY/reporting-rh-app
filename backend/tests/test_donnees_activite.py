@@ -283,24 +283,3 @@ def test_apercu_et_annulation_avec_colonnes_absentes(make_client):
     x = _ligne_donnees(c)
     assert x["montants"][BR] == "1000.000" and x["indicateurs"][VENTES] == "12.000"
     assert x["reference"] == "Dossier A"
-
-
-def test_reenregistrement_sans_droit_marge_conserve_ca_et_marge(make_client, db):
-    c = make_client(ADMIN)
-    charger(c, [lig(**{BR: 1000, VENTES: 2, CA_INDIVIDUEL: 5000, MARGE_INDIVIDUELLE: 800,
-                       REFERENCE_COLONNE: "R"})])
-    _sans_marge(db)
-    corps = {"annee": 2026, "mois": 1, "matricule": "E1", "nom": "Ann", "poste": "P",
-             "type_contrat": "CDI", "activite": "Front office", "site": "Douala",
-             "service": "SAV PL", "reference": "R",
-             "montants": {BR: "1500", VENTES: "3", CA_INDIVIDUEL: "1", MARGE_INDIVIDUELLE: "1"}}
-    assert c.post(f"{API}/donnees/lignes", json=corps).status_code == 201
-    # le droit marge revenu : les valeurs d'origine sont intactes (envoi ignoré)
-    db.add(UtilisateurPermission(
-        utilisateur_id=db.scalar(select(Utilisateur.id).where(Utilisateur.email == ADMIN)),
-        permission="marge"))
-    db.commit()
-    x = _ligne_donnees(c)
-    assert x["montants"][BR] == "1500.000" and x["indicateurs"][VENTES] == "3.000"
-    assert x["indicateurs"][CA_INDIVIDUEL] == "5000.000"
-    assert x["indicateurs"][MARGE_INDIVIDUELLE] == "800.000"

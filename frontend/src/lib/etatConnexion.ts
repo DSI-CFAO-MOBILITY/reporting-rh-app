@@ -25,12 +25,6 @@ export const connexionRetablie = () => {
   poser(false)
 }
 
-export function abonnerConnexion(f: () => void) {
-  abonnes.add(f)
-  return () => {
-    abonnes.delete(f)
-  }
-}
 
 /** Interroge le serveur et met l'état à jour. Sans session, le 401 prouve aussi que le serveur répond. */
 export function verifierConnexion(): Promise<boolean> {

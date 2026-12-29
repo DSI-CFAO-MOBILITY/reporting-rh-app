@@ -1,0 +1,272 @@
+﻿/* Administration (maquette refonte-interface l.717-864, copie) : moyeu, liste unique, fiche, frise, grilles de saisie, feuille Données. */
+.t-ok { color: var(--success); font-weight: 500; }
+.t-err { color: var(--error); font-weight: 500; }
+.avis { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; margin: 0 0 12px; padding: 10px 14px; background: var(--warning-soft); border-left: 3px solid var(--warning); color: var(--navy); }
+.avis > span { flex: 1 1 320px; }
+.avis.info { background: var(--paper-3); border-left-color: var(--navy-3); }
+.lecture-seule { margin-left: 4px; align-self: center; }
+.admin-cartes { align-items: stretch; }
+/* Carte étroite (≈ 1024 px) : la valeur passe sous le titre au lieu de déborder de la carte. */
+.admin-cartes .kpi > div:first-child { flex-wrap: wrap; row-gap: 2px; }
+@media (max-width: 879px) { .admin-cartes { grid-template-columns: 1fr; } }
+.bande-structure { display: flex; align-items: stretch; margin-top: 12px; background: var(--paper); border: 1px solid var(--rule); }
+.bande-structure > .lib { display: flex; align-items: center; padding: 0 16px; color: var(--navy-2); font-weight: 600; border-right: 1px solid var(--rule); }
+.liens-structure { list-style: none; margin: 0; padding: 0; display: grid; flex: 1; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.liens-structure li + li { border-left: 1px solid var(--rule); }
+.liens-structure li { min-width: 0; }
+.liens-structure a { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: center; height: 100%; min-height: 44px; box-sizing: border-box; padding: 10px 14px; color: inherit; font-size: var(--fs-sm); text-decoration: none; transition: background var(--duree-courte) var(--courbe-standard), box-shadow var(--duree-courte) var(--courbe-standard); }
+.liens-structure a b { color: var(--navy); font-weight: 600; }
+.liens-structure a .n { grid-row: 2; margin-top: 2px; color: var(--muted); }
+.liens-structure a .chev { grid-column: 2; grid-row: 1 / 3; font-size: var(--fs-md); color: var(--muted); transition: transform var(--duree-courte) var(--courbe-sortie); }
+.liens-structure a:hover, .liens-structure a:focus-visible { background: var(--surface-hover); box-shadow: inset 3px 0 0 var(--navy); }
+.liens-structure a:hover .chev, .liens-structure a:focus-visible .chev { color: var(--navy); transform: translateX(2px); transition: transform var(--duree-moyenne) var(--courbe-ressort); }
+.liens-structure .t-att { color: var(--warning); }
+.mobile .bande-structure { flex-direction: column; }
+.mobile .bande-structure > .lib { padding: 10px 16px; border-right: 0; border-bottom: 1px solid var(--rule); }
+.mobile .liens-structure { grid-template-columns: 1fr; }
+.mobile .liens-structure li + li { border-left: 0; border-top: 1px solid var(--rule); }
+table.t-admin tr.cliquable { cursor: pointer; }
+table.t-admin tr.cliquable:hover td { background: var(--surface-hover); }
+/* Ligne choisie : comme Utilisateurs et la Répartition des charges (fond bleu sur toute la ligne, filet marine à gauche, pas de soulignement). */
+table.t-admin tbody tr.choisi > * { background: var(--info-soft); box-shadow: none; }
+table.t-admin tbody tr.choisi > :first-child { box-shadow: inset 3px 0 0 var(--navy); }
+table.t-admin td.act { padding-block: 3px; }
+table.t-admin .tri { font-size: 10px; }
+table.t-admin tr.groupe .grp { display: inline-flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 4px 0 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--navy); cursor: pointer; }
+table.t-admin tr.groupe .chev-g { width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg) translate(-2px, -2px); }
+table.t-admin tr.groupe .grp[aria-expanded="false"] .chev-g { transform: rotate(-45deg); }
+table.t-admin tr.groupe .grp:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+table.t-admin tbody td a { color: var(--navy); }
+/* Ligne de mois cliquable (§18 bis, aucun soulignement) : nom du mois sans soulignement, chevron › en bout de ligne ;
+   survol ou focus clavier : fond, filet marine à gauche, chevron qui avance de 2 px (comme la bande Structure). */
+table.t-mois td:first-child a { font-weight: 500; text-decoration: none; }
+/* Hauteur d'une ligne remplie (badge État) dès l'attente : pas de saut du tableau quand les valeurs arrivent. */
+table.t-mois tbody tr { height: 39px; }
+table.t-mois tr.cliquable:has(a:focus-visible) td { background: var(--surface-hover); }
+table.t-mois tr.cliquable:hover td:first-child, table.t-mois tr.cliquable:has(a:focus-visible) td:first-child { box-shadow: inset 3px 0 0 var(--navy); }
+table.t-mois .chev-l { width: 28px; padding-left: 0; text-align: right; }
+table.t-mois td.chev-l span { display: inline-block; font-size: var(--fs-md); color: var(--muted); transition: transform var(--duree-courte) var(--courbe-sortie), color var(--duree-courte) var(--courbe-standard); }
+table.t-mois tr.cliquable:hover td.chev-l span, table.t-mois tr.cliquable:has(a:focus-visible) td.chev-l span { color: var(--navy); transform: translateX(2px); transition: transform var(--duree-moyenne) var(--courbe-ressort); }
+.code-paie { display: inline-block; margin: 1px 4px 1px 0; padding: 1px 6px; border: 1px solid var(--rule); background: var(--paper-3); font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--navy); white-space: nowrap; }
+.fiche-admin { display: flex; flex-direction: column; }
+/* Bandeau de la fiche : même aspect que celui d'Utilisateurs et que l'en-tête des tableaux. Focus posé par programme : pas d'anneau. */
+.fiche-admin > .fiche-bandeau { margin: 0; padding: 8px 16px; background: var(--navy); color: #fff; font-size: var(--fs-md); font-weight: 600; line-height: 17.5px; }
+.fiche-admin > .fiche-bandeau:focus { outline: none; }
+.fiche-admin .panneau-corps { display: grid; gap: 14px; }
+.fiche-admin .avis { margin: 0; }
+.champ-f { display: grid; gap: 4px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.champ-f > label, .champ-f > legend, .lib-f { padding: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--navy-2); }
+.app .champ-f input:not([type="checkbox"]):not([type="radio"]), .app .champ-f select, .app .ajout input { width: 100%; min-height: 36px; padding: 0 10px; border: 1px solid var(--rule-strong); background: var(--paper); font: inherit; color: var(--navy); }
+.champ-f .case { display: flex; align-items: flex-start; gap: 8px; min-height: 28px; padding: 4px 0; font-weight: 400; color: var(--navy); }
+.champ-f .case input { margin-top: 3px; }
+.champ-f .case.gris { color: var(--muted); }
+/* Disposition compacte reprise de l'appli (fiche compte : modèles sur une ligne, cases en colonnes). */
+.champ-f.cases-ligne { display: flex; flex-wrap: wrap; column-gap: 16px; }
+.champ-f.cases-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); column-gap: 12px; }
+.champ-f:is(.cases-ligne, .cases-grille) > :is(.aide-champ, .err-champ) { flex-basis: 100%; grid-column: 1 / -1; }
+.champ-f:is(.cases-ligne, .cases-grille) .case { min-height: 24px; padding: 2px 0; }
+.val-f { color: var(--navy); }
+.req { color: var(--red); }
+.aide-champ { font-size: var(--fs-xs); color: var(--muted); }
+.noms { display: flex; flex-wrap: wrap; gap: 4px; }
+.nom-paie { display: inline-flex; align-items: center; padding: 0 0 0 8px; border: 1px solid var(--rule); background: var(--paper-3); font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--navy); }
+.nom-paie .x { min-width: 28px; min-height: 28px; border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 16px; }
+.nom-paie .x:hover { color: var(--error); }
+.ajout { display: flex; gap: 8px; margin-top: 4px; }
+.ligne-mdp { margin: 0; }
+.fiche-pied { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 16px; border-top: 1px solid var(--rule-strong); background: #fff; }
+.fiche-pied-discret { border-top: 0; background: none; }
+.fiche-admin > .fiche-avis { margin: 0; border-bottom: 1px solid var(--rule); }
+.fiche-pied .esp { flex: 1; }
+.btn.lien-err, .btn.compact.lien-err { border-color: transparent; background: none; color: var(--error); text-decoration: none; padding: 0 8px; }
+.btn.lien-err:hover:not(:disabled) { background: var(--surface-hover); }
+.btn.lien-err:disabled { color: var(--muted); cursor: not-allowed; text-decoration: none; }
+.garde { padding: 12px 16px; background: var(--warning-soft); border-top: 1px solid var(--warning); }
+.garde strong { color: var(--navy); }
+.garde p { margin: 2px 0 8px; font-size: var(--fs-sm); }
+.garde .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 1099px) { .grille-2.avec-fiche { grid-template-columns: 1fr; } }
+.grille-2.avec-fiche > .fiche-admin { position: sticky; top: calc(var(--barre-h) + var(--ctx-vu, 0px)); margin-top: 32px; } /* aligné sur le haut du tableau (sous le compte des lignes) ; collée au défilement comme l'en-tête du tableau */
+@media (max-width: 1099px) { .grille-2.avec-fiche > .fiche-admin { order: -1; position: static; margin-top: 0; } }
+.mobile .grille-2.avec-fiche > .fiche-admin { order: -1; position: static; margin-top: 0; }
+.barre-saisie { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.barre-saisie .lib-niv { font-size: var(--fs-sm); font-weight: 600; color: var(--navy-2); }
+.barre-saisie .unite { margin-left: auto; font-size: var(--fs-sm); }
+.barre-saisie .note { color: var(--muted); font-size: var(--fs-sm); }
+/* Import de la paie (maquette v2) : question sous la ligne Paie, voile du fichier glissé, nom de fichier téléchargeable. */
+.t-donnees-mois td.t-neutre { white-space: normal; }
+.t-donnees-mois tr.question-paie td { padding: 0 8px 8px; }
+.t-donnees-mois tr.question-paie .avis { margin: 0; }
+.t-donnees-mois tr.question-paie .avis .btn + .btn { margin-left: 0; }
+.voile-depot { position: fixed; inset: 12px; z-index: 50; display: grid; place-items: center; padding: 24px; border: 3px dashed var(--navy-3); background: rgb(255 255 255 / .9); font-size: 1.25rem; font-weight: 600; color: var(--navy); text-align: center; pointer-events: none; }
+.lien-fichier { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
+.lien-fichier:hover .code-paie { text-decoration: underline; }
+.lien-fichier:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+.frise { display: grid; grid-template-columns: repeat(12, minmax(68px, 1fr)); gap: 4px; overflow-x: auto; margin-bottom: 8px; padding-bottom: 2px; }
+.frise button { display: grid; gap: 2px; width: 100%; padding: 6px 4px; border: 1px solid var(--rule); background: var(--paper); font: inherit; font-size: var(--fs-sm); text-align: center; cursor: pointer; }
+.frise button b { color: var(--navy); }
+.frise button > span { font-size: var(--fs-xs); }
+.frise button:hover { background: var(--surface-hover); }
+.frise button[aria-current] { border-color: var(--navy); box-shadow: inset 0 -3px 0 var(--red); }
+.frise button:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
+.mobile .frise { grid-template-columns: repeat(12, 84px); }
+table.t-grille .case-n { width: 100%; min-width: 120px; min-height: 30px; padding: 0 8px; border: 1px solid var(--rule-strong); background: var(--paper); font: inherit; text-align: right; color: var(--navy); font-variant-numeric: tabular-nums; }
+table.t-grille tbody th[scope="row"] { font-weight: 500; color: var(--navy); text-align: left; }
+table.t-grille tbody td { padding-block: 4px; }
+.pied-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+.budgets-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.budgets-3 h2.section { margin-top: 0; }
+@media (max-width: 1279px) { .budgets-3 { grid-template-columns: 1fr; } }
+.mobile .budgets-3 { grid-template-columns: 1fr; }
+.synthese { max-width: 560px; }
+.synthese tbody th[scope="row"] { font-weight: 500; color: var(--navy); text-align: left; }
+details.volet-fichiers { margin-top: 24px; border: 1px solid var(--rule); background: var(--paper); }
+details.volet-fichiers summary { padding: 12px 16px; font-weight: 600; color: var(--navy); cursor: pointer; }
+details.volet-fichiers summary:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
+details.volet-fichiers > div { padding: 0 16px 16px; }
+.legende-hach i { display: inline-block; width: 18px; height: 12px; margin-right: 6px; vertical-align: -1px; border: 1px solid var(--rule-strong); background: repeating-linear-gradient(135deg, var(--paper) 0 3px, var(--rule-strong) 3px 4px); }
+/* Feuille Données : défile dans son cadre ; en-tête figé en haut, identité de la ligne (année, mois, matricule, nom) figée à gauche */
+.defile.feuille { max-height: var(--h-ecran, calc(100vh - 230px)); overflow: auto; border-bottom: 1px solid var(--rule); }
+.t-feuille thead th { z-index: 2; }
+.t-feuille .fg { position: sticky; z-index: 1; background: var(--paper); }
+.t-feuille thead th.fg { z-index: 3; background: var(--navy); }
+.t-feuille tbody tr:hover td.fg { background: var(--surface-hover); }
+.t-feuille .fg1 { left: var(--g1, 0); }
+.t-feuille .fg2 { left: var(--g2, 0); }
+.t-feuille tbody td.fg2 { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+.t-feuille .fg2, .t-feuille tr.groupe td.fg1 { box-shadow: inset -1px 0 0 var(--rule-strong); }
+.t-feuille thead th.fg2 { box-shadow: inset -1px 0 0 var(--navy-2); }
+.t-feuille thead th { z-index: 4; } .t-feuille thead th.fg { z-index: 5; }
+/* Feuille groupée par mois (maquette l.838-855) : une ligne par mois avec ses totaux, un seul mois ouvert, figé sous l'en-tête */
+.t-feuille tr.groupe td { height: 36px; padding-top: 0; padding-bottom: 0; white-space: nowrap; vertical-align: middle; }
+.t-feuille tr.groupe td.fg1 { padding-left: 12px; }
+.t-feuille .grp-l { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.t-feuille tr.groupe .grp { gap: 10px; min-height: 36px; }
+.t-feuille tr.groupe .grp .nb { font-weight: 400; color: var(--muted); }
+/* Libellé de mois empilé : mois, année et nombre en colonnes alignées (largeur du plus long mois, « Septembre ») */
+.t-feuille tr.groupe .grp { font-variant-numeric: tabular-nums; }
+.t-feuille tr.groupe .grp .m { display: inline-block; min-width: var(--larg-mois, 6em); text-align: left; }
+.t-feuille tr.groupe .chev-g { flex: none; transition: transform var(--duree-courte, 110ms) var(--courbe-standard, ease); }
+.t-feuille tr.groupe.ouvert td { position: sticky; top: var(--zd-haut, 0px); z-index: 2; box-shadow: inset 0 -1px 0 var(--rule-strong); }
+.t-feuille tr.groupe.ouvert td.fg1 { z-index: 3; box-shadow: inset -1px 0 0 var(--rule-strong), inset 0 -1px 0 var(--rule-strong); }
+.mois-nav { display: inline-flex; gap: 4px; }
+.mois-fl { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 1px solid var(--rule-strong); border-radius: 8px; background: var(--paper); color: var(--navy); cursor: pointer; }
+.mois-fl svg { width: 14px; height: 14px; }
+.mois-fl:hover:not(:disabled) { background: var(--surface-hover); }
+.mois-fl:disabled { opacity: .4; cursor: default; }
+.mois-fl:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+.t-feuille td.vide-feuille { padding: 24px 12px; color: var(--muted); }
+/* Lignes d'espacement de la fenêtre de lignes : hauteur seule, invisibles. */
+table.dense.t-feuille tbody tr.espace td, table.dense.t-feuille tbody tr.espace:hover td { padding: 0; border: 0; background: transparent; }
+.recherche .legende-hach, .recherche .info-unite { margin-left: 12px; font-size: var(--fs-sm); color: var(--muted); }
+.mobile .defile.feuille { max-height: var(--h-ecran, calc(100vh - 160px)); }
+.mobile .t-feuille .fg1 { position: static; box-shadow: none; }
+.mobile .t-feuille th:first-child, .mobile .t-feuille td:first-child { position: static; }
+.mobile .t-feuille thead th.fg1 { position: sticky; top: 0; left: auto; }
+.mobile .t-feuille .fg2 { left: 0; max-width: 120px; }
+.toast-maquette { position: fixed; left: 50%; bottom: 24px; z-index: 60; max-width: min(560px, calc(100vw - 32px)); transform: translateX(-50%); padding: 10px 14px; background: var(--navy); color: #fff; font-size: var(--fs-sm); box-shadow: 0 6px 18px rgba(14,17,38,.25); animation: toast-entre var(--duree-moyenne) var(--courbe-entree); }
+@keyframes toast-entre { from { opacity: 0; transform: translate(-50%, 8px); } }
+.toast-maquette.sort { opacity: 0; transform: translate(-50%, 8px); transition: opacity var(--duree-courte) var(--courbe-sortie), transform var(--duree-courte) var(--courbe-sortie); }
+.fiche-admin .garde:not([hidden]) { animation: reveler var(--duree-moyenne) var(--courbe-entree) both; }
+details.volet-fichiers { interpolate-size: allow-keywords; }
+details.volet-fichiers::details-content { block-size: 0; overflow: clip; transition: block-size var(--duree-moyenne) var(--courbe-standard), content-visibility var(--duree-moyenne) allow-discrete; }
+details.volet-fichiers[open]::details-content { block-size: auto; }
+table.t-admin tbody > tr > * { transition: background-color var(--duree-courte) var(--courbe-standard); }
+@media (prefers-reduced-motion: reduce) { .toast-maquette, .liens-structure a, .liens-structure a .chev, .btn.lien .chev, .fiche-admin .garde, details.volet-fichiers::details-content, .btn, .frise button, .onglets [role=tab], .segments button, table.t-admin tbody td, table.t-mois td.chev-l span { animation: none; transition: none; } }
+table.dense td.hach { background: repeating-linear-gradient(135deg, var(--paper) 0 6px, var(--paper-3) 6px 8px); color: var(--muted); }
+table.dense thead th.hach { background: repeating-linear-gradient(135deg, var(--navy) 0 6px, var(--navy-2) 6px 8px); }
+.mobile table.t-admin tbody tr:not(.groupe) > :first-child, .mobile table.t-admin thead th:first-child { position: sticky; left: 0; z-index: 1; background: var(--paper); box-shadow: inset -1px 0 0 var(--rule); }
+.mobile table.t-admin thead th:first-child { z-index: 3; background: var(--navy); }
+.mobile table.dense tr.groupe > td[colspan] { position: static; } /* ligne de groupe pleine largeur : pas figée (sinon l'ombre de défilement part au bout du tableau) */
+.note-bas { margin-top: 12px; color: var(--muted); font-size: var(--fs-sm); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* Liste de paramétrage et fiche (maquette l.694-698, 7b) */
+.grille-2 { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
+.mobile .grille-2 { grid-template-columns: 1fr; }
+.recherche { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-height: 20px; margin-bottom: 12px; }
+.recherche .compte-lignes { margin-left: auto; color: var(--muted); font-size: var(--fs-sm); }
+.champ-f [aria-invalid="true"], .ajout [aria-invalid="true"] { border-color: var(--error); }
+.err-champ { font-size: var(--fs-xs); color: var(--error); }
+table.t-admin tr.nouvelle td { background: var(--success-soft, var(--paper-3)); }
+.toast-admin { display: flex; align-items: center; gap: 12px; }
+.toast-admin .lien-toast { border-color: transparent; background: none; color: #fff; text-decoration: underline; }
+
+/* Tableau de l'ancien écran Utilisateurs, repris à l'identique (valeurs relevées sur l'appli en service, 17/12). */
+.admin-excel { font-size: 14px; color: var(--ink); }
+.admin-excel .comptes-duo { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px; align-items: start; }
+.admin-excel .panneau-ancien { display: flex; flex-direction: column; min-width: 0; max-height: var(--h-ecran, calc(100vh - 290px)); border: 1px solid var(--rule); background: #fff; }
+.admin-excel .panneau-ancien > .zd { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.admin-excel .panneau-ancien .panneau-corps { flex: 1; min-height: 0; padding: 0; overflow: auto; overscroll-behavior: none; } /* comme le socle : pas de rebond natif, qui emporterait l’en-tête figé */
+.admin-excel .comptes-liste tbody :is(th, td):not(.act) { white-space: normal; overflow-wrap: break-word; vertical-align: middle; }
+.admin-excel .comptes-liste tbody th { font-weight: 400; }
+.admin-excel .comptes-liste tbody tr.cliquable { cursor: pointer; }
+.admin-excel .comptes-liste tbody tr.cliquable:hover > *, .admin-excel .comptes-liste tbody tr:has(:focus-visible) > * { background: var(--surface-hover); }
+/* Ligne choisie : comme la ligne ouverte de Répartition des charges (fond bleu sur toute la ligne, filet marine à gauche, pas de filet en bas). */
+.admin-excel .comptes-liste tbody tr.choisi > * { background: var(--info-soft); box-shadow: none; }
+.admin-excel .comptes-liste tbody tr.choisi > :first-child { box-shadow: inset 3px 0 0 var(--navy); }
+/* Bandeau de la fiche : même aspect que l'en-tête du tableau (table.dense). Focus posé par programme à l'ouverture : pas d'anneau. */
+.admin-excel .panneau-ancien > h3 { margin: 0; padding: 8px 16px; background: var(--navy); color: #fff; font-size: var(--fs-md); font-weight: 600; line-height: 17.5px; }
+.admin-excel .panneau-ancien > h3:focus { outline: none; }
+/* Cellule Nom comme la maquette (pageListe : <b>nom</b><br><span class="t-neutre">fonction</span>) */
+.admin-excel .nom-compte { font-weight: 700; color: var(--ink); }
+.admin-excel .nom-compte .note { font-weight: 400; color: var(--muted); }
+.admin-excel .comptes-liste .fonction { display: block; font-weight: 400; color: var(--muted); }
+.admin-excel .statuts .badge { margin: 2px 6px 2px 0; }
+.admin-excel .comptes-liste .act { width: 1%; padding-block: 3px; text-align: right; white-space: nowrap; }
+.admin-excel .comptes-invite, .admin-excel .comptes-vide { box-sizing: border-box; min-height: 200px; height: var(--h-ecran, calc(100vh - 290px)); margin: 0; padding: 16px; border: 1px dashed var(--rule-strong); font-size: 12px; line-height: 18.6px; color: var(--muted); }
+/* Fiche Utilisateurs : contenu de la maquette, disposition de l'ancien écran (styles relevés, C:/tmp/capu/styles-fiche-ancien.json) */
+.admin-excel .comptes-duo > .fiche-compte { position: sticky; top: 72px; }
+.admin-excel .fiche-compte { height: var(--h-ecran, calc(100vh - 290px)); min-height: 200px; border-color: var(--rule-strong); }
+.admin-excel .fiche-compte .panneau-corps { display: flex; flex-direction: column; }
+.fiche-compte .panneau-corps > form { flex: 1; display: flex; flex-direction: column; }
+.fiche-compte .fiche-barre:not(.fiche-barre-discrete) { margin-top: auto; }
+.fiche-compte .fiche-avis { margin: 0; border-bottom: 1px solid var(--rule); }
+.fiche-compte fieldset { min-width: 0; margin: 0; padding: 12px 16px; border: 0; border-bottom: 1px solid var(--rule); }
+.fiche-compte legend { float: left; width: 100%; margin: 0 0 8px; padding: 0; color: var(--navy-2); font-size: var(--fs-sm); font-weight: 600; }
+.fiche-compte fieldset > :not(legend) { clear: both; }
+.fiche-compte .fiche-modeles { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; }
+.fiche-compte .fiche-modeles > legend { margin: 0; }
+.fiche-compte .fiche-modeles > label { display: inline-flex; align-items: center; gap: 8px; clear: none; font-size: var(--fs-sm); color: var(--navy); cursor: pointer; }
+.fiche-compte .fiche-modeles > label:has(input:disabled) { color: var(--muted); cursor: default; }
+.fiche-compte .admin-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px 24px; align-items: start; }
+.fiche-compte .note { margin: 0; color: var(--muted); font-size: 12px; font-weight: 400; line-height: 18.6px; }
+.fiche-compte fieldset > .note { margin-top: 8px; }
+.fiche-compte .fiche-erreur { padding: 8px 16px 0; }
+/* centré sur le champ voisin (libellé 17 + écart 4 + (36 − 30) / 2), quelle que soit l’aide sous ce champ */
+.fiche-compte .ligne-mdp { align-self: start; margin: 0; padding-top: 24px; }
+.fiche-compte .admin-case { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; color: var(--navy); font-size: var(--fs-sm); cursor: pointer; }
+.fiche-compte .fiche-cases { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px 12px; padding: 10px 12px; border: 1px solid var(--rule); background: #fff; font-size: var(--fs-sm); }
+.fiche-compte .fiche-cases label { display: flex; align-items: flex-start; gap: 8px; line-height: 16.9px; cursor: pointer; }
+.fiche-compte .fiche-cases label > input { flex: none; margin: 2px 0 0; }
+.fiche-compte .fiche-cases label:has(input:disabled) { color: var(--muted); cursor: default; }
+.fiche-compte .fiche-permissions { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); column-gap: 24px; margin: 0; padding: 0; list-style: none; }
+.fiche-compte .fiche-permissions li { border-top: 1px solid var(--rule); }
+.fiche-compte .fiche-permissions label { display: flex; align-items: center; gap: 8px; padding: 8px 0; color: var(--navy); font-size: var(--fs-sm); cursor: pointer; }
+.fiche-compte .fiche-permissions label:has(input:disabled) { cursor: default; }
+.fiche-compte .fiche-permissions label:has(input:disabled) > span { color: var(--muted); }
+.fiche-compte .fiche-barre { position: sticky; bottom: 0; z-index: 1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--rule-strong); background: #fff; }
+.fiche-compte .fiche-barre-discrete { position: static; justify-content: flex-start; border-top: 0; background: none; }
+.fiche-compte .garde { position: sticky; bottom: 0; z-index: 2; }
+/* Fiche à droite : au plus la hauteur de l'écran sous la barre ; ses champs défilent, titre, garde et pied restent visibles */
+@media (min-width: 1100px) {
+  .grille-2.avec-fiche > .fiche-admin { max-height: calc(100vh - var(--barre-h) - var(--ctx-vu, 0px) - 16px); }
+  .grille-2.avec-fiche > .fiche-admin > .zd { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .grille-2.avec-fiche > .fiche-admin > .zd > .panneau-corps { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: none; }
+}
+.mobile .grille-2.avec-fiche > .fiche-admin { max-height: none; }
+.mobile .grille-2.avec-fiche > .fiche-admin > .zd > .panneau-corps { overflow: visible; }
+/* Mes sessions : adresse sous l'appareil (maquette mes-sessions). */
+.t-sessions .ip { display: block; color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
+/* Seuil du secret statistique, sous l'invite de la fiche Utilisateurs */
+.comptes-invite p { margin: 0; }
+.comptes-invite .seuil-secret { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--rule); max-width: 360px; color: var(--ink); }
+.comptes-invite .seuil-secret h3 { margin: 0 0 8px; font-size: 13px; }
+.comptes-invite .seuil-secret .btn { margin-top: 8px; }
+.comptes-invite .seuil-secret .champ-f input { font-size: var(--fs-md); } /* champ au corps des autres fiches (14 px), pas au 12 px de l'invite */
+
+/* Mobile : la liste ne doit pas élargir la page ; le tableau défile en largeur dans son cadre */
+.mobile .grille-2 { grid-template-columns: minmax(0, 1fr); }
+.mobile .grille-2 .zd.zd-plat > .defile { overflow-x: auto; overflow-y: visible; overscroll-behavior-x: none; }
+
+/* Lignes des listes de paramétrage : ≈ 35 px comme les autres tableaux (texte 22 px + 6 px de marge) */
+table.t-admin tbody td:not(.act) { padding-block: 6px; }

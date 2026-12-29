@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from decimal import Decimal as D
 
 from sqlalchemy import func, select
@@ -110,9 +111,11 @@ def test_budgets_totaux_exclues_et_reprise(db, make_client):
     assert D(j["totaux"]["rubrique"]) == 1000  # exclue hors total
     assert D(j["totaux"]["site"]) == 12_000_000 and j["totaux"]["service"] is None
     assert j["reprise"] is None
+    assert j["budgets_le"] == datetime.now(UTC).date().isoformat()
     # octobre vide : reprise proposée depuis septembre, rien n'est enregistré
     oct_ = lire(c).json()
     assert oct_["reprise"]["mois"] == 9 and oct_["periode_id"] is None
+    assert oct_["budgets_le"] is None
     assert oct_["reprise"]["valeurs"]["site"][str(site["cible_id"])] == "12000000.000"
     assert db.scalar(select(func.count()).select_from(Budget)) == 3
     # effacer une ligne

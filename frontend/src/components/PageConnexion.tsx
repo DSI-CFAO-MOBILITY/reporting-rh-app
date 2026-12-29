@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import VitrineConnexion from './VitrineConnexion'
+import '../styles/connexion.css'
 
 /** Page des écrans hors session (connexion, réinitialisation) : formulaire à gauche, ce que permet l'outil à droite. */
 export default function PageConnexion({ children }: { children: ReactNode }) {

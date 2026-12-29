@@ -4,9 +4,11 @@ import { ApiError } from '../api/client'
 import { desabonner } from '../api/notifications'
 import PageConnexion from '../components/PageConnexion'
 import { messagePanne } from '../lib/connexion'
+import { useTitreOnglet } from '../lib/titreOnglet'
 
 /** Lien d'arrêt des e-mails de notification : le jeton est dans le fragment (#), seul le bouton désabonne. */
 export default function Desabonnement() {
+  useTitreOnglet('Ne plus recevoir d’e-mails')
   const { hash } = useLocation()
   const navigate = useNavigate()
   const [jeton] = useState(() => new URLSearchParams(hash.slice(1)).get('jeton') ?? '')

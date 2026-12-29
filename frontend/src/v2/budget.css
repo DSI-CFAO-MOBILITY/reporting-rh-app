@@ -1,0 +1,74 @@
+/* Détail d'un indicateur (maquette CSS l.322, l.427-453, l.617-645). */
+.det-rang { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 12px; align-items: stretch; }
+.resume { display: flex; flex-direction: column; justify-content: space-between; gap: 14px; padding: 14px 16px; }
+.res-tete { display: flex; flex-direction: column; gap: 6px; }
+.res-l1 { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.res-l1 .nom { color: var(--navy-2); font-weight: 500; font-size: var(--fs-sm); }
+.res-l1 .val { font-size: 1.5rem; font-weight: 600; color: var(--navy); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.res-l1 .val small { font-size: var(--fs-sm); font-weight: 500; color: var(--muted); margin-left: 4px; }
+.res-l { display: flex; justify-content: space-between; gap: 8px; font-size: var(--fs-xs); color: var(--muted); }
+.res-l.pied { padding-top: 6px; border-top: 1px solid var(--rule); }
+.res-l > span:last-child { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.resume .partiel { font-style: italic; font-weight: 400; color: var(--muted); font-size: var(--fs-xs); margin-left: 4px; }
+.res-sec h3 { margin: 0 0 6px; font-size: var(--fs-sm); font-weight: 600; color: var(--navy); }
+.resume dl.lignes { margin: 0; font-size: var(--fs-sm); }
+.resume dl.lignes > div { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
+.resume dl.lignes dt { color: var(--muted); }
+.resume dl.lignes dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink, var(--navy)); }
+.resume dl.lignes .fort dt, .resume dl.lignes .fort dd { color: var(--navy); font-weight: 600; }
+.resume dl.lignes .sep { border-top: 1px solid var(--rule); margin-top: 3px; padding-top: 6px; }
+table.mini { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+table.mini th, table.mini td { padding: 3px 0 3px 12px; text-align: left; font-weight: 400; }
+table.mini th:first-child { padding-left: 0; }
+table.mini thead th { font-size: var(--fs-xs); color: var(--muted); border-bottom: 1px solid var(--rule); }
+table.mini tbody th { color: var(--muted); }
+table.mini .n { text-align: right; }
+table.mini td.fort { color: var(--navy); font-weight: 600; }
+.res-calcul { margin: 0; padding-top: 8px; border-top: 1px solid var(--rule); font-size: var(--fs-xs); color: var(--muted); }
+.res-calcul b { color: var(--navy-2); font-weight: 600; }
+/* Valeur absente pour ces filtres : comme sur les cartes (socle.css, .kpi .manque). */
+.resume .manque, .rep .manque { color: var(--muted); font-weight: 500; }
+/* Graphe à la hauteur du résumé (CarteGraphe remplir). */
+.gm.remplir .carte { flex: 1; display: flex; flex-direction: column; }
+
+.reps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+/* Répartitions impossibles avec les données saisies : la raison, à la place du tableau. */
+.reps + .rep-absents { margin-top: 12px; }
+.rep-absents { margin: 0 0 12px; padding: 0; list-style: none; display: grid; gap: 4px; font-size: var(--fs-sm); color: var(--muted); }
+.rep-absents li { padding-left: 10px; border-left: 2px solid var(--rule-strong); }
+/* « Non réparti » : mois saisis sans le détail de l'axe, en dernière ligne. */
+.rep tbody tr.nr :is(th, td) { font-style: italic; color: var(--muted); }
+/* Libellé de ligne en <th scope="row"> : même rendu qu'une cellule (socle.css cible td). */
+.rep tbody th { font-weight: 400; background: var(--paper); }
+.rep tbody tr:hover th { background: var(--surface-hover); }
+.rep tbody th sup { margin-left: 2px; font-style: normal; }
+.rep-note { margin: 4px 0 0; font-size: var(--fs-xs); color: var(--muted); }
+.rep { display: flex; flex-direction: column; min-width: 0; }
+.rep.pleine { grid-column: 1 / -1; }
+.rep h3 { margin: 0 0 6px; font-size: var(--fs-sm); font-weight: 600; color: var(--navy-2); }
+.rep .defile { flex: 1; background: var(--paper); overflow-y: auto; }
+.rep > .zd { flex: 1 1 auto; display: flex; flex-direction: column; }
+.rep:not(.pleine, .borne) > .zd:has(> .limite) { flex: 1 1 0; min-height: 0; }
+.rep thead .nb { font-weight: 400; opacity: .8; }
+.rep table.dense { table-layout: fixed; } /* mêmes colonnes dans tous les tableaux de répartition */
+.rep table.dense th:nth-child(1) { width: 31%; } .rep table.dense th:nth-child(2), .rep table.dense th:nth-child(3), .rep table.dense th:nth-child(4) { width: 15%; } .rep table.dense th:nth-child(5) { width: 24%; }
+.rep table.dense :is(th, td):first-child { overflow: hidden; text-overflow: ellipsis; } /* seul le libellé peut être abrégé, jamais un chiffre */
+.rep table.dense thead th { white-space: nowrap; vertical-align: bottom; } /* en-têtes sur une ligne (période longue rappelée au-dessus) */
+.rep table.dense td { white-space: nowrap; }
+.rep table.ratio th:nth-child(1) { width: 40%; } .rep table.ratio th:nth-child(n+2) { width: 20%; }
+.rep .defile { overflow-x: hidden; } .mobile .rep .defile { overflow-x: auto; }
+.mobile .rep table.dense { table-layout: auto; width: max-content; min-width: 100%; } /* mobile : chiffres jamais tronqués, le tableau défile en largeur */
+.mobile .rep table.dense th:not(:first-child), .mobile .rep table.dense td:not(:first-child) { width: auto; overflow: visible; }
+.mobile .rep table.dense th:first-child, .mobile .rep table.dense td:first-child { width: auto; min-width: 128px; max-width: 150px; }
+.rep tbody tr { height: var(--h); }
+.rep h3 small { font-weight: 400; color: var(--muted); margin-left: 6px; }
+.rep .defile.limite { flex: 1 1 0; height: 0; min-height: 0; overflow-y: auto; } /* côte à côte : hauteur donnée par le voisin */
+.rep:is(.pleine, .borne) .defile.limite { flex: none; height: auto; max-height: calc(36px * 8 + 2px); } /* seul, ou voisin lui aussi limité : 6 lignes visibles */
+.rep .defile.limite tfoot td { position: sticky; bottom: 0; }
+.rep .defile.limite:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.mobile .rep tbody tr { height: auto; }
+.mobile .det-rang, .mobile .reps { grid-template-columns: 1fr; }
+/* sous 1280 px : un tableau par ligne (chiffres lisibles), 6 lignes visibles chacun */
+@media (max-width: 1279px) { .reps { grid-template-columns: 1fr; } .rep .defile.limite { flex: none; height: auto; max-height: calc(36px * 8 + 2px); } .rep tbody tr { height: 36px; } }
+.mobile .rep .defile.limite { flex: none; height: auto; max-height: calc(36px * 8 + 2px); }
+.rep .defile.limite tfoot td { z-index: 2; }

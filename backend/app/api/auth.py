@@ -1,6 +1,6 @@
 import logging
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import (
     APIRouter,
@@ -62,7 +62,7 @@ class ReinitIn(BaseModel):
 
 
 class ChangementIn(BaseModel):
-    actuel: str
+    actuel: str = ""
     nouveau: str
 
 
@@ -73,8 +73,11 @@ class FermetureIn(BaseModel):
     session: str | None = None
 
 
-def _set_cookies(response: Response, user: Utilisateur, s: SessionUtilisateur) -> None:
-    """Cookies de session (sans max_age) sans « se souvenir de moi »."""
+def _set_cookies(response: Response, user: Utilisateur, s: SessionUtilisateur,
+                 lien: bool = False) -> None:
+    """Cookies de session (sans max_age) sans « se souvenir de moi ». lien : session ouverte par
+    un lien de connexion, porté par le jeton de rafraîchissement ; dispense du mot de passe actuel
+    au changement imposé (l'invité ne le connaît pas)."""
     remember = s.se_souvenir
     pwd = empreinte(user.password_hash)
     response.set_cookie(
@@ -86,15 +89,26 @@ def _set_cookies(response: Response, user: Utilisateur, s: SessionUtilisateur) -
     )
     response.set_cookie(
         COOKIE_RAFRAICHISSEMENT,
-        make_token(user.id, "refresh", rem=remember, pwd=pwd, sid=s.id, jti=s.jti_courant),
+        make_token(user.id, "refresh", rem=remember, pwd=pwd, sid=s.id, jti=s.jti_courant,
+                   **({"lien": True} if lien else {})),
         max_age=settings.REFRESH_TOKEN_DAYS * 86400 if remember else None,
         path=COOKIE_AUTH_PATH,
         **OPTIONS_COOKIE,
     )
 
 
+def _par_lien(refresh_token: str | None, user: Utilisateur) -> bool:
+    """Session ouverte par un lien et changement de mot de passe encore imposé : l'invité
+    choisit son mot de passe sans donner l'actuel, qu'il ne connaît pas."""
+    claims = read_claims(refresh_token, "refresh") if refresh_token else None
+    return bool(
+        claims and claims.get("lien") and user.doit_changer_mdp
+        and claims.get("sub") == str(user.id) and claims.get("pwd") == empreinte(user.password_hash)
+    )
+
+
 def _ouvrir(db: Session, request: Request, response: Response, user: Utilisateur,
-            remember: bool) -> None:
+            remember: bool, lien: bool = False) -> None:
     """Nouvelle session (connexion ou lien), après purge des sessions terminées. La session que
     ce navigateur avait déjà est fermée : ses cookies sont remplacés, plus rien ne la fermerait."""
     sessions.purger(db)
@@ -103,7 +117,7 @@ def _ouvrir(db: Session, request: Request, response: Response, user: Utilisateur
     s = sessions.creer(db, user, remember, request.client.host if request.client else None,
                        request.headers.get("user-agent"))
     db.commit()
-    _set_cookies(response, user, s)
+    _set_cookies(response, user, s, lien=lien)
 
 
 def _uid(claims: dict | None) -> int | None:
@@ -124,7 +138,7 @@ def _fermer(db: Session, request: Request) -> None:
             return
 
 
-def _me(p: Principal) -> dict:
+def _me(p: Principal, via_lien: bool = False) -> dict:
     return {
         "id": p.user_id,
         "email": p.email,
@@ -132,7 +146,9 @@ def _me(p: Principal) -> dict:
         "fonction": p.fonction,
         "permissions": sorted(a for a in ACTIONS if is_allowed(p, a)),
         "doit_changer_mdp": p.doit_changer_mdp,
+        "via_lien": via_lien,
         "import_mode": settings.IMPORT_MODE,
+        "fuseau": settings.FUSEAU,
     }
 
 
@@ -171,8 +187,8 @@ def connexion_par_lien(body: LienIn, request: Request, response: Response,
         db.commit()
         raise HTTPException(status_code=401, detail="Lien invalide ou expiré")
     audit.record(db, user.id, "login_lien", "utilisateur", user.id)
-    _ouvrir(db, request, response, user, False)
-    return _me(to_principal(user))
+    _ouvrir(db, request, response, user, False, lien=True)
+    return _me(to_principal(user), via_lien=user.doit_changer_mdp)
 
 
 @router.post("/refresh")
@@ -211,7 +227,7 @@ def refresh(
         db.commit()
         raise HTTPException(status_code=401, detail="Session expirée")
     db.commit()
-    _set_cookies(response, user, s)
+    _set_cookies(response, user, s, lien=bool(claims.get("lien")))
     return {"status": "ok"}
 
 
@@ -287,11 +303,15 @@ def changer_mot_de_passe(
     body: ChangementIn,
     response: Response,
     principal: Principal = Depends(session_principal),
+    refresh_token: str | None = Cookie(default=None, alias=COOKIE_RAFRAICHISSEMENT),
     db: Session = Depends(get_db),
 ) -> dict:
-    """Le nouveau hachage ferme les autres sessions ; celle-ci reçoit de nouveaux cookies."""
-    user = tentatives.confirmer_mot_de_passe(
-        db, principal.user_id, body.actuel, "changement_mdp_echec")
+    """Le nouveau hachage ferme les autres sessions ; celle-ci reçoit de nouveaux cookies.
+    Invité arrivé par lien (changement imposé) : l'actuel n'est pas demandé."""
+    user = db.get(Utilisateur, principal.user_id)
+    if not _par_lien(refresh_token, user):
+        user = tentatives.confirmer_mot_de_passe(
+            db, principal.user_id, body.actuel, "changement_mdp_echec")
     check_password(body.nouveau, user.email, user.nom)
     if verify_password(body.nouveau, user.password_hash):
         audit.record(db, user.id, "changement_mdp_refuse", "utilisateur", user.id)
@@ -319,8 +339,36 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)) 
 
 
 @router.get("/me")
-def me(principal: Principal = Depends(session_principal)) -> dict:
-    return _me(principal)
+def me(
+    principal: Principal = Depends(session_principal),
+    refresh_token: str | None = Cookie(default=None, alias=COOKIE_RAFRAICHISSEMENT),
+    db: Session = Depends(get_db),
+) -> dict:
+    via_lien = principal.doit_changer_mdp and _par_lien(
+        refresh_token, db.get(Utilisateur, principal.user_id)
+    )
+    return _me(principal, via_lien=via_lien)
+
+
+# Droits qui ouvrent l'Administration (comme `DROITS_ADMIN` côté écran) : un seul suffit.
+DROITS_ADMIN = ("saisie:read", "users:read", "referentiel:read")
+
+
+@router.get("/contact-aide")
+def contact_aide(principal: Principal = Depends(session_principal),
+                 db: Session = Depends(get_db)) -> dict:
+    """Destinataires du lien « Besoin d'aide » : le support applicatif pour un administrateur,
+    les administrateurs RH actifs (ceux qui importent la paie) pour les autres."""
+    if any(is_allowed(principal, d) for d in DROITS_ADMIN):
+        support = settings.SUPPORT_EMAIL
+        return {"support": True, "destinataires": [support] if support else []}
+    if settings.AIDE_RH_EMAIL:  # boîte commune : aucune adresse personnelle n'est donnée
+        return {"support": False, "destinataires": [settings.AIDE_RH_EMAIL]}
+    actifs = db.scalars(select(Utilisateur).where(Utilisateur.actif.is_(True))
+                        .order_by(Utilisateur.id))
+    return {"support": False, "destinataires": [
+        u.email for u in actifs
+        if u.id != principal.user_id and is_allowed(to_principal(u), "import:write")]}
 
 
 @router.get("/sessions")
@@ -355,7 +403,7 @@ def fermer_mes_sessions(body: FermetureIn, p: Principal = Depends(current_princi
 
 
 # Réglages d'affichage de l'utilisateur connecté (chacun ne voit que les siens).
-CLE_PREFERENCE = Path(pattern=r"^(graphes|groupes)\.[a-z_]{1,30}$")
+CLE_PREFERENCE = Path(pattern=r"^(graphes|groupes|guide|filtres)\.[a-z_]{1,30}$")
 
 
 IdGraphe = Annotated[str, StringConstraints(min_length=1, max_length=50)]
@@ -385,8 +433,19 @@ class ConfigGroupes(BaseModel):
     noms: Annotated[dict[CleGroupe, NomGroupe], Field(max_length=20)] | None = None
 
 
+class EtatGuide(BaseModel):
+    """Visite guidée : faite (avec sa date d'affichage) ou reportée (« Plus tard », quittée
+    en route) ; `v` : version du contenu, une nouvelle version la repropose."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    etat: Literal["fait", "reporte"]
+    date: Annotated[str, StringConstraints(max_length=30)] | None = None
+    v: int = Field(ge=1, le=1000)
+
+
 class PreferenceIn(BaseModel):
-    valeur: Annotated[list[IdGraphe], Field(max_length=50)] | ConfigGroupes
+    valeur: Annotated[list[IdGraphe], Field(max_length=50)] | ConfigGroupes | EtatGuide
 
 
 def _preference(db: Session, uid: int, cle: str) -> PreferenceUtilisateur | None:
@@ -408,13 +467,17 @@ def ecrire_preference(body: PreferenceIn, cle: str = CLE_PREFERENCE,
                       db: Session = Depends(get_db)) -> dict:
     """Liste vide gardée (tout affiché) : la distinguer de « jamais enregistré » évite qu'un
     autre poste renvoie son ancienne copie locale."""
-    if cle.startswith("groupes."):
+    if cle.startswith("guide."):
+        if not isinstance(body.valeur, EtatGuide):
+            raise HTTPException(422, "État du guide : objet attendu")
+        valeur = body.valeur.model_dump(exclude_none=True)
+    elif cle.startswith("groupes."):
         if not isinstance(body.valeur, ConfigGroupes):
             raise HTTPException(422, "Réglage des groupes : objet attendu")
         valeur = body.valeur.model_dump(exclude_none=True)
     else:
-        if isinstance(body.valeur, ConfigGroupes):
-            raise HTTPException(422, "Graphiques masqués : liste attendue")
+        if isinstance(body.valeur, ConfigGroupes | EtatGuide):
+            raise HTTPException(422, "Liste attendue")
         valeur = list(dict.fromkeys(body.valeur))
     p = _preference(db, principal.user_id, cle)
     if p:

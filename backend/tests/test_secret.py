@@ -118,7 +118,7 @@ def admin(make_client):
 
 @pytest.fixture()
 def lecteur(admin, make_client, db):
-    r = admin.post(f"{API}/users", json={"email": courriel("lecteur"), "nom": "L", "password": PW,
+    r = admin.post(f"{API}/users", json={"mot_de_passe_actuel": PW, "email": courriel("lecteur"), "nom": "L", "password": PW,
                                          "permissions": [], "portee": {"tout": True}})
     assert r.status_code in (200, 201), r.text
     mot_de_passe_choisi(db, courriel("lecteur"))
@@ -183,8 +183,47 @@ def test_export_masque(lecteur):
 def test_seuil_reglable(admin, lecteur):
     assert lecteur.get(SEUIL).json() == {"valeur": 3}
     assert lecteur.put(SEUIL, json={"valeur": 0}).status_code == 403
-    for mauvais in (-1, 51, "x", None):
+    for mauvais in (-1, 1, 51, "x", None):
         assert admin.put(SEUIL, json={"valeur": mauvais}).status_code == 422
     assert admin.put(SEUIL, json={"valeur": 0}).status_code == 200
     r = lire(lecteur, *MENSUEL).json()
     assert "secret (" not in str(r) and rubrique(r, COMMISSION) != S
+
+
+def test_seuil_exige_aussi_le_droit_de_voir_les_noms(admin, make_client, db):
+    """Gérer les comptes ne suffit pas pour lever le secret : il faut aussi voir les noms."""
+    for nom, droits in (("gest", ["comptes"]), ("gestnom", ["comptes", "nominatif"])):
+        r = admin.post(f"{API}/users", json={"mot_de_passe_actuel": PW, "email": courriel(nom), "nom": nom, "password": PW,
+                                             "permissions": droits, "portee": {"tout": True}})
+        assert r.status_code in (200, 201), r.text
+        mot_de_passe_choisi(db, courriel(nom))
+    assert make_client(courriel("gest")).put(SEUIL, json={"valeur": 0}).status_code == 403
+    assert make_client(courriel("gestnom")).put(SEUIL, json={"valeur": 2}).status_code == 200
+
+
+def test_filtre_qui_n_ecarte_que_quelques_salaries_refuse(admin, lecteur):
+    """I3 : « tout sauf Commerce VN » moins le total donnerait le salaire de son seul salarié."""
+    for rapport in (MENSUEL, ANNUEL, CHARGES):
+        r = lire(lecteur, *rapport, service="SAV PL|Administration")
+        assert r.status_code == 403 and "écarte moins de 3" in r.json()["detail"]["message"]
+        assert lire(admin, *rapport, service="SAV PL|Administration").status_code == 200
+        assert lire(lecteur, *rapport, service="Administration").status_code == 200  # écarte 5
+
+
+def un_homme(db):
+    from sqlalchemy import update
+
+    from app.models.donnees import Salarie
+    db.execute(update(Salarie).where(Salarie.matricule == "E4").values(sexe="H"))
+    db.commit()
+
+
+def test_selection_b_qui_n_ecarte_que_quelques_salaries_videe(admin, lecteur, db):
+    un_homme(db)
+    p = {"du": "2026-02", "au": "2026-02", "cmp_dim": "sexe", "cmp_val": "nr"}
+    for chemin in ("annuel", "charges"):
+        r, complet = lire(lecteur, chemin, p).json(), lire(admin, chemin, p).json()
+        total = "cumul_ytd" if chemin == "annuel" else "total"
+        assert complet[total]["m1"] == "9172.000"  # B : les 9 salariés sans sexe renseigné
+        assert r[total]["m1"] is None and r[total]["m"] == complet[total]["m"]
+    assert lire(lecteur, "annuel", {"du": "2026-02", "au": "2026-02"}, sexe="nr").status_code == 403

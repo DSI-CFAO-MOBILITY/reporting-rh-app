@@ -135,7 +135,7 @@ def _composer(*, sujet: str, bandeau: str, titre: str, paragraphes: list[str], b
               url: str, bloc: str, securite: str, apercu: str, prenom: str = "") -> str:
     """Les textes passés sont déjà échappés ; seule l'URL l'est ici."""
     return GABARIT.format(
-        sujet=escape(sujet), apercu=apercu, cid=LOGO_CID, appli=escape(settings.APP_NAME),
+        sujet=escape(sujet), apercu=escape(apercu), cid=LOGO_CID, appli=escape(settings.APP_NAME),
         bandeau=bandeau, titre=titre, salut=_salut(prenom), paragraphes="".join(_p(x) for x in paragraphes),
         bouton=bouton, url=escape(url, quote=True), url_lisible=escape(url), bloc=bloc,
         securite=securite, **COULEURS,
@@ -169,7 +169,7 @@ def alerte(titre: str, texte: str, lien: str) -> Courriel:
         bouton="Ouvrir les utilisateurs", url=lien,
         bloc=_encadre("Ce message est envoyé aux administrateurs qui gèrent les comptes."),
         securite="Un doute sur cette alerte ? Vérifiez la liste des utilisateurs avant d'agir.",
-        apercu=escape(texte),
+        apercu=texte,
     )
     return Courriel(sujet, f"{texte}\n\n{lien}\n", html)
 
@@ -235,5 +235,42 @@ def donnees_disponibles(periode: str, lien: str, desabonnement: str) -> Courriel
         securite=f"Vous recevez ce message car les alertes par e-mail sont activées sur votre "
                  f"compte. {lien_desab}",
         apercu=f"Le rapport {p} est consultable.",
+    )
+    return Courriel(sujet, texte, html)
+
+
+def fichier_recu(fichier: str, etat: str, lien: str) -> Courriel:
+    """Alerte administrateur : un fichier de paie déposé attend la vérification."""
+    appli = settings.APP_NAME
+    sujet = f"{appli} : fichier reçu ({fichier})"
+    texte = (f"Bonjour,\n\nLe fichier {fichier} a été reçu et attend votre vérification.\n"
+             f"{etat}.\n\nOuvrir la saisie :\n{lien}")
+    html = _composer(
+        sujet=sujet, bandeau="Import", titre=f"Fichier reçu : {escape(fichier)}",
+        paragraphes=[f"Le fichier {escape(fichier)} a été reçu. Il ne sera visible des "
+                     "utilisateurs qu'après votre publication."],
+        bouton="Vérifier le fichier", url=lien,
+        bloc=_encadre(escape(etat)),
+        securite="Vous recevez ce message car vous administrez les imports de paie.",
+        apercu=f"{etat}.",
+    )
+    return Courriel(sujet, texte, html)
+
+
+def fichier_refuse(fichier: str, raison: str, lien: str) -> Courriel:
+    """Alerte administrateur : un fichier déposé dans le dossier de paie n'a pas été lu."""
+    appli = settings.APP_NAME
+    sujet = f"{appli} : fichier refusé ({fichier})"
+    texte = (f"Bonjour,\n\nLe fichier {fichier} déposé dans le dossier de paie n'a pas été lu.\n"
+             f"{raison}\n\nDéposez l'export de paie au bon format, ou envoyez-le depuis "
+             f"l'application :\n{lien}")
+    html = _composer(
+        sujet=sujet, bandeau="Import", titre=f"Fichier refusé : {escape(fichier)}",
+        paragraphes=[f"Le fichier {escape(fichier)} déposé dans le dossier de paie n'a pas été lu. "
+                     "Déposez l'export de paie au bon format, ou envoyez-le depuis l'application."],
+        bouton="Ouvrir la saisie", url=lien,
+        bloc=_encadre(escape(raison)),
+        securite="Vous recevez ce message car vous administrez les imports de paie.",
+        apercu=raison,
     )
     return Courriel(sujet, texte, html)

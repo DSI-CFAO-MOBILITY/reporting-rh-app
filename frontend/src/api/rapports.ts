@@ -1,6 +1,11 @@
 import type { Calendrier } from '../lib/exercice'
+import { reglerFuseau } from '../lib/format'
 import { api, telecharger } from './client'
-import type { Annuel, AxeCharge, Charges, ChargesPersonne, Filtres, Individuel, IndividuelTous, Me, Mensuel, Periode, Salarie } from './types'
+import type { Annuel, AxeCharge, Charges, ChargesPersonne, Filtres, IndividuelTous, Me, Periode, Salarie } from './types'
+
+/** Filtres où l'on peut comparer deux valeurs (R9). */
+export const DIMS_COMPAREES = ['departement', 'service', 'site', 'type_site', 'activite', 'type_contrat', 'poste', 'sexe', 'age', 'anciennete'] as const
+export type DimComparee = (typeof DIMS_COMPAREES)[number]
 
 export interface FiltresPage {
   annee: number
@@ -13,6 +18,10 @@ export interface FiltresPage {
   poste?: string
   activite?: string
   type_contrat?: string
+  /** Profil des salariés (« A|B », « nr » : non renseigné) : H/F, tranche d'âge, tranche d'ancienneté. */
+  sexe?: string
+  age?: string
+  anciennete?: string
   /** Employé (réservé à nominatif:read). */
   matricule?: string
   /** Période de comparaison choisie ; absente : N-1 (annuel) ou M-1 (mensuel). */
@@ -23,6 +32,9 @@ export interface FiltresPage {
   au?: string
   cmp_du?: string
   cmp_au?: string
+  /** R9 : comparaison de deux sélections. La dimension `cmp_dim` vaut A dans les filtres, `cmp_val` est B. */
+  cmp_dim?: DimComparee
+  cmp_val?: string
   /** Pages annuelles : `fiscal` quand la période est un exercice d'avril à mars ; absent = civil. */
   calendrier?: Calendrier
 }
@@ -33,7 +45,10 @@ export const qs = (o: Record<string, string | number | undefined>) => {
   return `?${p}`
 }
 
-export const getMe = () => api<Me>('/auth/me')
+export const getMe = () => api<Me>('/auth/me').then((me) => {
+  reglerFuseau(me.fuseau)
+  return me
+})
 export const login = (email: string, password: string, remember = false) =>
   api<Me>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password, remember }) })
 export const connexionParLien = (jeton: string) =>
@@ -48,9 +63,9 @@ export const logout = () => api<void>('/auth/logout', { method: 'POST' })
 export const getPeriodes = () => api<Periode[]>('/rapports/periodes')
 export const getFiltres = (annee: number, calendrier?: Calendrier, mois?: number) =>
   api<Filtres>(`/rapports/filtres${qs({ annee, calendrier, mois })}`)
-export const getSalaries = (annee: number, calendrier?: Calendrier) =>
-  api<Salarie[]>(`/rapports/salaries${qs({ annee, calendrier })}`)
-export const getMensuel = (f: FiltresPage) => api<Mensuel>(`/rapports/mensuel${qs({ ...f })}`)
+/** Avec une période (`du`, `au`), la liste suit ses mois ; sinon l'exercice `annee`. */
+export const getSalaries = (annee: number, calendrier?: Calendrier, du?: string, au?: string) =>
+  api<Salarie[]>(`/rapports/salaries${qs(du && au ? { du, au } : { annee, calendrier })}`)
 /** Avec une période (`du`, `au`), le serveur n'a besoin ni de l'année, ni du mois, ni du calendrier. */
 const paramsAnnuel = (f: FiltresPage) => {
   if (!f.du) return f
@@ -72,17 +87,8 @@ export const exporterGraphes = (f: FiltresPage, ids: string[]) =>
     {},
     f.du && f.au ? `graphes-${f.du}_${f.au}.xlsx` : `graphes-${f.annee}.xlsx`,
   )
-export const getIndividuel = (annee: number, matricule: string, calendrier?: Calendrier) =>
-  api<Individuel>(`/rapports/individuel${qs({ annee, matricule, calendrier })}`)
 
-export const getIndividuelTous = (p: {
-  annee: number
-  matricule?: string
-  service?: string
-  site?: string
-  type_site?: string
-  poste?: string
-  calendrier?: Calendrier
-}) =>
-  api<IndividuelTous>(`/rapports/individuel/tous${qs(p)}`)
+/** Reporting individuel sur la période choisie (`du`, `au`) et la période comparée ; tous les salariés sans matricule. */
+export const getIndividuelTous = (f: FiltresPage) =>
+  api<IndividuelTous>(`/rapports/individuel/tous${qs(paramsAnnuel(f))}`)
 

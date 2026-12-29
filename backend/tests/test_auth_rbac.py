@@ -17,6 +17,7 @@ NEW_USER = {
     "email": courriel("x"),
     "nom": "X",
     "password": PW,
+    "mot_de_passe_actuel": PW,
     "permissions": ["nominatif", "marge"],
     "portee": {"tout": True},
 }
@@ -159,10 +160,10 @@ def test_ecriture_refusee_non_auditee(make_client, db):
 
 def test_validations(make_client):
     admin = make_client(ADMIN)
-    assert admin.post(f"{API}/users", json={**NEW_USER, "password": "court"}).status_code == 422
+    assert admin.post(f"{API}/users", json={"mot_de_passe_actuel": PW, **NEW_USER, "password": "court"}).status_code == 422
     bad = {**NEW_USER, "portee": {"tout": False, "sites": ["Lune"]}}
     assert admin.post(f"{API}/users", json=bad).status_code == 422
-    assert admin.post(f"{API}/users", json={**NEW_USER, "email": ADMIN}).status_code == 409
+    assert admin.post(f"{API}/users", json={"mot_de_passe_actuel": PW, **NEW_USER, "email": ADMIN}).status_code == 409
     assert admin.delete(f"{API}/users/1").status_code == 409  # auto-suppression
     assert admin.delete(f"{API}/users/999").status_code == 404
 
@@ -182,3 +183,27 @@ def test_dop_equipment_voit_equipment_et_winpart(make_client):
     assert set(regles) == {"equipment", "winpart"}
     assert regles["winpart"] == {"Winpart", "Motul", "Autofast"}
     assert "SAV Chariot" in regles["equipment"] and "Commerce VN" not in regles["equipment"]
+
+
+def test_contact_aide_selon_le_profil(make_client, monkeypatch):
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "SUPPORT_EMAIL", "support@exemple.invalid")
+    admin = make_client(ADMIN).get(f"{API}/auth/contact-aide").json()
+    assert admin == {"support": True, "destinataires": ["support@exemple.invalid"]}
+    drh = make_client(DRH).get(f"{API}/auth/contact-aide").json()
+    assert drh["support"] is False and ADMIN in drh["destinataires"] and DRH not in drh["destinataires"]
+    assert make_client().get(f"{API}/auth/contact-aide").status_code == 401
+    monkeypatch.setattr(settings, "AIDE_RH_EMAIL", "rh@exemple.invalid")
+    drh = make_client(DRH).get(f"{API}/auth/contact-aide").json()
+    assert drh == {"support": False, "destinataires": ["rh@exemple.invalid"]}
+
+
+def test_cle_des_brouillons_change_avec_le_mot_de_passe(make_client, db):
+    c = make_client(ADMIN)
+    avant = c.get(f"{API}/donnees/cle-brouillon").json()["cle"]
+    assert c.get(f"{API}/donnees/cle-brouillon").json()["cle"] == avant
+    u = db.scalar(select(Utilisateur).where(Utilisateur.email == ADMIN))
+    from app.security.passwords import hash_password
+    u.password_hash = hash_password(PW)  # même mot de passe, nouvelle empreinte (changement)
+    db.commit()
+    assert make_client(ADMIN).get(f"{API}/donnees/cle-brouillon").json()["cle"] != avant

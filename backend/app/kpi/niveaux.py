@@ -1,31 +1,42 @@
-"""Résolution des valeurs saisies à un niveau (global, site, service, case site x service).
+"""Résolution des valeurs saisies d'un mois en arbre : Total › sites › cases site x service.
 
-Fonction pure, sans base de données. Une case vide se calcule depuis les employés (CA et marge
-seulement) ; la saisie et le calcul ne s'additionnent jamais. Quand les deux existent et diffèrent,
-la saisie la plus récente est retenue et la case est en conflit, jusqu'au choix de l'utilisateur.
-À égalité, ou si une date manque d'un côté ou de l'autre, la case saisie est retenue.
+Fonction pure, sans base de données. Chaque chiffre reste au niveau où il a été saisi. Une ligne
+sans saisie vaut la somme des lignes du dessous (la moyenne pour la productivité) ; une case
+site x service sans saisie vaut la somme de ses employés (CA et marge seulement). Une ligne saisie
+plus grande que le dessous laisse un « non réparti » ; plus petite que des saisies du dessous,
+elle est incohérente (`exces`, refusée à l'écriture).
+
+Quand une ligne porte une saisie et la somme de ses employés, sans saisie plus bas, et que les
+deux diffèrent, la plus récente est retenue et la ligne est en conflit jusqu'au choix de
+l'utilisateur. À égalité, ou si une date manque d'un côté ou de l'autre, la saisie est retenue.
+Les lignes « par service seul » (site vide, service renseigné) ne font pas partie de l'arbre.
 """
 
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 
+from app.core.montants import somme
+
 ZERO = Decimal(0)
-NIVEAUX = ("global", "site", "service", "cellule")
+# Niveaux d'une ligne de l'arbre (« service » : ancien niveau par service seul, hors de l'arbre).
+NIVEAUX = ("global", "site", "cellule")
 GROUPES: dict[str, tuple[str, ...]] = {
     "ca_marge": ("ca", "marge"),
     "activite": ("or", "devis", "factures"),
     "obj_ca_marge": ("obj_ca", "obj_marge"),
     "obj_activite": ("obj_ventes", "obj_clients", "obj_factures", "obj_productivite"),
 }
-# Objectifs : jamais calculés depuis les employés, saisis au niveau global par défaut.
+# Objectifs : jamais calculés depuis les employés.
 GROUPES_OBJECTIFS = ("obj_ca_marge", "obj_activite")
-# Indicateurs dont le total de plusieurs cases est la moyenne simple et non la somme.
+# Indicateurs dont la valeur de plusieurs lignes est la moyenne simple et non la somme.
 MOYENNE = {"obj_productivite"}
 # Seuls ces indicateurs ont un niveau employé (rubriques « CA individuel », « Marge individuelle »).
 INDICATEURS_EMPLOYE = ("ca", "marge")
 
 Cle = tuple[int | None, int | None]  # (site_id, service_id)
+RACINE: Cle = (None, None)
+Dates = dict[tuple[str, int | None, int | None], datetime]
 
 
 @dataclass(frozen=True)
@@ -42,13 +53,20 @@ class ValeurCase:
     saisi: Decimal | None
     employes: Decimal | None
     valeur: Decimal | None
-    origine: str | None  # saisi | calcule | None
-    ecart: Decimal | None  # saisi - employes quand les deux existent (le « non réparti »)
-    conflit: bool = False  # les deux existent, diffèrent, et aucun choix ne vaut encore
+    origine: str | None  # saisi | calcule (employés ou lignes du dessous) | None
+    # « non réparti » : saisi - lignes du dessous (case site x service : saisi - employés)
+    ecart: Decimal | None
+    conflit: bool = False  # saisie et employés diffèrent, et aucun choix ne vaut encore
+    # saisies du dessous (cases des employés exclues) qui dépassent le chiffre saisi : de combien
+    # (incohérent, refusé à l'écriture)
+    exces: Decimal | None = None
+    # valeur entière : saisie, ou toutes les lignes du dessous ont la leur
+    complet: bool = False
+    saisie_dessous: bool = False  # une ligne du dessous porte une saisie
 
 
 @dataclass(frozen=True)
-class CaseResolue:
+class Noeud:
     site_id: int | None
     service_id: int | None
     valeurs: dict[str, ValeurCase]
@@ -59,19 +77,11 @@ class CaseResolue:
 
 
 @dataclass(frozen=True)
-class Total:
-    valeur: Decimal | None
-    partiel: bool
-    renseignes: int
-    attendus: int
-
-
-@dataclass(frozen=True)
-class Resolution:
+class Arbre:
     groupe: str
-    niveau: str
-    cases: tuple[CaseResolue, ...]
-    totaux: dict[str, Total]
+    noeuds: dict[Cle, Noeud]
+    enfants: dict[Cle, tuple[Cle, ...]]
+    sites_vides: frozenset[Cle] = frozenset()  # sites sans case ni saisie : rien d'attendu
 
 
 def niveau_de(site_id: int | None, service_id: int | None) -> str:
@@ -84,80 +94,26 @@ def niveau_de(site_id: int | None, service_id: int | None) -> str:
     return "cellule"
 
 
-def cle_du_niveau(niveau: str, site_id: int | None, service_id: int | None) -> Cle:
-    """Clé de case d'un niveau : la dimension absente du niveau est ignorée."""
-    return (site_id if niveau in ("site", "cellule") else None,
-            service_id if niveau in ("service", "cellule") else None)
+def parent(cle: Cle) -> Cle | None:
+    """Ligne du dessus : la case site x service va au site, le site au Total."""
+    si, se = cle
+    if se is not None:
+        return (si, None)
+    return RACINE if si is not None else None
 
 
-def niveau_des_lignes(cles: list[Cle]) -> str | None:
-    """Niveau des lignes existantes (le plus fin si elles se mélangent) ; None si aucune."""
-    vus = {niveau_de(*c) for c in cles}
-    for n in reversed(NIVEAUX):
-        if n in vus:
-            return n
-    return None
-
-
-def plus_fin(source: str, cible: str) -> bool:
-    """Une valeur du niveau source se range sans ambiguïté dans une case du niveau cible."""
-    return (source == "cellule" and cible != "cellule") or (
-        source in ("site", "service") and cible == "global")
-
-
-def projeter(cases: list[CaseResolue], cible: str,
-             indicateurs: tuple[str, ...]) -> dict[Cle, dict[str, Decimal]]:
-    """Somme des valeurs de cases d'un niveau plus fin, rangées par case du niveau cible. Un
-    indicateur n'est proposé pour une case cible que si au moins une case source est saisie."""
-    somme: dict[tuple[Cle, str], Decimal] = {}
-    nombre: dict[tuple[Cle, str], int] = {}
-    saisi: set[tuple[Cle, str]] = set()
-    for c in cases:
-        k = cle_du_niveau(cible, c.site_id, c.service_id)
-        for ind in indicateurs:
-            v = c.valeurs[ind]
-            if v.valeur is not None:
-                somme[(k, ind)] = somme.get((k, ind), ZERO) + v.valeur
-                nombre[(k, ind)] = nombre.get((k, ind), 0) + 1
-            if v.origine == "saisi":
-                saisi.add((k, ind))
-    out: dict[Cle, dict[str, Decimal]] = {}
-    for k, ind in saisi:
-        v = somme[(k, ind)] / nombre[(k, ind)] if ind in MOYENNE else somme[(k, ind)]
-        if saisissable(v):  # une moyenne sans fin (250 / 3) n'est pas proposée
-            out.setdefault(k, {})[ind] = v
+def ancetres(cle: Cle) -> list[Cle]:
+    out, p = [], parent(cle)
+    while p is not None:
+        out.append(p)
+        p = parent(p)
     return out
 
 
-def saisissable(v: Decimal) -> bool:
-    """La valeur tient dans la précision d'une saisie (12 décimales au plus)."""
-    return v.normalize().as_tuple().exponent >= -12
-
-
-def niveau_par_defaut(groupe: str, employes: list[Employe]) -> str:
-    """CA et marge : par case si des employés portent un CA ou une marge individuels, sinon global.
-    Activité : par case. Objectifs : global."""
-    if groupe in GROUPES_OBJECTIFS:
-        return "global"
-    if groupe == "activite":
-        return "cellule"
-    avec = any(e.valeurs.get(i) is not None for e in employes for i in INDICATEURS_EMPLOYE)
-    return "cellule" if avec else "global"
-
-
-def totaliser(cases: tuple[CaseResolue, ...] | list[CaseResolue],
-              indicateurs: tuple[str, ...]) -> dict[str, Total]:
-    totaux = {}
-    for ind in indicateurs:
-        vals = [c.valeurs[ind].valeur for c in cases if c.valeurs[ind].valeur is not None]
-        if not vals:
-            total = None
-        elif ind in MOYENNE:
-            total = sum(vals, ZERO) / len(vals)
-        else:
-            total = sum(vals, ZERO)
-        totaux[ind] = Total(total, len(vals) < len(cases), len(vals), len(cases))
-    return totaux
+def _agreger(ind: str, vals: list[Decimal]) -> Decimal | None:
+    if not vals:
+        return None
+    return somme(vals) / len(vals) if ind in MOYENNE else somme(vals)
 
 
 def _valeur_case(s: Decimal | None, e: Decimal | None, d_s: datetime | None,
@@ -172,57 +128,127 @@ def _valeur_case(s: Decimal | None, e: Decimal | None, d_s: datetime | None,
                       s - e, s != e and not regle)
 
 
-def resoudre(
+def resoudre_arbre(
     groupe: str,
-    niveau: str,
     *,
     sites: list[int],
-    services: list[int],
     saisies: dict[tuple[str, int | None, int | None], Decimal],
     employes: list[Employe],
-    dates_saisies: dict[tuple[str, int | None, int | None], datetime] | None = None,
-    dates_employes: dict[tuple[str, int | None, int | None], datetime] | None = None,
-    tranches: dict[tuple[str, int | None, int | None], datetime] | None = None,
-) -> Resolution:
-    """Cases du groupe au niveau demandé.
+    dates_saisies: Dates | None = None,
+    dates_employes: Dates | None = None,
+    tranches: Dates | None = None,
+) -> Arbre:
+    """Arbre du groupe. `sites` : ids actifs (toujours présents, même vides). `saisies` : lignes
+    (indicateur, site, service) -> valeur. `employes` : tous les employés du mois. `dates_*` et
+    `tranches` : dernier changement de chaque saisie, de chaque somme d'employés, et date du choix
+    « garder la saisie ». Une ligne saisie ou portant des employés existe toujours."""
+    inds = GROUPES[groupe]
+    cellules = {(e.site_id, e.service_id) for e in employes}
+    cellules |= {(si, se) for (i, si, se) in saisies
+                 if i in inds and si is not None and se is not None}
+    tous_sites = set(sites) | {si for si, _se in cellules}
+    tous_sites |= {si for (i, si, se) in saisies if i in inds and si is not None and se is None}
+    enfants: dict[Cle, tuple[Cle, ...]] = {RACINE: tuple((s, None) for s in sorted(tous_sites))}
+    for s in sorted(tous_sites):
+        enfants[(s, None)] = tuple(sorted((c for c in cellules if c[0] == s),
+                                          key=lambda c: c[1] or 0))
+    for c in cellules:
+        enfants[c] = ()
 
-    `sites` et `services` : ids actifs. `saisies` : lignes du groupe (indicateur, site, service)
-    -> valeur ; celles d'un autre niveau sont ignorées. `employes` : tous les employés du mois.
-    `dates_saisies` : dernier changement de chaque saisie ; `dates_employes` : dernier changement
-    de la somme des employés à chaque niveau de case ; `tranches` : date du choix « garder la
-    saisie ».
-    """
-    indicateurs = GROUPES[groupe]
-    saisi: dict[tuple[str, Cle], Decimal] = {}
-    for (ind, si, se), v in saisies.items():
-        if ind in indicateurs and niveau_de(si, se) == niveau:
-            saisi[(ind, (si, se))] = v
-    calcule: dict[tuple[str, Cle], Decimal] = {}
+    emp: dict[tuple[str, Cle], Decimal] = {}
     for e in employes:
-        k = cle_du_niveau(niveau, e.site_id, e.service_id)
-        for ind in indicateurs:
+        for ind in inds:
             v = e.valeurs.get(ind) if ind in INDICATEURS_EMPLOYE else None
-            if v is not None:
-                calcule[(ind, k)] = calcule.get((ind, k), ZERO) + v
+            if v is None:
+                continue
+            for k in ((e.site_id, e.service_id), (e.site_id, None), RACINE):
+                emp[(ind, k)] = emp.get((ind, k), ZERO) + v
 
-    if niveau == "global":
-        cles: set[Cle] = {(None, None)}
-    elif niveau == "site":
-        cles = {(s, None) for s in sites}
-    elif niveau == "service":
-        cles = {(None, s) for s in services}
-    else:
-        cles = {(e.site_id, e.service_id) for e in employes}
-    # une valeur ne se perd jamais : une case saisie ou calculée existe même hors des actifs
-    cles |= {k for _i, k in saisi} | {k for _i, k in calcule}
+    d_s, d_e, tr = dates_saisies or {}, dates_employes or {}, tranches or {}
+    # sites sans employé ni aucune saisie du groupe : affichés, rien n'y est attendu
+    saisis = {si for (i, si, _se) in saisies if i in inds}
+    sites_vides = frozenset((s, None) for s in tous_sites
+                            if not enfants[(s, None)] and s not in saisis)
+    resolu: dict[tuple[str, Cle], ValeurCase] = {}
+    # somme des saisies portées par la ligne ou, à défaut, par les lignes du dessous
+    plancher: dict[tuple[str, Cle], Decimal | None] = {}
+    # moyenne : lignes retenues sous la ligne (la saisie, sinon celles du dessous ; les rapports
+    # font la moyenne des mêmes lignes, voir `repartition`)
+    retenues: dict[tuple[str, Cle], list[Decimal]] = {}
 
-    cases = []
-    for k in sorted(cles, key=lambda c: (c[0] or 0, c[1] or 0)):
-        valeurs = {}
-        for ind in indicateurs:
-            s, e = saisi.get((ind, k)), calcule.get((ind, k))
-            valeurs[ind] = _valeur_case(s, e, (dates_saisies or {}).get((ind, *k)),
-                                        (dates_employes or {}).get((ind, *k)),
-                                        (tranches or {}).get((ind, *k)))
-        cases.append(CaseResolue(k[0], k[1], valeurs))
-    return Resolution(groupe, niveau, tuple(cases), totaliser(cases, indicateurs))
+    def calc(ind: str, k: Cle) -> ValeurCase:
+        dessous_v = [calc(ind, c) for c in enfants[k]]
+        feuille = not dessous_v
+        s, e = saisies.get((ind, *k)), emp.get((ind, k))
+        if ind in MOYENNE:
+            sous = [x for c in enfants[k] for x in retenues[(ind, c)]]
+            dessous = _agreger(ind, sous)
+        else:
+            dessous = _agreger(ind, [v.valeur for v in dessous_v if v.valeur is not None])
+        pl_dessous = _agreger(ind, [plancher[(ind, c)] for c in enfants[k]
+                                    if plancher[(ind, c)] is not None])
+        plancher[(ind, k)] = s if s is not None else pl_dessous
+        sd = any(v.saisi is not None or v.saisie_dessous for v in dessous_v)
+        if s is None:
+            valeur = e if feuille else dessous
+            # un site sans employé ni saisie est affiché, mais rien n'y est attendu
+            attendus = [v for c, v in zip(enfants[k], dessous_v, strict=True)
+                        if c not in sites_vides]
+            complet = valeur is not None and (feuille or all(v.complet for v in attendus))
+            v = ValeurCase(None, e, valeur, "calcule" if valeur is not None else None, None,
+                           complet=complet, saisie_dessous=sd)
+            if ind in MOYENNE:
+                retenues[(ind, k)] = ([valeur] if valeur is not None else []) if feuille else sous
+        else:
+            if sd or e is None:
+                base = ValeurCase(s, e, s, "saisi", None)
+            else:
+                base = _valeur_case(s, e, d_s.get((ind, *k)), d_e.get((ind, *k)),
+                                    tr.get((ind, *k)))
+            if ind in MOYENNE:
+                ecart = None
+            elif feuille and k[1] is not None:  # case : saisi - employés
+                ecart = base.ecart
+            elif dessous is None:  # rien dessous : tout le chiffre reste à répartir
+                ecart = s or None
+            else:
+                ecart = (s - dessous) if s != dessous else None
+            exces = (pl_dessous - s if ind not in MOYENNE and pl_dessous is not None
+                     and pl_dessous > s else None)
+            if ind in MOYENNE:
+                retenues[(ind, k)] = [base.valeur]
+            v = ValeurCase(s, e, base.valeur, base.origine, ecart, base.conflit, exces,
+                           True, sd)
+        resolu[(ind, k)] = v
+        return v
+
+    for ind in inds:
+        calc(ind, RACINE)
+    noeuds = {k: Noeud(k[0], k[1], {ind: resolu[(ind, k)] for ind in inds}) for k in enfants}
+    return Arbre(groupe, noeuds, enfants, sites_vides)
+
+
+def repartition(arbre: Arbre, ind: str) -> list[tuple[Cle, Decimal | None]]:
+    """Valeurs de l'indicateur rangées sans double compte, pour les rapports : les lignes du bas
+    de l'arbre, plus le « non réparti » d'une ligne saisie sur sa propre case. La somme vaut la
+    valeur du Total ; filtrer un site garde ses cases et son non réparti. Une case vide sous une
+    ligne saisie n'est pas attendue (absente) ; ailleurs elle est rendue avec la valeur None.
+    Productivité (moyenne) : la ligne saisie la plus haute, sans descendre."""
+
+    def go(k: Cle, couvert: bool) -> list[tuple[Cle, Decimal | None]]:
+        v, kids = arbre.noeuds[k].valeurs[ind], arbre.enfants[k]
+        if not kids:
+            if v.valeur is None and (couvert or k in arbre.sites_vides):
+                return []
+            return [(k, v.valeur)]
+        if v.saisi is None:
+            return [x for c in kids for x in go(c, couvert)]
+        if ind in MOYENNE:
+            return [(k, v.valeur)]
+        out = [x for c in kids for x in go(c, True)]
+        reste = v.valeur - somme([x for _k, x in out if x is not None])
+        if reste:
+            out.append((k, reste))
+        return out
+
+    return go(RACINE, False)

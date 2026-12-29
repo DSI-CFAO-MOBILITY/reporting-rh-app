@@ -86,32 +86,34 @@ test('fluidité des écrans de rapport', async ({ page }) => {
   await connecter(page, ADMIN)
   const nav = page.getByRole('navigation', { name: 'Rapports' })
   const aller = (nom: RegExp) => () => nav.getByRole('link', { name: nom }).click()
-  const rapports = await nav.getByRole('link').allTextContents()
+  const rapports = (await nav.getByRole('link').allTextContents()).filter((n) => !/Admin/.test(n))
+  // Administration : moyeu à cartes (pas de second menu) ; chaque carte mène à un écran
   await nav.getByRole('link', { name: /Admin/ }).click()
-  const onglets = page.getByRole('navigation', { name: 'Administration' })
-  await onglets.getByRole('link').first().waitFor()
-  const admin = await onglets.getByRole('link').allTextContents()
+  const cartes = page.locator('main a[href*="/admin/"]')
+  await cartes.first().waitFor()
+  const admin = [...new Set(await cartes.evaluateAll((as) => as.map((a) => a.getAttribute('href')!)))]
   await page.goto('resume')
   await calme(page)()
 
   // Deux passages : 1re ouverture (code et données à charger), puis réouverture (déjà en mémoire).
   for (const passage of ['1re ouverture', 'réouverture']) {
-    for (const nom of rapports.filter((n) => !/Admin/.test(n))) {
+    for (const nom of rapports) {
       await mesurer(page, `${passage} : ${nom}`, () => nav.getByRole('link', { name: nom, exact: true }).click(), calme(page))
     }
-    for (const nom of admin) {
-      if (!(await onglets.isVisible())) await nav.getByRole('link', { name: /Admin/ }).click()
-      await mesurer(page, `${passage} : Admin / ${nom}`, () => onglets.getByRole('link', { name: nom, exact: true }).click(), calme(page))
+    for (const href of admin) {
+      await nav.getByRole('link', { name: /Admin/ }).click()
+      await calme(page)()
+      await mesurer(page, `${passage} : ${href}`, () => page.locator(`main a[href="${href}"]`).first().click(), calme(page))
     }
   }
-  await aller(/Mensuel/)()
+  await aller(/Budget réalisé/)()
   await calme(page)()
-  await mesurer(page, 'mensuel : changer la période', () => choisirPeriode(page, 'mars'), calme(page))
-  await mesurer(page, 'mensuel : point du rail', () => page.locator('.rail-point').nth(2).click(), async () => { await page.waitForTimeout(800) })
+  await mesurer(page, 'budget réalisé : changer la période', () => choisirPeriode(page, 'mars'), calme(page))
   await aller(/Graphes/)()
   await calme(page)()
-  await mesurer(page, 'graphes : point du rail', () => page.locator('.rail-point').nth(1).click(), calme(page))
-  await mesurer(page, 'graphes : ouvrir le menu des groupes', () => page.locator('details.menu-groupes summary').first().click(), async () => { await page.waitForTimeout(300) })
+  const groupes = page.getByRole('navigation', { name: 'Groupes de graphes' }).getByRole('link')
+  await mesurer(page, 'graphes : changer de groupe', () => groupes.nth(1).click(), calme(page))
+  await mesurer(page, 'graphes : tous les groupes', () => groupes.filter({ hasText: /^Tous les groupes/ }).click(), calme(page))
 
   writeFileSync(`test-results/fluidite-cpu${CPU}.json`, JSON.stringify(mesures, null, 1))
   console.table(mesures)

@@ -163,7 +163,8 @@ def test_charges_periode_invalide_et_sans_donnee(charge):
     assert get(charge, "charges").status_code == 422
     assert get(charge, "charges", du="2026-01").status_code == 422
     assert get(charge, "charges", du="2026-03", au="2026-02").status_code == 422
-    assert get(charge, "charges", du="2025-01", au="2026-01").status_code == 422  # 13 mois
+    assert get(charge, "charges", du="2021-01", au="2026-01").status_code == 422  # 61 mois
+    assert get(charge, "charges", du="2025-01", au="2026-02").status_code == 200  # 14 mois
     assert get(charge, "charges", du="2026-01", au="2026-02", cmp_du="2025-01",
                cmp_au="2025-01").status_code == 422
     assert get(charge, "charges", du="2020-01", au="2020-02").status_code == 404
@@ -228,6 +229,11 @@ def test_personnes_par_axe_et_sous_ligne_activite(charge, make_client):
     assert [x["matricule"] for x in pers(drh, "service", "SAV PL", **FEV,
                                          ligne_activite="Front office").json()] == ["E1", "E4"]
     assert pers(drh, "service", "SAV PL", **FEV, ligne_activite="Back Office").json() == []
+    # site : la sous-ligne est un service
+    assert [x["matricule"] for x in pers(drh, "site", "Yaoundé", **FEV,
+                                         ligne_activite="Commerce VN").json()] == ["E2"]
+    assert [x["matricule"] for x in pers(drh, "site", "Yaoundé", **FEV,
+                                         ligne_activite="Administration").json()] == ["E3"]
     assert pers(drh, "site", "Inconnu", **FEV).json() == []
     # `activite` reste le filtre de la barre
     assert pers(drh, "type", BR, **FEV, activite="Back Office").status_code == 404
@@ -387,8 +393,9 @@ def test_axes_contenu(charge):
     assert all(x["type_site"] in ("principal", "agence") for x in lignes_axe(r, "site"))
     yaounde = axe(r, "site", "Yaoundé")
     assert D(yaounde["m"]) == 6270 and yaounde["effectif"] == 2 and yaounde["effectif1"] is None
-    assert [(e["libelle"], D(e["m"]), D(e["part"])) for e in yaounde["enfants"]] == [
-        ("Front office", D(6270), D(1))]
+    # Site détaillé par service (et non par activité).
+    assert [(e["libelle"], D(e["m"])) for e in yaounde["enfants"]] == [
+        ("Administration", D(4070)), ("Commerce VN", D(2200))]
     assert [x["libelle"] for x in lignes_axe(r, "service")] == [
         "Administration", "Commerce VN", "SAV PL"]
     assert [x["libelle"] for x in lignes_axe(r, "contrat")] == ["CDI", "CDD"]
@@ -418,6 +425,9 @@ def test_effectifs_entrees_sorties(charge):
     # variations d'effectif calculées par le serveur (ratio, 1 = +100 %)
     assert (sav["effectif_var"], D(sav["effectif_var_pct"])) == (1, D(1))
     assert (adm["effectif_var"], D(adm["effectif_var_pct"])) == (-1, D(-1))
+    # part de l'effectif (axe Effectifs) : sur l'effectif total, le détail sur sa ligne parente
+    assert (D(sav["part_effectif"]), D(adm["part_effectif"])) == (D(2) / 3, 0)
+    assert sum(D(x["part_effectif"]) for x in sav["enfants"]) == 1
     cdi = next(x for x in r["effectifs_contrat"] if x["libelle"] == "CDI")
     assert (cdi["var"], D(cdi["var_pct"])) == (0, D(0))
     # part de chaque contrat dans l'effectif, calculée par le serveur
@@ -729,3 +739,51 @@ def test_part_par_personne_calculee_par_le_serveur(charge, make_client):
     assert total == 3700
     assert all(D(x["part"]) == D(x["m"]) / total for x in liste)
     assert sum(D(x["part"]) for x in liste) == pytest.approx(D(1))
+
+
+def test_raison_budget_sous_filtre_de_profil():
+    ctx = kc.Contexte(2025 * 12, profil=True)
+    assert kc.raison_budget(ctx, "type") == "Budget non suivi par sexe, âge ni ancienneté."
+    assert kc.raison_budget(ctx, "activite") == "Budget non suivi par activité."
+
+
+SEL = {"service": "SAV PL", "cmp_dim": "service", "cmp_val": "Commerce VN"}
+
+
+def test_comparer_deux_selections(charge):
+    """R9 : B (Commerce VN) remplace la période comparée, sur les mêmes mois que A (SAV PL)."""
+    r = get(charge, "charges", **FEV, **SEL).json()
+    assert r["cmp_sel"] == {"dim": "service", "val": "Commerce VN"}
+    assert (r["cmp_du"], r["cmp_au"]) == ("2026-02", "2026-02")
+    assert D(r["total"]["m"]) == 1100 + 110 + 500 and D(r["total"]["m1"]) == 2100
+    assert r["entrees"] is None and r["sorties"] is None
+    assert all(x["entrees"] is None and x["sorties"] is None
+               for x in r["axes"]["service"]["lignes"])
+    assert (r["effectif"]["n"], r["effectif"]["n1"]) == (2, 1)
+    # filtre que la carte Activité ne suit pas : colonne B vide
+    c = get(charge, "charges", **FEV, type_contrat="CDI", cmp_dim="type_contrat",
+            cmp_val="CDD").json()
+    assert all(x["m1"] is None for x in c["activite"] or [])
+    assert get(charge, "charges", **FEV).json()["cmp_sel"] is None
+
+
+@pytest.mark.usefixtures("sans_secret")
+def test_comparer_selections_perimetre_et_refus(charge, make_client):
+    r = get(make_client(EQUIP), "charges", **JAN, cmp_dim="service",
+            cmp_val="Administration").json()
+    assert D(r["total"]["m"]) == D("1130.5") and r["total"]["m1"] is None
+    for p in ({"cmp_dim": "service"}, {"cmp_val": "SAV PL"},
+              {"cmp_dim": "matricule", "cmp_val": "E1"},
+              {"cmp_dim": "service", "cmp_val": "SAV PL|Commerce VN"}):
+        assert get(charge, "charges", **JAN, **p).status_code == 422, p
+        assert pers(charge, "type", BR, **JAN, **p).status_code == 422, p
+
+
+def test_comparer_selections_personnes(charge, make_client, db):
+    lignes = pers(make_client(DRH), "type", BR, **FEV, **SEL).json()
+    m = {x["matricule"]: (D(x["m"]), D(x["m1"])) for x in lignes}
+    assert m == {"E1": (1100, 0), "E4": (500, 0), "E2": (0, 2100)}
+    assert not any(x["entree"] or x["sortie"] for x in lignes)
+    ev = db.scalars(select(AuditEvent).where(
+        AuditEvent.action == "lecture_charges_personnes")).all()
+    assert ev[-1].apres["cmp_sel"] == {"dim": "service", "val": "Commerce VN"}

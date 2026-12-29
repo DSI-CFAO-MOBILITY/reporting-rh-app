@@ -2,7 +2,7 @@
 
 Complément de l'écran Administration > Utilisateurs, sur le serveur :
 `docker compose exec api python -m app.comptes ...`. Mêmes règles que l'API
-(droits, 8 caractères, au moins un compte actif qui gère les comptes) ; chaque écriture est
+(droits, 8 caractères, au moins un compte actif qui a tous les droits) ; chaque écriture est
 tracée au journal d'audit avec un utilisateur vide (console).
 
 Mot de passe : saisi au clavier (jamais en argument, pour ne pas finir dans l'historique),
@@ -30,9 +30,11 @@ from app.api.admin import (
     _flush,
     _poser_droits,
     _user_dict,
+    _verrou_comptes,
 )
 from app.core.config import settings
 from app.db.session import SessionLocal
+from app.imports import coffre
 from app.models.auth import AuditEvent, Perimetre, Utilisateur
 from app.security import alertes, audit, liens, sessions, tentatives
 from app.security.deps import portee_de
@@ -83,6 +85,7 @@ def _droits(db: Session, args: argparse.Namespace) -> tuple[str, list[str], Port
 def _modifier(
     db: Session, u: Utilisateur, *, actif=None, pw=None, droits=None, exiger=False
 ) -> None:
+    _verrou_comptes(db)  # même verrou que l'API : la garde du dernier admin relit un état à jour
     avant = _user_dict(u)
     etait_admin = _est_admin_actif(u)
     if actif is not None:
@@ -222,6 +225,15 @@ def purger_journal(db: Session, args: argparse.Namespace) -> None:
     print(f"{audit.purger(db)} entrée(s) supprimée(s)")
 
 
+def purger_originaux(db: Session, args: argparse.Namespace) -> None:
+    if settings.ORIGINAUX_CONSERVATION_JOURS <= 0:
+        print("ORIGINAUX_CONSERVATION_JOURS vaut 0 : les fichiers de paie sont conservés "
+              "sans limite.")
+        return
+    fichiers, modifs = coffre.purger(db)
+    print(f"{fichiers} fichier(s) de paie et {modifs} modification(s) de lot supprimé(s)")
+
+
 def _parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="python -m app.comptes", description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="commande", required=True)
@@ -276,6 +288,9 @@ def _parser() -> argparse.ArgumentParser:
 
     sub.add_parser("purger-journal", help="supprime les entrées au-delà de la conservation "
                    "(tâche mensuelle)").set_defaults(fn=purger_journal)
+    sub.add_parser("purger-originaux", help="supprime les fichiers de paie reçus et le journal "
+                   "des lots au-delà de la conservation (tâche mensuelle)"
+                   ).set_defaults(fn=purger_originaux)
     return ap
 
 

@@ -113,7 +113,7 @@ Points déjà en attente qui pèsent ici : C4 (front / back office absent du CSV
 
 - **Base** : une migration (lot : statut `en_attente`, origine, chemin, mois ; tables `notification` et `notification_envoi` ; `utilisateur.notif_mail` ; réglage publication automatique ; dimension `departement` dans les alias).
 - **Dépendance** : `watchdog` (backend seulement). La version de test n'est pas touchée tant qu'on ne la met pas à jour.
-- **Sécurité** : chemin du dossier seulement dans `.env`, jamais affiché aux non-admins ; dossier lu en lecture seule ; taille maximale gardée ; une notification utilisateur ne donne que le mois, jamais un montant ; le lien de la notification passe par les droits habituels.
+- **Sécurité** : chemin du dossier seulement dans `.env`, jamais affiché aux non-admins ; dossier lu en lecture seule (remplacé le 10/12 : lecture-écriture, chaque fichier reçu est rangé en base puis retiré, voir `etude-import-source-immuable.md`) ; taille maximale gardée ; une notification utilisateur ne donne que le mois, jamais un montant ; le lien de la notification passe par les droits habituels.
 - **Performance** : rien ne tourne entre deux changements ; passage de secours = une liste de fichiers toutes les 30 min.
 - **Risques** : avis perdus (passage de secours) ; deux fichiers pour le même mois (le second devient un problème « mois déjà en attente ») ; encodage (UTF-8 puis Latin-1, comme `lecture.py`) ; trop de mails (un par mois et par personne au plus).
 

@@ -1,7 +1,9 @@
 import io
 
 from openpyxl import load_workbook
+from sqlalchemy import select
 
+from app.models.auth import AuditEvent
 from tests.identites import courriel
 from tests.test_import_regles import ligne, xlsx
 
@@ -35,11 +37,13 @@ def test_donnees_du_mois_et_fiche_creee_a_l_import(make_client):
     assert vide["lignes"] == []
 
 
-def test_modele_mensuel_aller_retour(make_client):
+def test_modele_mensuel_aller_retour(db, make_client):
     c = make_client(ADMIN)
     charger(c, [ligne(MATRICULE="E1", Noms="Ann", **{BR: 1000})])
     r = c.get(f"{API}/donnees/modele.xlsx", params={"annee": 2026, "mois": 2, "matricules": ["E1"]})
     assert r.status_code == 200
+    [ev] = db.scalars(select(AuditEvent).where(AuditEvent.entite == "modele_donnees")).all()
+    assert ev.action == "export" and ev.entite_id == "2026-02" and ev.apres == {"salaries": 1, "noms": True}
     wb = load_workbook(io.BytesIO(r.content))
     ws = wb["DONNEES"]
     en = [x.value for x in ws[3]]
@@ -54,23 +58,6 @@ def test_modele_mensuel_aller_retour(make_client):
     assert c.post(f"{API}/imports/{lot['id']}/valider").status_code == 200
     d = c.get(f"{API}/donnees", params={"annee": 2026, "mois": 2}).json()
     assert d["lignes"][0]["montants"][BR] == "1234.000"
-
-
-def test_saisie_manuelle(make_client):
-    c = make_client(ADMIN)
-    corps = {"annee": 2026, "mois": 3, "matricule": "N1", "nom": "Neo", "poste": "P",
-             "type_contrat": "CDI", "activite": "Front office", "site": "Douala",
-             "service": "SAV PL", "montants": {BR: "500"}}
-    r = c.post(f"{API}/donnees/lignes", json=corps)
-    assert r.status_code == 201, r.text
-    d = c.get(f"{API}/donnees", params={"annee": 2026, "mois": 3}).json()
-    assert d["lignes"][0]["matricule"] == "N1" and d["lignes"][0]["montants"][BR] == "500.000"
-    r = c.post(f"{API}/donnees/lignes", json={**corps, "matricule": "N2", "service": "Inconnu"})
-    assert r.status_code == 422 and r.json()["detail"]["anomalies"]
-    r = c.post(f"{API}/donnees/lignes", json={**corps, "montants": {BR: "700"}})
-    assert r.status_code == 201
-    d = c.get(f"{API}/donnees", params={"annee": 2026, "mois": 3}).json()
-    assert len(d["lignes"]) == 1 and d["lignes"][0]["montants"][BR] == "700.000"
 
 
 def test_modele_mensuel_identique_a_la_feuille_donnees_excel():

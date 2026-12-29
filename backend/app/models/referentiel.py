@@ -99,14 +99,15 @@ class Rubrique(Base):
 
 class CorrespondancePaie(Base):
     """Colonne de l'export de paie -> rubrique de l'application (plusieurs colonnes peuvent viser la
-    même rubrique : leurs montants sont additionnés)."""
+    même rubrique : leurs montants sont additionnés). Sans rubrique : colonne ignorée volontairement
+    (retenue, total, information), distincte d'une colonne du fichier à traiter (absente d'ici)."""
 
     __tablename__ = "correspondance_paie"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     colonne: Mapped[str] = mapped_column(String(200))
     colonne_norm: Mapped[str] = mapped_column(String(200), unique=True)
-    rubrique_id: Mapped[int] = mapped_column(ForeignKey("rubrique.id"))
+    rubrique_id: Mapped[int | None] = mapped_column(ForeignKey("rubrique.id"), nullable=True)
 
 
 class RubriqueRegle(Base):
