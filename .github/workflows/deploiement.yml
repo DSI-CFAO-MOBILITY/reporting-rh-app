@@ -20,8 +20,9 @@ env:
 jobs:
   # Seules les images signées par release.yml pour ce tag partent vers le serveur.
   verifier:
-    # Pas de runner de production sur un dépôt public : la PR d'un inconnu pourrait le viser.
-    if: github.event.repository.private
+    # Dépôt public : la PR d'un contributeur externe ne lance rien sans approbation (réglage du dépôt
+    # « Require approval for all external contributors »). Ici : seul le workflow de main déploie.
+    if: github.repository == 'DSI-CFAO-MOBILITY/reporting-rh-app' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
