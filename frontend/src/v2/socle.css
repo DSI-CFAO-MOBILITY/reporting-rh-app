@@ -423,6 +423,7 @@ table.dense td.unite { color: var(--muted); }
 .attend { display: inline-block; width: 64px; height: .75em; vertical-align: -.05em; background: var(--paper-3); }
 .kpi .val .attend { width: 72px; height: .8em; }
 .ligne .attend { width: 52px; }
+.kpi .palm .rg .attend { width: 1.6em; } .kpi .palm .nm .attend { width: 70%; } .kpi .palm .nb .attend { width: 48px; } .kpi .palm .ev .attend { width: 100%; } .kpi .palm .tt .attend { width: 110px; } /* squelette du palmarès */
 .att0 .attend { background: transparent; }
 .progressif:not(.att0) { cursor: progress; }
 .progressif .charge-texte { display: inline; margin: 0 0 0 6px; }

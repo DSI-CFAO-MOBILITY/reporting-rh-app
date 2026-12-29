@@ -83,13 +83,21 @@ export default function CarteKpi({ c, ms, style, vers, action = 'voir le détail
         </span>
       </div>
       <div className="ligne"><span>{c.g}</span><span>{x(c.d)}</span></div>
-      {c.liste && (
+      {c.liste && attente && (
+        // Squelette du palmarès à sa forme finale (deux lignes, intertitre, une ligne) : la carte ne grandit pas à l'arrivée.
+        <div className="palm" aria-hidden="true">
+          {[0, 1, 'tt', 2].map((k) => (k === 'tt'
+            ? <span key={k} className="tt"><span className="attend" /></span>
+            : <Fragment key={k}>{['rg', 'nm', 'nb', 'ev'].map((cl) => <span key={cl} className={cl}><span className="attend" /></span>)}</Fragment>))}
+        </div>
+      )}
+      {c.liste && !attente && (
         <div className="palm">
           {c.liste.lignes.map((p) => <Fragment key={p.nom}>{ligne(p)}</Fragment>)}
-          {c.liste.v && <>
+          {c.liste.v ? <>
             <span className="tt">{c.liste.v.hausse ? 'Plus forte hausse' : 'Plus forte baisse'}</span>
             {ligne(c.liste.v)}
-          </>}
+          </> : c.liste.lignes.length > 2 && <span className="tt" aria-hidden="true" style={{ visibility: 'hidden' }}>&nbsp;</span>}
         </div>
       )}
       <div className="ligne pied"><span>{c.pied[0]}</span><span>{x(c.pied[1])}</span></div>

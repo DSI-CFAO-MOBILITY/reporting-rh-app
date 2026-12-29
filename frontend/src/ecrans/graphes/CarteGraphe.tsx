@@ -39,7 +39,9 @@ const PILES_C = [C.bleu, C.neutre, 'var(--data-gris-3)', C.grisClair, 'var(--dat
 const H = 240
 const curseur = { fill: 'var(--data-gris-5)' }
 
-const fr = (v: number, d = 0) => v.toLocaleString('fr-FR', { maximumFractionDigits: d, minimumFractionDigits: d })
+// Un formateur par nombre de décimales, créé une fois : toLocaleString avec options en recrée un à chaque appel.
+const FMT: Intl.NumberFormat[] = []
+const fr = (v: number, d = 0) => (FMT[d] ??= new Intl.NumberFormat('fr-FR', { maximumFractionDigits: d, minimumFractionDigits: d })).format(v)
 const pct = (a: number, b: number) => { const v = (a / b - 1) * 100; return `${v >= 0 ? '+' : '−'}${fr(Math.abs(v), 1)} %` }
 const pctOu = (a: number, b: number | null | undefined) => (b ? pct(a, b) : undefined)
 const net = (m: number) => { if (!(m > 0)) return 1; const q = 10 ** Math.floor(Math.log10(m)); return [1, 2, 2.5, 5, 10].find((k) => k * q >= m - 1e-9)! * q }

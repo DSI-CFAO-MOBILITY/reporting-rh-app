@@ -1,0 +1,20 @@
+/* Fond de page à thème (maquette docs/maquettes/fonds-de-page/themes.html, v3 validée le 29/12).
+   Seulement sur Budget réalisé, Graphes et Répartition des charges (.app.fond-theme) : le canvas fixe passe derrière
+   l'appli, dont les surfaces deviennent translucides. */
+.fond-toile { position: fixed; inset: 0; z-index: 0; width: 100%; height: 100%; pointer-events: none; background: linear-gradient(180deg, #f6f6f8 0%, #eceef4 100%); }
+
+/* Dosage du voile : le décor (traits à 0,30–0,40, accent 0,78) doit rester juste au-dessus du seuil de perception
+   (≈ 0,06 d'opacité perçue) à travers les composants. À 0,90 il passe sous le seuil (0,03–0,04, invisible) ; à 0,72
+   il concurrence le texte (0,08–0,11, accent 0,22). Retenu : 0,85 avec un décor plus marqué (contenu plus solide, arrière-plan plus visible)
+   → traits à 0,05–0,06, accent 0,11. Les éléments collants (barre, bandeau) gardent 0,96 (--verre-plein) :
+   le contenu défile dessous et ne doit pas s'y lire. */
+.app.fond-theme { --voile: rgba(255, 255, 255, .85); background: transparent; }
+.app.fond-theme :is(.barre, .ctx, .bande a, .bande .b-off) { background: var(--verre-plein); }
+.app.fond-theme :is(.entete, table.dense, .vue-appli table.dense, .panneau, .kpi, .tuile, .etat, .gm.sA, .gm.rcF, .champ, .btn:not(.principal), .tf-parent) { background: var(--voile); }
+.app.fond-theme :is(.rep tbody th, .rep .defile) { background: transparent; }
+.app.fond-theme :is(.btn:not(.principal), .champ, .tf-parent):hover, .app.fond-theme .rep tbody tr:hover th { background: var(--surface-hover); }
+/* Pavés du squelette : teinte translucide (un gris opaque paraîtrait plus blanc que la carte voilée). */
+.app.fond-theme .progressif:not(.att0) .attend, .app.fond-theme :is(.kpi.squel i, .squel-ligne, .squel-titre) { background: rgba(26, 31, 60, .06); }
+/* Menus, bulles et calendriers restent opaques : ils se lisent par-dessus le contenu. */
+
+/* Fondu entre onglets : le canvas reste dans l'instantané de la page ; la nouvelle vue étant vivante, l'animation n'est pas figée. */
