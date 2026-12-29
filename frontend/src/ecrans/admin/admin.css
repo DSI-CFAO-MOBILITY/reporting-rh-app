@@ -198,7 +198,7 @@ table.t-admin tr.nouvelle td { background: var(--success-soft, var(--paper-3)); 
 .admin-excel .panneau-ancien { display: flex; flex-direction: column; min-width: 0; max-height: calc(100vh - 290px); border: 1px solid var(--rule); background: #fff; }
 .admin-excel .panneau-ancien > .zd { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .admin-excel .panneau-ancien .panneau-corps { flex: 1; min-height: 0; padding: 0; overflow: auto; overscroll-behavior: none; } /* comme le socle : pas de rebond natif, qui emporterait l’en-tête figé */
-.admin-excel .comptes-liste tbody :is(th, td):not(.act) { white-space: normal; overflow-wrap: anywhere; vertical-align: middle; }
+.admin-excel .comptes-liste tbody :is(th, td):not(.act) { white-space: normal; overflow-wrap: break-word; vertical-align: middle; }
 .admin-excel .comptes-liste tbody th { font-weight: 400; }
 .admin-excel .comptes-liste tbody tr.cliquable { cursor: pointer; }
 .admin-excel .comptes-liste tbody tr.cliquable:hover > *, .admin-excel .comptes-liste tbody tr:has(:focus-visible) > * { background: var(--surface-hover); }

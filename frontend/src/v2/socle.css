@@ -65,9 +65,9 @@ html.vt-onglet::view-transition-new(nav-trait) { animation: none; width: 100%; h
 .nom-compte { font-weight: 500; color: var(--navy); }
 .barre .btn-menu { display: none; }
 /* barre compacte de 960 à 1199 px (§5.11) : les 7 rapports tiennent sur la ligne ; en dessous de 960 px, ils passent derrière « Menu » */
-@media (max-width: 1199px) { .barre-in { gap: 12px; } .marque-nom, .nom-compte, .sep-v { display: none; } .nav { gap: 0; } .nav a { padding: 0 8px; } .nav a::after { left: 8px; right: 8px; } .compte { gap: 4px; } }
+@media (max-width: 1199px) { .barre-in { gap: 12px; } .marque-nom, .compte-btn .nom-compte, .sep-v { display: none; } .nav { gap: 0; } .nav a { padding: 0 8px; } .nav a::after { left: 8px; right: 8px; } .compte { gap: 4px; } }
 .mobile .barre-in { gap: 8px; padding: 0 12px; }
-.mobile .nav, .mobile .nom-compte, .mobile .compte-btn .chevron, .mobile .sep-v { display: none; }
+.mobile .nav, .mobile .compte-btn .nom-compte, .mobile .compte-btn .chevron, .mobile .sep-v { display: none; }
 .mobile .barre-in { position: relative; } .mobile .ancre { position: static; }
 .mobile .deroulant, .mobile .deroulant.notifs { top: 100%; left: 0; right: 0; width: auto; }
 .mobile .barre .btn-menu { display: inline-flex; }
