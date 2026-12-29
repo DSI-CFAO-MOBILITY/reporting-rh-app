@@ -1,7 +1,9 @@
 import io
 
 from openpyxl import load_workbook
+from sqlalchemy import select
 
+from app.models.auth import AuditEvent
 from tests.identites import courriel
 from tests.test_import_regles import ligne, xlsx
 
@@ -35,11 +37,13 @@ def test_donnees_du_mois_et_fiche_creee_a_l_import(make_client):
     assert vide["lignes"] == []
 
 
-def test_modele_mensuel_aller_retour(make_client):
+def test_modele_mensuel_aller_retour(db, make_client):
     c = make_client(ADMIN)
     charger(c, [ligne(MATRICULE="E1", Noms="Ann", **{BR: 1000})])
     r = c.get(f"{API}/donnees/modele.xlsx", params={"annee": 2026, "mois": 2, "matricules": ["E1"]})
     assert r.status_code == 200
+    [ev] = db.scalars(select(AuditEvent).where(AuditEvent.entite == "modele_donnees")).all()
+    assert ev.action == "export" and ev.entite_id == "2026-02" and ev.apres == {"salaries": 1, "noms": True}
     wb = load_workbook(io.BytesIO(r.content))
     ws = wb["DONNEES"]
     en = [x.value for x in ws[3]]

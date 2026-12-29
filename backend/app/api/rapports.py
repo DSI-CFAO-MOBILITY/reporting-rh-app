@@ -116,6 +116,62 @@ def _comparables(seuil: int, pds: list, n: list | None = None) -> list:
     return [pd and replace(pd, lignes=()) for pd in pds]
 
 
+def _ecart_expose(db, p: Principal, seuil: int, f: dict, profil: dict | None, mois_reels,
+                  ids: set[int]) -> bool:
+    """Différence de deux sélections : vrai si lever un seul des filtres actifs (`f` comme
+    `_criteres_filtres`, `profil`) ajoute de 1 à `seuil` - 1 salariés à `ids` sur les mêmes mois ;
+    les deux totaux redonneraient leurs montants. Mois chargés une fois dans le périmètre du compte,
+    filtres appliqués en mémoire (un département vaut ses services)."""
+    if seuil <= 0 or not ids:
+        return False
+    tous = {**f, **(profil or {})}
+    actifs = [k for k, v in tous.items() if v]
+    if not actifs:
+        return False
+    scope = scope_for(db, p)
+    bruts = [ch.charger_periode(db, scope, y, m) for y, m in mois_reels]
+    vals = {k: v if isinstance(v, frozenset) else _liste(v) for k, v in tous.items()}
+    du_dep = None
+    if vals.get("departement"):
+        du_dep = frozenset(db.scalars(
+            select(Service.libelle).join(Departement, Departement.id == Service.departement_id)
+            .where(Departement.libelle.in_(vals["departement"]))))
+    for leve in actifs:
+        crit = {k: v for k, v in vals.items() if k != leve and k != "departement"}
+        service = crit.pop("service", None)
+        if du_dep is not None and leve != "departement":
+            service = du_dep if service is None else service & du_dep
+            if not service:
+                continue  # aucun service : la sélection et sa base sont vides
+        base = secret.salaries(ch.filtrer(pd, service, crit.pop("site", None), **crit)
+                               for pd in bruts)
+        if 0 < len(base - ids) < seuil:
+            return True
+    return False
+
+
+def _b_expose(db, p, seuil, f: dict, profil: dict | None, cmp_dim: str, cmp_val: str, mois_reels,
+              pds) -> bool:
+    """`_ecart_expose` pour la sélection B (R9) : mêmes filtres que A, `cmp_dim` valant
+    `cmp_val`. Exposée, elle est vidée de sa paie, comme `_comparables`."""
+    if cmp_dim in VALEURS_PROFIL:
+        f_b, profil_b = f, (profil or {}) | {cmp_dim: cmp_val}
+    else:
+        f_b, profil_b = f | {cmp_dim: cmp_val}, profil
+    return _ecart_expose(db, p, seuil, f_b, profil_b, mois_reels, secret.salaries(pds))
+
+
+def _garde_ecart(db, p: Principal, seuil: int, f: dict, profil: dict | None, mois_reels,
+                 ids: set[int]) -> None:
+    """Sélection A dont un filtre n'écarte que quelques salariés : refusée comme `_garde`."""
+    if _ecart_expose(db, p, seuil, f, profil, mois_reels, ids):
+        raise HTTPException(403, {
+            "code": "secret_statistique",
+            "message": f"Un des filtres écarte moins de {seuil} salariés : comparer les deux "
+                       "totaux donnerait leurs montants, réservés au droit nominatif. Retirez ou "
+                       "élargissez ce filtre."})
+
+
 def _activite_tous(lignes) -> dict:
     """Indicateurs d'activité d'un groupe de salariés : sommes, indice de productivité en moyenne
     des renseignés ; None si personne n'est renseigné."""
@@ -314,6 +370,10 @@ def _mensuel(db, p, annee, mois, service, site, ref_annee=None, ref_mois=None,
         raise HTTPException(404, "Aucune donnée pour cette période")
     seuil = _seuil(db, p)
     _garde(seuil, cur.ids)
+    _garde_ecart(db, p, seuil, {"service": service, "site": site, "type_site": type_site,
+                                "poste": poste, "activite": activite,
+                                "type_contrat": type_contrat, "departement": departement},
+                 None, [(annee, mois)], cur.ids)
     ref = _reference(annee, mois, ref_annee, ref_mois)
     [prev] = _comparables(seuil, [
         ch.filtrer(ch.charger_periode(db, scope, *ref), service, site, **crit)])
@@ -566,6 +626,8 @@ def _calcul_annuel(db, p, annee, mois, service, site, ref_annee=None, type_site=
     seuil = _seuil(db, p)
     periode = set(range(d, fin + 1))
     _garde(seuil, secret.salaries(n.get(r) for r in periode))
+    _garde_ecart(db, p, seuil, filtres, profil, [reels[r - 1] for r in sorted(periode)],
+                 secret.salaries(n.get(r) for r in periode))
     # budgets et paramètres des 12 mois : la série des objectifs couvre toute l'année ; les blocs
     # du cumul ne retiennent que les mois qui ont des données
     budgets = {r: ch.charger_budgets(db, scope, *reels[r - 1], service, site, **crit) for r in n}
@@ -580,6 +642,10 @@ def _calcul_annuel(db, p, annee, mois, service, site, ref_annee=None, type_site=
         k, ref = debut_reel, annee
         comparaison = pds_b((d + i, ((k + i) // 12, (k + i) % 12 + 1)) for i in range(fin - d + 1))
         serie_ref = pds_b(enumerate(reels, 1))
+        vus = [reels[r - 1] for r in sorted(periode)]
+        if _b_expose(db, p, seuil, filtres, profil, cmp_dim, cmp_val, vus, comparaison.values()):
+            comparaison = {r: replace(pd, lignes=()) for r, pd in comparaison.items()}
+            serie_ref = {r: replace(pd, lignes=()) for r, pd in serie_ref.items()}
     elif cmp == "aucune":
         comparaison = {}
     elif plage is not None or cmp == "prec":
@@ -835,6 +901,11 @@ def charges(
         db, p, filtres, matricule, profil, du, au, cmp_du, cmp_au, cmp_dim, cmp_val)
     seuil = _seuil(db, p)
     _garde(seuil, secret.salaries(n))
+    _, _, a, b, _, _, _ = _plage(du, au, cmp_du, cmp_au)
+    vus = [(i // 12, i % 12 + 1) for i in range(a, b + 1)]
+    _garde_ecart(db, p, seuil, filtres, profil, vus, secret.salaries(n))
+    if cmp_dim is not None and _b_expose(db, p, seuil, filtres, profil, cmp_dim, cmp_val, vus, n1):
+        n1 = [pd and replace(pd, lignes=()) for pd in n1]
     n1 = _comparables(seuil, n1, n)
     n1_primes = n1_primes and _comparables(seuil, n1_primes, n)
     scope, svc, st, ts, crit = _criteres_filtres(db, p, filtres, matricule, profil)

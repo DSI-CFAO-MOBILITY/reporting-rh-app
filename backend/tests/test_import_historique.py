@@ -6,6 +6,7 @@ from urllib.parse import quote
 from sqlalchemy import select
 
 from app.imports import coffre, dossier, historique
+from app.models.auth import AuditEvent
 from app.models.imports import FichierSource, LotImport
 from tests.test_import_dossier import ADMIN, DRH, deposer, paie  # noqa: F401
 from tests.test_import_paie import csv_bytes, employe, poser_poste
@@ -163,4 +164,10 @@ def test_consultation_sans_les_noms_ne_telecharge_pas_les_fichiers(db, make_clie
             f"/api/v1/imports/{lot.id}/original", f"/api/v1/imports/{lot.id}/rapport.xlsx")
     assert [sans.get(u).status_code for u in urls] == [403, 403, 403, 403]
     assert [avec.get(u).status_code for u in urls] == [200, 200, 200, 200]
+    journal = db.execute(select(AuditEvent.action, AuditEvent.entite, AuditEvent.entite_id)
+                         .where(AuditEvent.entite.in_(("historique_paie", "fichier_source", "original_lot",
+                                                       "rapport_lot")))
+                         .order_by(AuditEvent.id)).all()
+    assert [tuple(x) for x in journal] == [("lecture", "historique_paie", None), ("export", "fichier_source", str(src.id)),
+                                           ("export", "original_lot", str(lot.id)), ("export", "rapport_lot", str(lot.id))]
     assert sans.get(f"/api/v1/imports/{lot.id}/lignes/2").status_code == 403

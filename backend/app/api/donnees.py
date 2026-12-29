@@ -24,6 +24,7 @@ from app.kpi.moteur import CA_INDIVIDUEL, MARGE_INDIVIDUELLE, total_ligne
 from app.models.donnees import Montant, Periode, Salarie, SituationMensuelle
 from app.models.referentiel import Activite, Poste, Rubrique, Service, Site, TypeContrat
 from app.repos.scope import scope_for
+from app.security import audit
 from app.security.deps import current_principal, limite_fichiers
 from app.security.policy import Principal, authorize, is_allowed, masquer_noms
 
@@ -178,6 +179,9 @@ def modele_mensuel(annee: int | None = Query(None, ge=2000, le=2100),
         mat = "" if est_sans_matricule(sal.matricule) else sal.matricule
         lignes.append([mat, sal.nom if voit_noms else None, *attrs, *vals])
     contenu = modeles.modele_mensuel(annee, mois, rubriques, refs, lignes)
+    audit.record(db, p.user_id, "export", "modele_donnees", f"{annee}-{mois:02d}", None,
+                 {"salaries": len(lignes), "noms": voit_noms})
+    db.commit()
     return Response(contenu, media_type=XLSX, headers={
         "Content-Disposition": f'attachment; filename="donnees_{annee}_{mois:02d}.xlsx"'})
 

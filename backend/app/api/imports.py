@@ -20,6 +20,7 @@ from app.imports.regles import BLOQUANT, cle_de, en_attente, groupe_de, nature_d
 from app.kpi.moteur import CA_INDIVIDUEL, MARGE_INDIVIDUELLE
 from app.models.donnees import Salarie
 from app.models.imports import FichierSource, ImportAnomalie, LotImport, StagingLigne
+from app.security import audit
 from app.security.deps import current_principal, limite_fichiers
 from app.security.policy import Principal, authorize, is_allowed, masquer_noms
 
@@ -90,7 +91,10 @@ def _autoriser_originaux(p: Principal) -> None:
 def historique_paie(p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     """Historique complet des fichiers de paie (imports manuels et dossier de paie)."""
     _autoriser_originaux(p)
-    return historique.lister(db)
+    lignes = historique.lister(db)
+    audit.record(db, p.user_id, "lecture", "historique_paie", None, None, {"fichiers": len(lignes)})
+    db.commit()
+    return lignes
 
 
 def _telechargement(octets: bytes, nom: str) -> Response:
@@ -115,6 +119,8 @@ def original_source(source_id: int, p: Principal = Depends(current_principal),
     if octets is None:
         raise HTTPException(409, "L'original ne correspond plus à son empreinte : "
                                  "téléchargement refusé")
+    audit.record(db, p.user_id, "export", "fichier_source", s.id, None, {"fichier": s.nom})
+    db.commit()
     return _telechargement(octets, s.nom)
 
 
@@ -387,6 +393,8 @@ def rapport(lot_id: int, p: Principal = Depends(current_principal), db: Session 
     buf = io.BytesIO()
     neutraliser(wb).save(buf)  # valeurs brutes du fichier importé : jamais de formule
     buf.seek(0)
+    audit.record(db, p.user_id, "export", "rapport_lot", lot_id, None, {"fichier": lot.fichier_nom})
+    db.commit()
     return StreamingResponse(
         buf,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -405,6 +413,9 @@ def original(lot_id: int, p: Principal = Depends(current_principal), db: Session
     if octets is None:
         raise HTTPException(409, "L'original ne correspond plus à son empreinte : "
                                  "téléchargement refusé")
+    audit.record(db, p.user_id, "export", "original_lot", lot_id, None,
+                 {"fichier": lot.fichier_nom})
+    db.commit()
     # Nom de ce lot (le coffre garde celui de la première réception du même contenu).
     return _telechargement(octets, lot.fichier_nom or f"lot_{lot_id}")
 
