@@ -159,7 +159,6 @@ def _bud(m: Decimal | None, b: Decimal | None) -> dict:
 
 TRANCHES_AGE = ((25, "<25"), (35, "25-34"), (45, "35-44"), (55, "45-54"), (None, "55+"))
 TRANCHES_ANCIENNETE = ((1, "<1"), (3, "1-3"), (5, "3-5"), (10, "5-10"), (None, "10+"))
-CONFIDENTIALITE_PROFIL = 3  # en dessous, le profil n'est montré qu'avec l'accès nominatif
 
 
 def _contrat(L: Ligne) -> str:

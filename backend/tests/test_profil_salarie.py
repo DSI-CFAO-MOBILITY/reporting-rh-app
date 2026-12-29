@@ -312,3 +312,10 @@ def test_api_charges_sans_budget_sous_filtre_de_profil(charge):
     r = get(charge, "charges", du="2026-01", au="2026-01", sexe="F").json()
     raisons = {r["axes"][a]["budget_raison"] for a in ("type", "site", "service")}
     assert raisons == {"Budget non suivi par sexe, âge ni ancienneté."}
+
+
+def test_api_annuel_profil_suit_le_seuil_regle(charge, make_client):
+    # Seuil 0 réglé : plus rien de masqué, même un groupe d'une personne.
+    assert charge.put(f"{API}/reglages/secret_seuil", json={"valeur": 0}).status_code == 200
+    fev = get(make_client(EQUIP), "annuel", annee=2026, mois=2).json()["profil"]["m"]
+    assert fev["effectif"] == 1 and "masque" not in fev

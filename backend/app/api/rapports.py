@@ -696,19 +696,20 @@ def _nom_selection(dim: str, val: str) -> str:
     return LIBELLE_TYPE_SITE.get(val, val) if dim == "type_site" else val
 
 
-def _masquer_profil(p: Principal, res: dict) -> dict:
-    """Profil d'un groupe de moins de 3 personnes : réservé à l'accès nominatif (il désignerait
+def _masquer_profil(seuil: int, res: dict) -> dict:
+    """Profil d'un groupe sous le seuil du secret : réservé à l'accès nominatif (il désignerait
     quelqu'un). Chaque période (m, m1) est jugée seule, après le calcul."""
     profil = res.get("profil")
-    if not profil or is_allowed(p, "nominatif:read"):
+    if not profil or not seuil:
         return res
     return {**res, "profil": {k: ({"effectif": v["effectif"], "masque": True}
-                                  if v and v["effectif"] < moteur.CONFIDENTIALITE_PROFIL else v)
+                                  if v and v["effectif"] < seuil else v)
                               for k, v in profil.items()}}
 
 
 def _annuel(db, p, *args, **kwargs) -> dict:
-    return _sortie(p, _masquer_profil(p, _calcul_annuel(db, p, *args, **kwargs)), _seuil(db, p))
+    seuil = _seuil(db, p)
+    return _sortie(p, _masquer_profil(seuil, _calcul_annuel(db, p, *args, **kwargs)), seuil)
 
 
 @router.get("/annuel")
