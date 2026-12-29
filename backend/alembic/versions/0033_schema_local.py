@@ -8,6 +8,8 @@ admise (colonne reconnue mais ignorée).
 Revision ID: 0033
 Revises: 0032
 """
+import os
+
 import sqlalchemy as sa
 
 from alembic import op
@@ -83,6 +85,12 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # Les fichiers de paie reçus et le journal des lots disparaîtraient : refusé s'il y en a,
+    # sauf accord explicite (DESCENTE_PERTE_ORIGINAUX=1), après sauvegarde de la base.
+    lignes = sum(op.get_bind().execute(sa.text(f"SELECT count(*) FROM {t}")).scalar() for t in IMMUABLES)
+    if lignes and os.environ.get("DESCENTE_PERTE_ORIGINAUX") != "1":
+        raise RuntimeError(f"{lignes} fichier(s) de paie reçu(s) ou ligne(s) de journal seraient "
+                           "supprimés : sauvegarder la base, puis relancer avec DESCENTE_PERTE_ORIGINAUX=1")
     op.execute("DELETE FROM correspondance_paie WHERE rubrique_id IS NULL")
     with op.batch_alter_table('correspondance_paie') as b:
         b.alter_column('rubrique_id', existing_type=sa.Integer(), nullable=False)

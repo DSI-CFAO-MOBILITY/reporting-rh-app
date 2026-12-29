@@ -68,6 +68,9 @@ class Settings(BaseSettings):
     MAIL_DESTINATAIRES_AUTORISES: str = ""
     # Adresse du support applicatif, proposée aux administrateurs dans le menu Aide. Vide : aucune.
     SUPPORT_EMAIL: str = ""
+    # Boîte commune RH proposée aux autres utilisateurs dans le menu Aide. Vide : les adresses
+    # des administrateurs RH actifs (ceux qui importent la paie) sont données à la place.
+    AIDE_RH_EMAIL: str = ""
 
     # Dossier où la paie dépose BrutFinalMMAA.csv (chaque fichier reçu est rangé en base puis
     # retiré). Vide : surveillance coupée.

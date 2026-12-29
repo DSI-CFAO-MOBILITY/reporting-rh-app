@@ -323,7 +323,9 @@ def traiter_recu(db: Session, source_id: int, annee: int | None = None, mois: in
                 traiter_recu(db, f["id"], dossier=dossier)
     # Un seul traitement à la fois par fichier (travailleur et « Analyser maintenant ») : verrou de la ligne
     # jusqu'à la création du lot, puis état relu. Sans effet sous SQLite (écritures déjà sérialisées).
-    db.execute(select(FichierSource.id).where(FichierSource.id == source_id).with_for_update())
+    # Verrou consultatif et non FOR UPDATE : le compte de l'API n'a pas le droit UPDATE sur fichier_source.
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext('fichier_source'), CAST(:id AS integer))"), {"id": source_id})
     if auto:
         etat, _ = _etat(_lots_par_empreinte(db, {sha}).get(sha, []), paie.mois_du_nom(nom))
         if etat != "a_traiter":

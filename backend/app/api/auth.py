@@ -362,6 +362,8 @@ def contact_aide(principal: Principal = Depends(session_principal),
     if any(is_allowed(principal, d) for d in DROITS_ADMIN):
         support = settings.SUPPORT_EMAIL
         return {"support": True, "destinataires": [support] if support else []}
+    if settings.AIDE_RH_EMAIL:  # boîte commune : aucune adresse personnelle n'est donnée
+        return {"support": False, "destinataires": [settings.AIDE_RH_EMAIL]}
     actifs = db.scalars(select(Utilisateur).where(Utilisateur.actif.is_(True))
                         .order_by(Utilisateur.id))
     return {"support": False, "destinataires": [

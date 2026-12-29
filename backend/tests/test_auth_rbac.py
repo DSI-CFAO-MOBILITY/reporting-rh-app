@@ -193,3 +193,17 @@ def test_contact_aide_selon_le_profil(make_client, monkeypatch):
     drh = make_client(DRH).get(f"{API}/auth/contact-aide").json()
     assert drh["support"] is False and ADMIN in drh["destinataires"] and DRH not in drh["destinataires"]
     assert make_client().get(f"{API}/auth/contact-aide").status_code == 401
+    monkeypatch.setattr(settings, "AIDE_RH_EMAIL", "rh@exemple.invalid")
+    drh = make_client(DRH).get(f"{API}/auth/contact-aide").json()
+    assert drh == {"support": False, "destinataires": ["rh@exemple.invalid"]}
+
+
+def test_cle_des_brouillons_change_avec_le_mot_de_passe(make_client, db):
+    c = make_client(ADMIN)
+    avant = c.get(f"{API}/donnees/cle-brouillon").json()["cle"]
+    assert c.get(f"{API}/donnees/cle-brouillon").json()["cle"] == avant
+    u = db.scalar(select(Utilisateur).where(Utilisateur.email == ADMIN))
+    from app.security.passwords import hash_password
+    u.password_hash = hash_password(PW)  # même mot de passe, nouvelle empreinte (changement)
+    db.commit()
+    assert make_client(ADMIN).get(f"{API}/donnees/cle-brouillon").json()["cle"] != avant

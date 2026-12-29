@@ -146,7 +146,7 @@ export function somme(valeurs: (Val | undefined)[]): string | null {
   return depuisEntier(n.reduce((s, x) => s + x, 0n), echelle)
 }
 
-/** Moyenne exacte, comme le serveur : null si elle ne tient pas en 12 décimales (division sans fin). */
+/** Moyenne exacte, comme le serveur ; arrondie à 12 décimales si la division ne tombe pas juste ; null sans valeur. */
 export function moyenne(valeurs: string[]): string | null {
   if (valeurs.length === 0) return null
   const { n, echelle } = aligner(valeurs)
@@ -156,7 +156,10 @@ export function moyenne(valeurs: string[]): string | null {
     const t = total * 10n ** BigInt(e - echelle)
     if (t % nb === 0n) return depuisEntier(t / nb, e)
   }
-  return null
+  // Division sans fin (1/3…) : arrondi au plus proche à 12 décimales, toujours en entiers exacts.
+  const e = Math.max(12, echelle), t = total * 10n ** BigInt(e - echelle), q = t / nb, r = t % nb
+  const sup = (r < 0n ? -r : r) * 2n >= nb
+  return depuisEntier(sup ? q + (t < 0n ? -1n : 1n) : q, e)
 }
 
 /** Écart absolu exact entre deux décimaux. */

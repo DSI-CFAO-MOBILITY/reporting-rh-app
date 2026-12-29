@@ -21,6 +21,7 @@ from app.kpi.chargement import (
     rubriques_exclues,
 )
 from app.kpi.moteur import CA_INDIVIDUEL, MARGE_INDIVIDUELLE, total_ligne
+from app.models.auth import Utilisateur
 from app.models.donnees import Montant, Periode, Salarie, SituationMensuelle
 from app.models.referentiel import Activite, Poste, Rubrique, Service, Site, TypeContrat
 from app.repos.scope import scope_for
@@ -198,9 +199,11 @@ def derniere_periode(p: Principal = Depends(current_principal), db: Session = De
 
 
 @router.get("/cle-brouillon")
-def cle_brouillon(p: Principal = Depends(current_principal)) -> dict:
+def cle_brouillon(p: Principal = Depends(current_principal), db: Session = Depends(get_db)) -> dict:
     """Clé AES-256 des brouillons de saisie du compte : sur le poste, ils ne se lisent qu'avec une
-    session ouverte. Jamais stockée ; changer SECRET_KEY rend les brouillons illisibles."""
+    session ouverte. Jamais stockée ; dérivée aussi de l'empreinte du mot de passe, elle change
+    avec lui (brouillons d'avant illisibles, comme après un changement de SECRET_KEY)."""
     authorize(p, "saisie:write")
-    return {"cle": hmac.new(settings.SECRET_KEY.encode(), f"brouillon:{p.user_id}".encode(),
-                            hashlib.sha256).hexdigest()}
+    mdp = db.scalar(select(Utilisateur.password_hash).where(Utilisateur.id == p.user_id)) or ""
+    message = f"brouillon:{p.user_id}:{mdp}".encode()
+    return {"cle": hmac.new(settings.SECRET_KEY.encode(), message, hashlib.sha256).hexdigest()}

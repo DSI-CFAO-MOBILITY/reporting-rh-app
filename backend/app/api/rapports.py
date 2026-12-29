@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api import reglages
+from app.core.config import settings
 from app.core.montants import somme
 from app.db.session import get_db
 from app.exports import graphiques as graphes_xlsx
@@ -21,11 +22,21 @@ from app.kpi.exercice import Calendrier
 from app.models.donnees import Periode, Salarie
 from app.models.referentiel import Departement, Rubrique, Service
 from app.repos.scope import restreindre, scope_for
-from app.security import audit
+from app.security import audit, debit
 from app.security.deps import current_principal, limite_fichiers
 from app.security.policy import Principal, authorize, is_allowed
 
-router = APIRouter(prefix="/rapports", tags=["rapports"])
+
+def _limite_periode_longue(du: str | None = None, au: str | None = None,
+                           p: Principal = Depends(current_principal)) -> None:
+    """Période de plus de 12 mois (jusqu'à MAX_MOIS) : calcul lourd, compté comme un fichier."""
+    lus = [x for x in (du, au) if x and re.fullmatch(r"\d{4}-\d{2}", x)]
+    if len(lus) == 2 and ex.indice(au) - ex.indice(du) >= 12:
+        debit.compter("periodes", p.user_id, settings.LIMITE_FICHIERS_MINUTE)
+
+
+router = APIRouter(prefix="/rapports", tags=["rapports"],
+                   dependencies=[Depends(_limite_periode_longue)])
 CLES_MARGE = {"ca", "marge", "taux_marge", "marge_ytd", "nb_mois_marge", "nb_mois_ca", "ca_ytd",
               "taux_marge_ytd", "taux_marge_cmp", "ca_cumul", "ca_par_effectif", "lignes_ca_marge",
               "ca_individuel", "marge_individuelle", "ca_avec_marge", "ca_par_front",

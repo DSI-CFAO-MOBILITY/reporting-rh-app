@@ -83,3 +83,11 @@ def test_configuration_gunicorn_valide():
     conf = runpy.run_path(str(Path(__file__).parents[1] / "gunicorn_conf.py"))["logconfig_dict"]
     logging.config.DictConfigurator(conf)  # lève si la forme est invalide
     assert conf["loggers"]["app"]["level"] == "INFO"
+
+
+def test_periode_de_plus_de_12_mois_limitee(make_client, monkeypatch):
+    monkeypatch.setattr(settings, "LIMITE_FICHIERS_MINUTE", 2)
+    c = make_client(courriel("admin"))
+    url = f"{API}/rapports/annuel?du=2022-01&au=2026-12"
+    assert [c.get(url).status_code for _ in range(3)][2] == 429
+    assert c.get(f"{API}/rapports/annuel?du=2026-01&au=2026-12").status_code != 429

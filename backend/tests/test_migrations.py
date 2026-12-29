@@ -116,6 +116,12 @@ def test_0033_base_en_service_gardee(tmp_path, monkeypatch):
         c.execute(text("INSERT INTO salarie (matricule, matricule_norm, nom, actif) "
                        "VALUES ('A1', 'A1', 'Essai', 1)"))
     command.upgrade(cfg, "0033")
+    with eng.begin() as c:
+        c.execute(text("INSERT INTO fichier_source (sha256, nom, taille, origine, recu_le, contenu) "
+                       "VALUES ('a', 'paie.csv', 1, 'manuel', datetime('now'), x'00')"))
+    with pytest.raises(RuntimeError, match="DESCENTE_PERTE_ORIGINAUX"):
+        command.downgrade(cfg, "0032")  # originaux reçus : descente refusée sans accord
+    monkeypatch.setenv("DESCENTE_PERTE_ORIGINAUX", "1")
     with eng.connect() as c:
         assert c.execute(text("SELECT matricule, sexe, date_naissance, date_embauche FROM salarie")
                          ).one() == ("A1", None, None, None)

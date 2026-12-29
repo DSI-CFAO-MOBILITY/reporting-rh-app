@@ -266,7 +266,7 @@ export default function SaisieDonnees() {
       if (l.enfants.length) {
         const rs = l.enfants.map((e) => go(v, e, cle))
         const xs = rs.map((r) => r.v).filter((x): x is string => x != null)
-        dessous = moy ? (moyenne(xs) ?? (xs.length ? String(xs.reduce((a, x) => a + Number(x), 0) / xs.length) : null)) : somme(xs)
+        dessous = moy ? moyenne(xs) : somme(xs)
         if (!moy) saisiDessous = somme(rs.map((r) => r.saisi ?? r.saisiDessous))
       } else if (s?.employes != null) dessous = canonique(s.employes)
       // Règle du serveur : un chiffre saisi ne peut pas être plus petit que les saisies du dessous.

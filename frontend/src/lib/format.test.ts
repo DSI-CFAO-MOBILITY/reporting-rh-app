@@ -99,6 +99,8 @@ describe('moyenne', () => {
     expect(moyenne(['80', '90'])).toBe('85')
     expect(moyenne(['0.1', '0.2'])).toBe('0.15')
     expect(moyenne([])).toBeNull()
+    expect(moyenne(['1', '1', '2'])).toBe('1.333333333333')
+    expect(moyenne(['-2', '0', '0'])).toBe('-0.666666666667')
   })
 })
 

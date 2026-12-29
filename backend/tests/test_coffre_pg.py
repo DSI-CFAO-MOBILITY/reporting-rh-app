@@ -31,8 +31,9 @@ def test_immuable_apres_create_all(db):
     _verifier_immuable()
 
 
-def test_immuable_apres_migration(db):
+def test_immuable_apres_migration(db, monkeypatch):
     db.close()
+    monkeypatch.setenv("DESCENTE_PERTE_ORIGINAUX", "1")  # base de test : descente acceptée
     Base.metadata.drop_all(engine)
     with engine.begin() as c:
         c.execute(text("DROP FUNCTION IF EXISTS fichier_source_immuable()"))

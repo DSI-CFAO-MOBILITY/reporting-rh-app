@@ -135,7 +135,7 @@ def _composer(*, sujet: str, bandeau: str, titre: str, paragraphes: list[str], b
               url: str, bloc: str, securite: str, apercu: str, prenom: str = "") -> str:
     """Les textes passés sont déjà échappés ; seule l'URL l'est ici."""
     return GABARIT.format(
-        sujet=escape(sujet), apercu=apercu, cid=LOGO_CID, appli=escape(settings.APP_NAME),
+        sujet=escape(sujet), apercu=escape(apercu), cid=LOGO_CID, appli=escape(settings.APP_NAME),
         bandeau=bandeau, titre=titre, salut=_salut(prenom), paragraphes="".join(_p(x) for x in paragraphes),
         bouton=bouton, url=escape(url, quote=True), url_lisible=escape(url), bloc=bloc,
         securite=securite, **COULEURS,
@@ -169,7 +169,7 @@ def alerte(titre: str, texte: str, lien: str) -> Courriel:
         bouton="Ouvrir les utilisateurs", url=lien,
         bloc=_encadre("Ce message est envoyé aux administrateurs qui gèrent les comptes."),
         securite="Un doute sur cette alerte ? Vérifiez la liste des utilisateurs avant d'agir.",
-        apercu=escape(texte),
+        apercu=texte,
     )
     return Courriel(sujet, f"{texte}\n\n{lien}\n", html)
 

@@ -309,7 +309,7 @@ export function HistoriquePaie({ fichiers, charge = true, dossierActif }: { fich
                 {fichiers.map((f) => (
                   <tr key={`${f.source_id}-${f.lot_id ?? 'non-lu'}`}>
                     <td>
-                      <button type="button" className="lien-fichier" onClick={() => telecharger(f)} title="Télécharger le fichier tel qu’il a été reçu">
+                      <button type="button" className="lien-fichier" onClick={() => telecharger(f)} title="Télécharger le fichier tel qu’il a été reçu (contenu non vérifié)">
                         <code className="code-paie">{f.fichier}</code>
                       </button>
                     </td>
@@ -324,6 +324,7 @@ export function HistoriquePaie({ fichiers, charge = true, dossierActif }: { fich
             </table>
           </div>
         )}
+        {fichiers.length > 0 && <p className="note-bas">Un fichier téléchargé est une copie exacte de celui reçu, sans aucune vérification : dans Excel, n’acceptez pas d’activer le contenu ni les liens externes si on vous le propose.</p>}
         {dossierActif && <p className="note-bas">Un fichier déposé dans le dossier de paie est lu puis retiré du dossier : il est gardé, tel quel, dans l’application.</p>}
       </div>
     </details>
