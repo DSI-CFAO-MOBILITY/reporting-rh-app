@@ -195,3 +195,38 @@ def test_contenu_absent_ou_altere(db):
     db.execute(update(FichierSource).values(contenu=b"abd"))
     db.expire_all()
     assert coffre.contenu(db, f.sha256) is None
+
+
+def _vieux(db, sha: str, jours: int, statut: str | None = None) -> None:
+    """Original reçu il y a `jours` jours (et son lot `statut`, avec une modification du même âge)."""
+    from datetime import UTC, datetime, timedelta
+
+    from app.models.imports import ImportModification
+    le = datetime.now(UTC) - timedelta(days=jours)
+    db.add(FichierSource(sha256=sha, nom=f"{sha}.csv", taille=1, origine="manuel", recu_le=le,
+                         contenu=b"x"))
+    if statut:
+        lot = LotImport(fichier_nom=f"{sha}.csv", sha256=sha, taille=1, statut=statut, cree_le=le)
+        db.add(lot)
+        db.flush()
+        db.add(ImportModification(lot_id=lot.id, ordre=1, type="essai", donnees={}, cree_le=le))
+    db.commit()
+
+
+def test_purge_des_originaux_au_dela_de_la_conservation(db, monkeypatch):
+    from app import comptes
+    from app.models.imports import ImportModification
+    _vieux(db, "ancien", 400, "valide")
+    _vieux(db, "en_cours", 400, "pret")
+    _vieux(db, "recent", 100, "valide")
+    assert coffre.purger(db) == (0, 0)  # 0 par défaut : tout est gardé
+    monkeypatch.setattr(settings, "ORIGINAUX_CONSERVATION_JOURS", 30)  # plancher : 365 jours
+    assert coffre.purger(db) == (1, 1)  # « recent » (100 jours) reste
+    assert comptes.main(["purger-originaux"], db) == 0
+    db.expire_all()
+    assert set(db.scalars(select(FichierSource.sha256))) == {"en_cours", "recent"}
+    assert len(db.scalars(select(ImportModification)).all()) == 2  # lot en vérification, récent
+    assert db.scalar(select(func.count()).select_from(LotImport)) == 3  # les lots restent
+    with pytest.raises(DatabaseError):  # dans la durée : toujours refusé par la base
+        db.execute(delete(FichierSource).where(FichierSource.sha256 == "recent"))
+    db.rollback()

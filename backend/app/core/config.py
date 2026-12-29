@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     # Journal d'audit (30-g) : durée de conservation en jours (D-S5). 0 : tout est gardé ;
     # en PostgreSQL, un déclencheur refuse toute modification et toute suppression plus récente.
     AUDIT_CONSERVATION_JOURS: int = 0
+    # Originaux des fichiers de paie et journal des lots terminés (I4) : durée de conservation en
+    # jours. 0 : tout est gardé ; plancher 365 jours ; la base refuse toute suppression plus
+    # récente.
+    ORIGINAUX_CONSERVATION_JOURS: int = 0
     ALERTE_ECHECS_CONNEXION: int = 20  # alerte aux administrateurs à partir de ce nombre d'échecs
     # Longueur minimale des nouveaux mots de passe (30-e, D-S2), plancher 8 ; les comptes existants
     # ne sont pas forcés, la règle s'applique au prochain changement.

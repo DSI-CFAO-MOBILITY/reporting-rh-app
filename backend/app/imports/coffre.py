@@ -1,15 +1,19 @@
 """Coffre des fichiers reçus : l'original de chaque fichier, rangé en base une seule fois par contenu.
 
 Un fichier n'y entre qu'avec son empreinte SHA-256 ; il n'en sort jamais modifié (la base refuse UPDATE,
-DELETE et TRUNCATE). Les reprises (« Lire quand même », changement de mois) relisent ici, jamais le dossier de dépôt."""
+TRUNCATE et toute suppression avant la durée de conservation, voir `purger`). Les reprises (« Lire quand même », changement de mois) relisent ici, jamais le dossier de dépôt."""
 
 import hashlib
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import delete, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, undefer
 
-from app.models.imports import FichierSource
+from app.core.config import settings
+from app.models.imports import CONSERVATION_MIN, FichierSource, ImportModification, LotImport
+
+LOTS_TERMINES = ("valide", "annule", "rejete")
 
 
 def empreinte(contenu: bytes) -> str:
@@ -51,3 +55,26 @@ def contenu(db: Session, sha: str) -> bytes | None:
     if f is None or empreinte(f.contenu) != sha:
         return None
     return f.contenu
+
+
+def purger(db: Session) -> tuple[int, int]:
+    """Originaux et journal des lots plus anciens que ORIGINAUX_CONSERVATION_JOURS (0 : rien ;
+    plancher 365 jours) supprimés, puis commit. Restent l'original d'un lot en vérification ou
+    reçu dans la durée (même contenu reçu de nouveau) et le journal d'un lot en vérification.
+    Rend (originaux, modifications) supprimés."""
+    if settings.ORIGINAUX_CONSERVATION_JOURS <= 0:
+        return 0, 0
+    jours = max(settings.ORIGINAUX_CONSERVATION_JOURS, CONSERVATION_MIN)
+    limite = datetime.now(UTC) - timedelta(days=jours)
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(text("SELECT set_config('app.originaux_conservation_jours', :j, true)"),
+                   {"j": str(jours)})
+    en_cours = select(LotImport.id).where(LotImport.statut.not_in(LOTS_TERMINES))
+    modifs = db.execute(delete(ImportModification).where(
+        ImportModification.cree_le < limite, ImportModification.lot_id.not_in(en_cours))).rowcount
+    gardes = select(LotImport.sha256).where(
+        (LotImport.statut.not_in(LOTS_TERMINES)) | (LotImport.cree_le >= limite))
+    fichiers = db.execute(delete(FichierSource).where(
+        FichierSource.recu_le < limite, FichierSource.sha256.not_in(gardes))).rowcount
+    db.commit()
+    return fichiers, modifs

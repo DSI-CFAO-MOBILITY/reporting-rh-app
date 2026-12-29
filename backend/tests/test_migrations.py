@@ -1,4 +1,4 @@
-"""Chaîne en service 0001 -> 0032 + 0033 (schéma local) : schéma égal aux modèles, données de départ,
+"""Chaîne en service 0001 -> 0032 + 0033 (schéma local) + 0034 (conservation des originaux) : schéma égal aux modèles, données de départ,
 original immuable, descente, passage d'une base 0032 avec données."""
 import pytest
 from alembic.autogenerate import compare_metadata
@@ -63,10 +63,14 @@ def test_original_immuable(migree):
     _, eng = migree
     with eng.begin() as c:
         c.execute(text("INSERT INTO fichier_source (sha256, nom, taille, origine, recu_le, contenu) "
-                       "VALUES ('a', 'paie.csv', 1, 'manuel', '2026-01-01', x'00')"))
+                       "VALUES ('a', 'paie.csv', 1, 'manuel', datetime('now'), x'00')"))
     for ordre in ("UPDATE fichier_source SET nom = 'autre.csv'", "DELETE FROM fichier_source"):
         with pytest.raises(DatabaseError, match="immuable"), eng.begin() as c:
             c.execute(text(ordre))
+    with eng.begin() as c:  # 0034 : au-delà de 365 jours, la purge peut supprimer
+        c.execute(text("INSERT INTO fichier_source (sha256, nom, taille, origine, recu_le, contenu) "
+                       "VALUES ('v', 'vieux.csv', 1, 'manuel', datetime('now', '-400 days'), x'00')"))
+        c.execute(text("DELETE FROM fichier_source WHERE sha256 = 'v'"))
     with pytest.raises(DatabaseError), eng.begin() as c:
         c.execute(text("INSERT INTO fichier_source (sha256, nom, taille, origine, recu_le) "
                        "VALUES ('b', 'vide.csv', 0, 'manuel', '2026-01-01')"))

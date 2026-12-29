@@ -138,13 +138,27 @@ class ImportModification(Base):
 
 
 TABLES_IMMUABLES = ("fichier_source", "import_modification")
+# Date qui fait foi pour la durée de conservation (ORIGINAUX_CONSERVATION_JOURS)
+DATE_RECUE = {"fichier_source": "recu_le", "import_modification": "cree_le"}
+CONSERVATION_MIN = 365  # jours, repris par les déclencheurs (migration 0034)
+
+
+def fonction_immuable_pg(table: str) -> str:
+    """Refuse UPDATE, TRUNCATE et toute suppression dans la durée de conservation passée par la
+    purge (`app.originaux_conservation_jours`, jamais moins de 365 jours). « % » littéral."""
+    return (
+        f"CREATE OR REPLACE FUNCTION {table}_immuable() RETURNS trigger AS $$ DECLARE jours "
+        "integer := coalesce(nullif(current_setting('app.originaux_conservation_jours', true), "
+        f"'')::integer, 0); BEGIN IF TG_OP = 'DELETE' AND jours >= {CONSERVATION_MIN} "
+        f"AND OLD.{DATE_RECUE[table]} < now() - make_interval(days => jours) THEN RETURN OLD; "
+        "END IF; "
+        f"RAISE EXCEPTION '{table} est immuable (% refusé)', TG_OP; END; $$ LANGUAGE plpgsql")
 
 
 def sql_immuable_pg(table: str) -> tuple[str, ...]:
-    """Postgres : une fonction et deux déclencheurs (même SQL dans la migration 0001)."""
+    """Postgres : une fonction et deux déclencheurs (même SQL dans les migrations 0033 et 0034)."""
     return (
-        f"CREATE OR REPLACE FUNCTION {table}_immuable() RETURNS trigger AS $$ BEGIN "
-        f"RAISE EXCEPTION '{table} est immuable (%% refusé)', TG_OP; END; $$ LANGUAGE plpgsql",
+        fonction_immuable_pg(table).replace("%", "%%"),
         f"CREATE TRIGGER {table}_immuable BEFORE UPDATE OR DELETE ON {table} "
         f"FOR EACH ROW EXECUTE FUNCTION {table}_immuable()",
         f"CREATE TRIGGER {table}_immuable_truncate BEFORE TRUNCATE ON {table} "
@@ -153,7 +167,10 @@ def sql_immuable_pg(table: str) -> tuple[str, ...]:
 
 
 def sql_immuable_sqlite(table: str) -> tuple[str, ...]:
-    return tuple(f"CREATE TRIGGER {table}_immuable_{o.lower()} BEFORE {o} ON {table} "
+    """SQLite : suppression permise seulement au-delà du plancher de conservation."""
+    quand = {"UPDATE": "", "DELETE": f"WHEN OLD.{DATE_RECUE[table]} >= "
+                                    f"datetime('now', '-{CONSERVATION_MIN} days') "}
+    return tuple(f"CREATE TRIGGER {table}_immuable_{o.lower()} BEFORE {o} ON {table} {quand[o]}"
                  f"BEGIN SELECT RAISE(ABORT, '{table} est immuable ({o} refusé)'); END"
                  for o in ("UPDATE", "DELETE"))
 
