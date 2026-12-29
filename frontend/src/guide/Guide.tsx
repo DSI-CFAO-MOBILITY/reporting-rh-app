@@ -268,13 +268,13 @@ export function GuideProvider({ children }: { children: ReactNode }) {
   }, [g, finGuide])
   allerEtapeRef.current = allerEtape
 
-  const lancer = useCallback((liste: Etape[], type: TypeGuide) => {
+  const lancer = useCallback((liste: Etape[], type: TypeGuide, depart = 0) => {
     g.liste = liste.slice()
     g.type = type
-    g.i = 0
+    g.i = depart
     g.centre = false
     ouvrirCouche()
-    void allerEtape(0, 1)
+    void allerEtape(depart, 1)
   }, [g, ouvrirCouche, allerEtape])
 
   const accueil = useCallback(() => {
@@ -293,7 +293,9 @@ export function GuideProvider({ children }: { children: ReactNode }) {
   }, [lancer, nominatif, admin])
   const lancerPage = useCallback((chap: string) => {
     setVue(null)
-    lancer(etapesVisite(estMobile(), nominatif, admin).filter((e) => e.chap === chap), 'chapitre')
+    const l = etapesVisite(estMobile(), nominatif, admin).filter((e) => e.chap === chap)
+    // chapitre sur plusieurs écrans : départ à la première étape de l'écran ouvert, les précédentes restent accessibles
+    lancer(l, 'chapitre', Math.max(0, l.findIndex((e) => ECRANS[e.ecran].actif.test(chemin.current))))
   }, [lancer, nominatif, admin])
 
   // 1re connexion (rien d'enregistré pour ce compte) : accueil, une fois la mémoire lue.
@@ -454,7 +456,7 @@ function Fin({ liste, fermer }: { liste: Etape[]; fermer: () => void }) {
     <div className="gb-corps">
       <h2 id="gb-titre" tabIndex={-1} aria-describedby="gb-texte">Visite terminée</h2>
       <p id="gb-texte">Vous avez fait le tour de <b>{enListe(chapitres(liste))}</b>.</p>
-      <p className="gb-note">Un rappel ? Bouton <b>?</b> en haut de l’écran.</p>
+      <p className="gb-note">Besoin d’un rappel ? Cliquez sur <b>?</b> en haut de l’écran.</p>
       <div className="gb-actions">
         <button type="button" className="btn principal compact" onClick={fermer}>C’est parti</button>
       </div>

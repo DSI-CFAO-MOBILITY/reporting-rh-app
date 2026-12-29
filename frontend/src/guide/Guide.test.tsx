@@ -3,13 +3,15 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { chapitres, etapesVisite } from './contenu'
 import { GuideProvider, useGuide } from './Guide'
 
-vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ can: () => false }), useMonId: () => 7 }))
+let tousDroits = false
+vi.mock('../auth/AuthContext', () => ({ useAuth: () => ({ can: () => tousDroits }), useMonId: () => 7 }))
 
 let serveur: unknown = null
 let envois: unknown[] = []
 
 beforeEach(() => {
   serveur = null
+  tousDroits = false
   envois = []
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (_u, init) => {
     if (init?.method === 'PUT') {
@@ -31,6 +33,7 @@ function Lanceur() {
     <>
       <button type="button" data-pop="aide" onClick={() => g.lancerPage('Budget réalisé')}>Guide de cette page</button>
       <button type="button" onClick={g.lancerVisite}>Guide complet</button>
+      <button type="button" onClick={() => g.lancerPage('Administration')}>Guide administration</button>
       <span data-testid="etat">{g.lue ? (g.faite ? `fait ${g.date}` : 'à faire') : 'lecture'}</span>
     </>
   )
@@ -57,6 +60,20 @@ const Charges = () => (
   </main>
 )
 
+const Saisie = () => (
+  <main>
+    <div className="frise" />
+    <table className="t-donnees-mois" />
+  </main>
+)
+const SaisieDonnees = () => (
+  <main>
+    <div className="recap-arbre" />
+    <table className="t-arbre" />
+    <div className="pied-actions" />
+  </main>
+)
+
 function monter(chemin = '/resume') {
   return render(
     <MemoryRouter initialEntries={[chemin]}>
@@ -67,6 +84,8 @@ function monter(chemin = '/resume') {
             <Route path="/resume" element={<Budget />} />
             <Route path="/graphes" element={<Graphes />} />
             <Route path="/charges" element={<Charges />} />
+            <Route path="/admin/saisie" element={<Saisie />} />
+            <Route path="/admin/saisie/donnees" element={<SaisieDonnees />} />
           </Routes>
         </div>
       </GuideProvider>
@@ -80,18 +99,18 @@ const couche = () => document.querySelector<HTMLElement>('#guide')!
 test('1re connexion : accueil ; « Plus tard » le reporte sur le serveur et referme le calque', async () => {
   monter()
   await waitFor(() => expect(titre()).toBe('Bienvenue dans Reporting RH'))
-  expect(screen.getByText('Vous lisez les rapports de votre périmètre.')).toBeInTheDocument()
+  expect(screen.getByText('Vous consultez les rapports de votre périmètre.')).toBeInTheDocument()
   expect(screen.getByText(/Visite : Budget réalisé, Graphes, Répartition des charges · 11 étapes · environ 2 minutes/)).toBeInTheDocument()
   expect(document.querySelector('.app')).toHaveProperty('inert', true)
   fireEvent.click(screen.getByRole('button', { name: 'Plus tard' }))
-  await waitFor(() => expect(envois).toContainEqual({ etat: 'reporte', v: 3 }))
+  await waitFor(() => expect(envois).toContainEqual({ etat: 'reporte', v: 4 }))
   expect(couche().classList.contains('vu')).toBe(false)
   expect(document.querySelector('.app')).toHaveProperty('inert', false)
   await waitFor(() => expect(couche().hidden).toBe(true))
 })
 
 test("visite déjà faite, ou ?sansguide : pas d'accueil", async () => {
-  serveur = { etat: 'fait', date: '15 déc. 2026', v: 3 }
+  serveur = { etat: 'fait', date: '15 déc. 2026', v: 4 }
   const { unmount } = monter()
   await waitFor(() => expect(screen.getByTestId('etat')).toHaveTextContent('fait 15 déc. 2026'))
   expect(couche().hidden).toBe(true)
@@ -106,7 +125,7 @@ test("visite déjà faite, ou ?sansguide : pas d'accueil", async () => {
 })
 
 test('guide de la page : étapes du chapitre, filtres repliés montrés, flèches, Échap rend le focus à Aide', async () => {
-  serveur = { etat: 'reporte', v: 3 }
+  serveur = { etat: 'reporte', v: 4 }
   monter()
   await waitFor(() => expect(screen.getByTestId('etat')).toHaveTextContent('à faire'))
   fireEvent.click(screen.getByText('Guide de cette page'))
@@ -117,19 +136,19 @@ test('guide de la page : étapes du chapitre, filtres repliés montrés, flèche
   expect(couche().classList.contains('cible')).toBe(true)
 
   fireEvent.click(screen.getByRole('button', { name: 'Suivant' }))
-  await waitFor(() => expect(titre()).toContain('Affinez si besoin'))
+  await waitFor(() => expect(titre()).toContain('Limitez à un site ou un service'))
   expect(document.querySelector('.fz')?.classList.contains('apercu')).toBe(true)
   expect(document.querySelectorAll('.gb-points i.on')).toHaveLength(2)
 
   fireEvent.keyDown(document, { key: 'ArrowRight' })
-  await waitFor(() => expect(titre()).toContain('Repérez ce qui bouge'))
+  await waitFor(() => expect(titre()).toContain('Lisez les indicateurs'))
   expect(document.querySelector('.fz')?.classList.contains('apercu')).toBe(false)
   fireEvent.keyDown(document, { key: 'ArrowLeft' })
-  await waitFor(() => expect(titre()).toContain('Affinez si besoin'))
+  await waitFor(() => expect(titre()).toContain('Limitez à un site ou un service'))
   fireEvent.keyDown(document, { key: 'ArrowRight' })
-  await waitFor(() => expect(titre()).toContain('Repérez ce qui bouge'))
+  await waitFor(() => expect(titre()).toContain('Lisez les indicateurs'))
   fireEvent.keyDown(document, { key: 'ArrowRight' })
-  await waitFor(() => expect(titre()).toContain('Vérifiez mois par mois'))
+  await waitFor(() => expect(titre()).toContain('Suivez mois par mois'))
   expect(screen.getByRole('button', { name: 'Compris' })).toBeInTheDocument() // guide d'une page : « Compris » à la fin (maquette)
 
   fireEvent.keyDown(document, { key: 'Escape' })
@@ -139,13 +158,13 @@ test('guide de la page : étapes du chapitre, filtres repliés montrés, flèche
 })
 
 test('visite complète : passe sur Graphes puis Répartition, saute une cible absente, enregistre la visite faite', async () => {
-  serveur = { etat: 'reporte', v: 3 }
+  serveur = { etat: 'reporte', v: 4 }
   monter()
   await waitFor(() => expect(screen.getByTestId('etat')).toHaveTextContent('à faire'))
   fireEvent.click(screen.getByText('Guide complet'))
   await waitFor(() => expect(titre()).toContain('Choisissez la période'))
   expect(document.querySelector('.gb-lib')?.textContent).toBe('Budget réalisé · page 1 sur 3')
-  for (const t of ['Affinez si besoin', 'Repérez ce qui bouge', 'Vérifiez mois par mois', 'Vérifiez la période']) {
+  for (const t of ['Limitez à un site ou un service', 'Lisez les indicateurs', 'Suivez mois par mois', 'Vérifiez la période']) {
     fireEvent.click(screen.getByRole('button', { name: 'Suivant' }))
     await waitFor(() => expect(titre()).toContain(t))
   }
@@ -162,7 +181,7 @@ test('visite complète : passe sur Graphes puis Répartition, saute une cible ab
   expect(performance.now() - debut).toBeLessThan(1000)
   expect(document.querySelectorAll('.gb-points i')).toHaveLength(3)
 
-  for (const t of ['Choisissez un angle', 'Trouvez ce qui bouge', 'Voyez par site']) {
+  for (const t of ['Choisissez une répartition', 'Trouvez la plus forte variation', 'Regardez par site']) {
     fireEvent.click(screen.getByRole('button', { name: 'Suivant' }))
     await waitFor(() => expect(titre()).toContain(t))
   }
@@ -170,10 +189,22 @@ test('visite complète : passe sur Graphes puis Répartition, saute une cible ab
   fireEvent.click(screen.getByRole('button', { name: 'Terminer' }))
   await waitFor(() => expect(titre()).toBe('Visite terminée'))
   expect(screen.getByText('Budget réalisé, Graphes et Répartition des charges')).toBeInTheDocument()
-  await waitFor(() => expect(envois.at(-1)).toMatchObject({ etat: 'fait', v: 3 }))
+  await waitFor(() => expect(envois.at(-1)).toMatchObject({ etat: 'fait', v: 4 }))
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'C’est parti' })))
   expect(couche().classList.contains('vu')).toBe(false)
   expect(screen.getByTestId('etat').textContent).toMatch(/^fait /)
+})
+
+test("guide de la page sur un chapitre à plusieurs écrans : départ à l'écran ouvert, étapes précédentes accessibles", async () => {
+  serveur = { etat: 'fait', v: 4 }
+  tousDroits = true
+  monter('/admin/saisie/donnees')
+  await waitFor(() => expect(screen.getByTestId('etat').textContent).toMatch(/^fait/))
+  fireEvent.click(screen.getByText('Guide administration'))
+  await waitFor(() => expect(titre()).toContain('Choisissez quoi saisir'))
+  fireEvent.click(screen.getByRole('button', { name: 'Précédent' }))
+  await waitFor(() => expect(titre()).toContain('Complétez le mois'))
+  expect(document.querySelector('.frise')).not.toBeNull() // retour sur la page du mois
 })
 
 test('chapitres Individuel et Administration seulement avec leur droit, comme leurs onglets', () => {

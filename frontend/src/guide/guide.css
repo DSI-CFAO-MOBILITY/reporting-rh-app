@@ -32,7 +32,7 @@ html.vt-onglet::view-transition-new(guide) { animation: none; }
 .guide-bulle .gb-note { color: var(--muted); font-size: var(--fs-sm); }
 .gb-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-4) var(--sp-4) 0; }
 .guide :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-/* « Affinez si besoin » sur une barre repliée : le panneau des filtres est montré le temps de l'étape */
+/* « Limitez à un site ou un service » sur une barre repliée : le panneau des filtres est montré le temps de l'étape */
 .fz.replie.apercu .fz-panneau { grid-template-rows: 1fr; }
 .fz.replie.apercu .fz-panneau .fz-grille { opacity: 1; transform: none; }
 .fz.replie.apercu .fz-panneau > div { visibility: visible; transition: none; }
