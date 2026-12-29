@@ -183,8 +183,19 @@ def test_export_masque(lecteur):
 def test_seuil_reglable(admin, lecteur):
     assert lecteur.get(SEUIL).json() == {"valeur": 3}
     assert lecteur.put(SEUIL, json={"valeur": 0}).status_code == 403
-    for mauvais in (-1, 51, "x", None):
+    for mauvais in (-1, 1, 51, "x", None):
         assert admin.put(SEUIL, json={"valeur": mauvais}).status_code == 422
     assert admin.put(SEUIL, json={"valeur": 0}).status_code == 200
     r = lire(lecteur, *MENSUEL).json()
     assert "secret (" not in str(r) and rubrique(r, COMMISSION) != S
+
+
+def test_seuil_exige_aussi_le_droit_de_voir_les_noms(admin, make_client, db):
+    """Gérer les comptes ne suffit pas pour lever le secret : il faut aussi voir les noms."""
+    for nom, droits in (("gest", ["comptes"]), ("gestnom", ["comptes", "nominatif"])):
+        r = admin.post(f"{API}/users", json={"email": courriel(nom), "nom": nom, "password": PW,
+                                             "permissions": droits, "portee": {"tout": True}})
+        assert r.status_code in (200, 201), r.text
+        mot_de_passe_choisi(db, courriel(nom))
+    assert make_client(courriel("gest")).put(SEUIL, json={"valeur": 0}).status_code == 403
+    assert make_client(courriel("gestnom")).put(SEUIL, json={"valeur": 2}).status_code == 200

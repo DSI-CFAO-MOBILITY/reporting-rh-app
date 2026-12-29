@@ -96,3 +96,41 @@ def test_anomalies_nommees_doublon_unique_et_detail_ligne(make_client):
     d = c.get(f"{API}/imports/{lot_id}/lignes/4").json()
     assert d["matricule"] == "EMP002" and d["site"] is None and d["service"] == "SAV PL"
     assert c.get(f"{API}/imports/{lot_id}/lignes/99").status_code == 404
+
+
+def _compte(db, admin, nom, droits):
+    from tests.conftest import PW, mot_de_passe_choisi
+    from tests.identites import courriel
+    r = admin.post(f"{API}/users", json={"email": courriel(nom), "nom": nom, "password": PW,
+                                         "portee": {"tout": True}, "permissions": droits})
+    assert r.status_code == 201, r.text
+    mot_de_passe_choisi(db, courriel(nom))
+    return courriel(nom)
+
+
+def test_apercu_et_journal_reserves_aux_comptes_qui_voient_les_noms(db, make_client):
+    """Consultation sans « Voir les noms » : ni aperçu (noms, matricules, montants par salarié),
+    ni journal du lot (valeurs des lignes)."""
+    admin = make_client(ADMIN)
+    lot_id = lot(admin, [ligne(MATRICULE="E1", Noms="Ann", **{BR: 1000})])
+    sans = make_client(_compte(db, admin, "cons", ["consultation"]))
+    avec = make_client(_compte(db, admin, "consnom", ["consultation", "nominatif"]))
+    urls = (f"{API}/imports/{lot_id}/apercu", f"{API}/imports/{lot_id}/modifications")
+    assert [sans.get(u).status_code for u in urls] == [403, 403]
+    assert [avec.get(u).status_code for u in urls] == [200, 200]
+    assert [admin.get(u).status_code for u in urls] == [200, 200]
+
+
+def test_apercu_sans_droit_marge_retire_ca_et_marge(db, make_client, monkeypatch):
+    from app.imports import service
+    admin = make_client(ADMIN)
+    lot_id = lot(admin, [ligne(MATRICULE="E1", Noms="Ann", **{BR: 1000})])
+    chg = [{"colonne": "CA individuel", "avant": "1", "apres": "2"},
+           {"colonne": "Marge individuelle", "avant": "1", "apres": "2"},
+           {"colonne": BR, "avant": "1", "apres": "2"}]
+    monkeypatch.setattr(service, "apercu", lambda _db, _id: {"lignes": [{"changements": list(chg)}]})
+    sans = make_client(_compte(db, admin, "consnom2", ["consultation", "nominatif"]))
+    avec = make_client(_compte(db, admin, "consmarge", ["consultation", "nominatif", "marge"]))
+    col = lambda c: [x["colonne"] for x in c.get(f"{API}/imports/{lot_id}/apercu").json()["lignes"][0]["changements"]]  # noqa: E731
+    assert col(sans) == [BR]
+    assert col(avec) == ["CA individuel", "Marge individuelle", BR]

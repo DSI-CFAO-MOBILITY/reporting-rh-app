@@ -46,17 +46,27 @@ class NomsGroupes(BaseModel):
 
 
 class SeuilSecret(BaseModel):
+    """0 : secret coupé ; sinon 2 à 50 (un seuil de 1 ne masquerait rien et lèverait le secret)."""
     valeur: int = Field(ge=0, le=50)
 
+    @field_validator("valeur")
+    @classmethod
+    def _pas_un(cls, v: int) -> int:
+        if v == 1:
+            raise ValueError("Seuil : 0 (secret coupé) ou de 2 à 50")
+        return v
 
-# clé -> (modèle du corps, permission d'écriture, valeur quand rien n'est enregistré)
-REGLAGES: dict[str, tuple[type[BaseModel], str, Any]] = {
-    CLE_NOMS: (NomsGroupes, "referentiel:write", {}),
-    CLE_SECRET: (SeuilSecret, "users:write", SEUIL_SECRET_DEFAUT),
+
+# clé -> (modèle du corps, permissions d'écriture, valeur quand rien n'est enregistré).
+# Le seuil du secret décide qui voit des effectifs nominatifs : gérer les comptes ne suffit pas,
+# il faut aussi voir les noms.
+REGLAGES: dict[str, tuple[type[BaseModel], tuple[str, ...], Any]] = {
+    CLE_NOMS: (NomsGroupes, ("referentiel:write",), {}),
+    CLE_SECRET: (SeuilSecret, ("users:write", "nominatif:read"), SEUIL_SECRET_DEFAUT),
 }
 
 
-def _verifier_cle(cle: str) -> tuple[type[BaseModel], str, Any]:
+def _verifier_cle(cle: str) -> tuple[type[BaseModel], tuple[str, ...], Any]:
     if cle not in REGLAGES:
         raise HTTPException(404, "Réglage inconnu")
     return REGLAGES[cle]
@@ -84,8 +94,9 @@ def lire_reglage(cle: str, p: Principal = Depends(current_principal),
 @router.put("/reglages/{cle}")
 def ecrire_reglage(cle: str, body: dict[str, Any] = Body(...),
                    p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
-    modele, permission, _ = _verifier_cle(cle)
-    authorize(p, permission)
+    modele, permissions, _ = _verifier_cle(cle)
+    for permission in permissions:
+        authorize(p, permission)
     try:
         valeur = modele.model_validate(body).valeur  # type: ignore[attr-defined]
     except ValidationError as e:

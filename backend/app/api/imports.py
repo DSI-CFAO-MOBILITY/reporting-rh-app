@@ -17,6 +17,7 @@ from app.exports.formules import neutraliser
 from app.imports import coffre, dossier, garde, historique, service
 from app.imports.lecture import MAX_OCTETS, verifier_contenu, verifier_extension
 from app.imports.regles import BLOQUANT, cle_de, en_attente, groupe_de, nature_de
+from app.kpi.moteur import CA_INDIVIDUEL, MARGE_INDIVIDUELLE
 from app.models.donnees import Salarie
 from app.models.imports import FichierSource, ImportAnomalie, LotImport, StagingLigne
 from app.security.deps import current_principal, limite_fichiers
@@ -66,6 +67,9 @@ def analyser_fichier_recu(
     authorize(p, "import:write")
     lot = dossier.traiter_recu(db, source_id, annee, mois, auto=False, user_id=p.user_id)
     return service.lot_dict(lot)
+
+
+MARGE_INDIVIDUELLE_LIBELLES = (CA_INDIVIDUEL, MARGE_INDIVIDUELLE)
 
 
 @router.get("/a-traiter")
@@ -323,8 +327,9 @@ def retirer_ligne(lot_id: int, num: int, p: Principal = Depends(current_principa
 @router.get("/{lot_id}/modifications")
 def modifications(lot_id: int, p: Principal = Depends(current_principal),
                   db: Session = Depends(get_db)):
-    """Journal du lot : lecture (n° 0) puis chaque choix, annulations comprises."""
-    authorize(p, "import:read")
+    """Journal du lot : lecture (n° 0) puis chaque choix, annulations comprises. Il cite les valeurs
+    des lignes (noms, montants) : même droit que les originaux."""
+    _autoriser_originaux(p)
     _lot(db, lot_id)
     return service.modifications(db, lot_id)
 
@@ -406,9 +411,16 @@ def original(lot_id: int, p: Principal = Depends(current_principal), db: Session
 
 @router.get("/{lot_id}/apercu")
 def apercu(lot_id: int, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
-    """Effet de la validation : lignes nouvelles, modifiées (avant -> après), identiques."""
-    authorize(p, "import:read")
-    return service.apercu(db, lot_id)
+    """Effet de la validation : lignes nouvelles, modifiées (avant -> après), identiques. Noms,
+    matricules et montants par salarié : même droit que les originaux ; CA et marge individuels
+    seulement avec marge:read."""
+    _autoriser_originaux(p)
+    res = service.apercu(db, lot_id)
+    if not is_allowed(p, "marge:read"):
+        for x in res["lignes"]:
+            x["changements"] = [c for c in x["changements"]
+                                if c["colonne"] not in MARGE_INDIVIDUELLE_LIBELLES]
+    return res
 
 
 class Cle(BaseModel):

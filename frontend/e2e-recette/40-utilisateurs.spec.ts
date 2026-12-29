@@ -242,7 +242,7 @@ test.describe.serial('gestion des utilisateurs', () => {
   test('mot de passe : trop court refusé à la création et au changement, nouveau mot de passe pris en compte', async ({ page, browser, baseURL }) => {
     const faible = await creer(page.request, courriel('mdp.faible'), 'Mot de passe faible', { portee: GLOBAL }, 'court-7')
     expect(faible.status()).toBe(422)
-    expect(JSON.stringify(await faible.json())).toContain('8 caractères')
+    expect(JSON.stringify(await faible.json())).toContain('12 caractères')
     expect(await utilisateur(page.request, courriel('mdp.faible'))).toBeUndefined()
 
     const u = (await utilisateur(page.request, EMAIL.anonyme))!
