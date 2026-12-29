@@ -35,7 +35,7 @@ function appels(spy: { mock: { calls: unknown[][] } }) {
 test('affiche le formulaire et refuse un envoi vide', () => {
   repondre('{}', 401)
   rendu()
-  expect(screen.getByRole('heading', { name: /Reporting RH/ })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Connexion' })).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Se connecter' }))
   expect(screen.getByRole('alert')).toHaveTextContent('Renseignez')
 })

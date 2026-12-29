@@ -35,7 +35,7 @@ export default function Layout() {
       <header className="topbar">
        <div className="topbar-inner">
         <LienPage to="/resume" className="marque" aria-label="Reporting RH, accueil">
-          <img className="marque-logo" src={`${import.meta.env.BASE_URL}images/cfao_logo.png`} alt="CFAO" />
+          <img className="marque-logo" src={`${import.meta.env.BASE_URL}logo-reporting-rh.svg`} alt="" />
           <h1>Reporting RH</h1>
         </LienPage>
         <button
