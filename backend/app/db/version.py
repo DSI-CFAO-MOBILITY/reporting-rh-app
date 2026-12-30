@@ -1,12 +1,14 @@
-"""Version des données (`version_donnees`) : augmentée dans la transaction même de toute écriture
-d'une table utile aux rapports, quel que soit le chemin (objets ORM, insert/update/delete par
-`Session.execute`). Les mois retenus entre requêtes (`app.kpi.chargement`) y sont rattachés : une
+"""Version des données (`version_donnees`) : augmentée au commit final de toute transaction qui
+a écrit une table utile aux rapports par la session (objets ORM, insert/update/delete ou SQL
+textuel autre qu'un SELECT par `Session.execute`). Une écriture par `Session.connection()` ou
+hors de l'application (psql, script) n'est pas vue : redémarrer l'API après coup.
+Les mois retenus entre requêtes (`app.kpi.chargement`) y sont rattachés : une
 écriture validée les rend caducs dans tous les processus, une écriture annulée ne change rien."""
 import uuid
 from itertools import chain
 
-from sqlalchemy import event, insert, select, update
-from sqlalchemy.orm import ORMExecuteState, Session, object_mapper
+from sqlalchemy import TextClause, event, insert, select, update
+from sqlalchemy.orm import ORMExecuteState, Session, SessionTransaction, object_mapper
 
 from app.models.donnees import VersionDonnees
 
@@ -37,10 +39,15 @@ def _apres_flush(session: Session, _ctx) -> None:
 def _execution(etat: ORMExecuteState) -> None:
     if etat.is_insert or etat.is_update or etat.is_delete:
         _marquer(etat.session, {getattr(etat.statement.table, "name", None)})
+    elif isinstance(etat.statement, TextClause) and not (
+            etat.statement.text.lstrip().upper().startswith(("SELECT", "WITH"))):
+        _marquer(etat.session, {None})  # SQL écrit à la main : table inconnue, version changée
 
 
 @event.listens_for(Session, "before_commit")
 def _avant_commit(session: Session) -> None:
+    if session.in_nested_transaction():  # point de sauvegarde : rien n'est encore validé
+        return
     session.flush()  # le commit viderait la session après ce point : écritures vues ici
     if not session.info.pop(_ECRIT, False):
         return
@@ -51,11 +58,13 @@ def _avant_commit(session: Session) -> None:
         session.execute(insert(VersionDonnees).values(id=1, jeton=uuid.uuid4().hex, valeur=1))
 
 
-@event.listens_for(Session, "after_commit")
-@event.listens_for(Session, "after_rollback")
-def _fin(session: Session) -> None:
-    session.info.pop(_ECRIT, None)
-    session.info.pop(_LUE, None)
+@event.listens_for(Session, "after_transaction_end")
+def _fin(session: Session, transaction: SessionTransaction) -> None:
+    """Fin de la transaction de plus haut niveau (commit, annulation, fermeture). Un point de
+    sauvegarde terminé laisse la marque : ce qui a été écrit avant lui reste à valider."""
+    if transaction.parent is None:
+        session.info.pop(_ECRIT, None)
+        session.info.pop(_LUE, None)
 
 
 def a_ecrit(session: Session) -> bool:

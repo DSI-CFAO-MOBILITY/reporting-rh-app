@@ -141,3 +141,36 @@ def test_plafond_memoire(monkeypatch):
     monkeypatch.setattr(settings, "RAPPORTS_CACHE_MO", 0)
     p.retenir(("j", 1), ("e",), None)
     assert p.prendre(("j", 1), ("e",)) is ch._ABSENT
+
+
+def test_point_de_sauvegarde_annule_garde_l_ecriture_a_valider(db):
+    v0 = version_validee()
+    db.add(ReglageGlobal(cle="avant_point", valeur=1))
+    db.flush()
+    point = db.begin_nested()
+    db.add(ReglageGlobal(cle="dans_point", valeur=1))
+    db.flush()
+    point.rollback()
+    db.commit()
+    assert version_validee() == v0 + 1
+
+
+def test_point_de_sauvegarde_valide_reste_non_valide(db):
+    from app.db import version
+    v0 = version_validee()
+    db.add(ReglageGlobal(cle="avant_point", valeur=1))
+    db.flush()
+    with db.begin_nested():
+        db.add(ReglageGlobal(cle="dans_point", valeur=1))
+    assert version.a_ecrit(db)  # rien de validé : cache partagé ni lu ni rempli
+    assert version.lue(db) is None or version.lue(db)[1] == v0
+    db.commit()
+    assert version_validee() == v0 + 1
+
+
+def test_sql_textuel_d_ecriture_change_la_version(db):
+    from sqlalchemy import text
+    v0 = version_validee()
+    db.execute(text("UPDATE reglage_global SET cle = cle WHERE 1 = 0"))
+    db.commit()
+    assert version_validee() == v0 + 1
