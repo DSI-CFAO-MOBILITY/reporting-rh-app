@@ -87,6 +87,8 @@ class Settings(BaseSettings):
     IMPORT_ZIP_MAX_MO: int = 500
     IMPORT_ZIP_MAX_RATIO: int = 200
     IMPORT_ZIP_MAX_ENTREES: int = 1000
+    # Mémoire par processus des mois de paie retenus entre requêtes (rapports). 0 : coupé.
+    RAPPORTS_CACHE_MO: int = 100
 
     @computed_field  # type: ignore[prop-decorator]
     @property

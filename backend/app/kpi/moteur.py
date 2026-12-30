@@ -768,10 +768,9 @@ def _blocs_annuels(n, ok, n1, ok1, refs: Refs, params: Params,
 
     # Lignes regroupées une fois par mois selon les filtres des blocs (service, site, contrat,
     # activité) : masse salariale et salariés de chaque groupe. Un groupe absent compte zéro.
-    groupes: dict[int, tuple[dict, dict]] = {}
-
+    # Retenus dans la période : un mois repris entre requêtes n'est pas regroupé de nouveau.
     def groupe(pd: PeriodeData) -> tuple[dict, dict]:
-        if id(pd) not in groupes:
+        if "_groupes_blocs" not in pd.__dict__:
             ms: dict[tuple, Decimal] = {}
             ids: dict[tuple, set[int]] = {}
             for L in pd.lignes:
@@ -780,8 +779,8 @@ def _blocs_annuels(n, ok, n1, ok1, refs: Refs, params: Params,
                     k = tuple((x, getattr(L, x)) for x in attrs)
                     ms[k] = ajouter(ms.get(k, ZERO), t)
                     ids.setdefault(k, set()).add(L.salarie_id)
-            groupes[id(pd)] = (ms, ids)
-        return groupes[id(pd)]
+            pd.__dict__["_groupes_blocs"] = (ms, ids)
+        return pd.__dict__["_groupes_blocs"]
 
     def cle(filtre: dict[str, str]) -> tuple:
         k = tuple(sorted(filtre.items()))
