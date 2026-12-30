@@ -10,12 +10,21 @@ from app.core.config import settings
 from app.db import version
 from app.db.session import Base, SessionLocal
 from app.kpi import chargement as ch
-from app.kpi import moteur
+from app.kpi import moteur, prechauffage
 from app.models.auth import AuditEvent, ReglageGlobal
-from app.models.donnees import Montant, Periode, Salarie, SituationMensuelle, VersionDonnees
-from app.models.referentiel import Rubrique
+from app.models.donnees import (
+    Montant,
+    Periode,
+    Salarie,
+    SituationMensuelle,
+    VersionDonnees,
+    VersionMois,
+)
+from app.models.imports import LotImport
+from app.models.pilotage import ValeurSaisie
+from app.models.referentiel import Rubrique, Site
 from app.repos.scope import Scope
-from tests.test_import_regles import xlsx
+from tests.test_import_regles import ligne, xlsx
 from tests.test_rapports_api import ADMIN, API, BR, EQUIP, VN, XLSX, charge, donnees, get  # noqa: F401 (fixture)
 
 TOUT = Scope(True, {})
@@ -31,6 +40,12 @@ def _partage_vide():
 def version_validee():
     with SessionLocal() as s:
         return s.scalar(select(VersionDonnees.valeur).where(VersionDonnees.id == 1))
+
+
+def compteur(annee, mois):
+    with SessionLocal() as s:
+        return s.scalar(select(VersionMois.valeur).where(
+            VersionMois.annee == annee, VersionMois.mois == mois)) or 0
 
 
 @pytest.fixture()
@@ -122,16 +137,16 @@ def test_ecriture_en_attente_lue_sans_etre_retenue(charge, db):  # noqa: F811
 
 def test_version_depassee_ni_servie_ni_retenue():
     p = ch.PARTAGE
-    p.retenir(("j", 5), ("a",), None)
-    p.retenir(("j", 4), ("b",), None)  # requête commencée avant une écriture
-    assert p.prendre(("j", 5), ("a",)) is None
-    assert p.prendre(("j", 5), ("b",)) is ch._ABSENT
-    assert p.prendre(("j", 4), ("a",)) is ch._ABSENT
-    p.retenir(("j", 6), ("c",), None)  # version plus récente : tout le reste part
-    assert p.prendre(("j", 6), ("a",)) is ch._ABSENT
-    p.retenir(("autre", 1), ("d",), None)  # base recréée : autre jeton
-    assert p.prendre(("j", 6), ("c",)) is ch._ABSENT
-    assert p.prendre(("autre", 1), ("d",)) is None
+    p.retenir(("j", 5), 0, ("a",), None)
+    p.retenir(("j", 4), 0, ("b",), None)  # requête commencée avant une écriture
+    assert p.prendre(("j", 5), 0, ("a",)) is None
+    assert p.prendre(("j", 5), 0, ("b",)) is ch._ABSENT
+    assert p.prendre(("j", 4), 0, ("a",)) is ch._ABSENT
+    p.retenir(("j", 6), 0, ("c",), None)  # version plus récente : tout le reste part
+    assert p.prendre(("j", 6), 0, ("a",)) is ch._ABSENT
+    p.retenir(("autre", 1), 0, ("d",), None)  # base recréée : autre jeton
+    assert p.prendre(("j", 6), 0, ("c",)) is ch._ABSENT
+    assert p.prendre(("autre", 1), 0, ("d",)) is None
 
 
 def test_plafond_memoire(monkeypatch):
@@ -139,13 +154,13 @@ def test_plafond_memoire(monkeypatch):
     monkeypatch.setattr(settings, "RAPPORTS_CACHE_MO", 1)
     p = ch.PARTAGE
     for k in "abc":
-        p.retenir(("j", 1), (k,), None)
-    p.prendre(("j", 1), ("b",))
-    p.retenir(("j", 1), ("d",), None)
-    assert [k for k in "abcd" if p.prendre(("j", 1), (k,)) is not ch._ABSENT] == ["b", "d"]
+        p.retenir(("j", 1), 0, (k,), None)
+    p.prendre(("j", 1), 0, ("b",))
+    p.retenir(("j", 1), 0, ("d",), None)
+    assert [k for k in "abcd" if p.prendre(("j", 1), 0, (k,)) is not ch._ABSENT] == ["b", "d"]
     monkeypatch.setattr(settings, "RAPPORTS_CACHE_MO", 0)
-    p.retenir(("j", 1), ("e",), None)
-    assert p.prendre(("j", 1), ("e",)) is ch._ABSENT
+    p.retenir(("j", 1), 0, ("e",), None)
+    assert p.prendre(("j", 1), 0, ("e",)) is ch._ABSENT
 
 
 def test_point_de_sauvegarde_annule_garde_l_ecriture_a_valider(db):
@@ -187,26 +202,27 @@ def test_calculs_retenus_pesent_et_font_partir_les_mois(monkeypatch):
     ligne = moteur.Ligne(1, "S", "T", "A", "CDI", {"x": D(1)})
     a, b = moteur.PeriodeData((ligne,)), moteur.PeriodeData((ligne,))
     p = ch.PARTAGE
-    p.retenir(("j", 1), ("a",), a)
-    p.retenir(("j", 1), ("b",), b)
+    p.retenir(("j", 1), 0, ("a",), a)
+    p.retenir(("j", 1), 0, ("b",), b)
     poids = p._poids
     monkeypatch.setattr(ch, "_OCTETS_PAR_VALEUR", 1_000_000 // (poids + 10))  # plafond : poids + 10
     monkeypatch.setattr(settings, "RAPPORTS_CACHE_MO", 1)
     b.rubrique("x")
     assert p._poids == poids + 1 and ("a",) in p._mois
     moteur.retenir(b, "_essai", (), lambda: list(range(10)), len)
-    assert p.prendre(("j", 1), ("a",)) is ch._ABSENT  # parti : le poids dépassait le plafond
-    assert p.prendre(("j", 1), ("b",)) is b and p._poids == p._poids_mois[("b",)]
+    assert p.prendre(("j", 1), 0, ("a",)) is ch._ABSENT  # parti : le poids dépassait le plafond
+    assert p.prendre(("j", 1), 0, ("b",)) is b and p._poids == p._poids_mois[("b",)]
     moteur.retenir(moteur.PeriodeData((ligne,)), "_essai", (), lambda: [0] * 99, len)
     assert p._poids == p._poids_mois[("b",)]  # période non partagée : pas de poids suivi
 
 
-def test_valider_un_import_change_la_version(make_client):
+def test_valider_un_import_change_ses_seuls_mois(make_client):
     c = make_client(ADMIN)
     lot = c.post(f"{API}/imports", files={"fichier": ("d.xlsx", xlsx(donnees()), XLSX)}).json()
     v0 = version_validee()
     assert c.post(f"{API}/imports/{lot['id']}/valider").status_code == 200
-    assert version_validee() > (v0 or 0)
+    assert version_validee() == v0  # nouveaux salariés, sites, périodes : aucun autre mois
+    assert compteur(2026, 1) >= 1 and compteur(2026, 2) >= 1 and compteur(2026, 3) == 0
 
 
 def test_insertion_et_suppression_en_liste_changent_la_version(charge, db):  # noqa: F811
@@ -228,3 +244,154 @@ def test_tables_lues_par_les_rapports_jamais_sans_effet():
             "date_employes"}
     assert lues <= set(Base.metadata.tables)
     assert not lues & version.SANS_EFFET
+
+
+def importer(c, lignes):
+    lot = c.post(f"{API}/imports", files={"fichier": ("m.xlsx", xlsx(lignes), XLSX)}).json()
+    assert lot["statut"] == "pret", lot
+    assert c.post(f"{API}/imports/{lot['id']}/valider").status_code == 200
+
+
+def test_import_d_un_mois_ne_relit_que_ce_mois(charge, lectures):  # noqa: F811
+    jan = get(charge, "mensuel", annee=2026, mois=1).json()
+    fev = get(charge, "mensuel", annee=2026, mois=2).json()
+    v0 = version_validee()
+    mars = [ligne(MOIS="Mars", MATRICULE="E1", Noms="Ann", Service="SAV PL", **{BR: 1300}),
+            ligne(MOIS="Mars", MATRICULE="E5", Noms="Eve", Service="SAV PL", **{BR: 700})]
+    importer(charge, mars)
+    assert version_validee() == v0
+    lectures.clear()
+    assert get(charge, "mensuel", annee=2026, mois=1).json() == jan
+    assert get(charge, "mensuel", annee=2026, mois=2).json() == fev
+    assert D(get(charge, "mensuel", annee=2026, mois=3).json()["synthese"]["ms"]["m"]) == 2000
+    assert (2026, 1) not in lectures and (2026, 2) not in lectures and (2026, 3) in lectures
+
+
+def test_import_qui_remplace_un_mois_relit_ce_mois(charge, lectures):  # noqa: F811
+    jan = get(charge, "mensuel", annee=2026, mois=1).json()
+    get(charge, "mensuel", annee=2026, mois=2)
+    importer(charge, [ligne(MOIS="Février", MATRICULE="E1", Noms="Ann", Service="SAV PL",
+                            **{BR: 1200})])
+    lectures.clear()
+    assert get(charge, "mensuel", annee=2026, mois=1).json() == jan
+    assert D(get(charge, "mensuel", annee=2026, mois=2).json()["synthese"]["ms"]["m"]) \
+        == D(1200 + 2100 + 500)
+    assert lectures.count((2026, 2)) >= 1 and (2026, 1) not in lectures
+
+
+def test_annuler_un_import_relit_ses_mois(charge, db, lectures):  # noqa: F811
+    avant = get(charge, "mensuel", annee=2026, mois=2).json()
+    importer(charge, [ligne(MOIS="Février", MATRICULE="E1", Noms="Ann", Service="SAV PL",
+                            **{BR: 1200})])
+    get(charge, "mensuel", annee=2026, mois=2)
+    lot = db.scalar(select(LotImport.id).order_by(LotImport.id.desc()))
+    assert charge.post(f"{API}/imports/{lot}/annuler").status_code == 200
+    assert get(charge, "mensuel", annee=2026, mois=2).json() == avant
+
+
+def test_saisie_d_un_mois_ne_relance_que_ce_mois(charge, db, lectures):  # noqa: F811
+    ch.charger_periode(db, TOUT, 2026, 1)
+    ch.charger_periode(db, TOUT, 2026, 2)
+    db.rollback()
+    v0, c1, c2 = version_validee(), compteur(2026, 1), compteur(2026, 2)
+    saisie = db.scalar(select(ValeurSaisie).where(ValeurSaisie.indicateur == "ca"))
+    saisie.valeur = D("12000")
+    db.commit()
+    assert (version_validee(), compteur(2026, 1), compteur(2026, 2)) == (v0, c1 + 1, c2)
+    lectures.clear()
+    assert ch.charger_periode(db, TOUT, 2026, 1).ca == D("12000")
+    ch.charger_periode(db, TOUT, 2026, 2)
+    assert lectures == [(2026, 1)]
+
+
+def test_profil_change_tous_les_mois_le_nom_aucun(charge, db):  # noqa: F811
+    v0 = version_validee()
+    e1 = db.scalar(select(Salarie).where(Salarie.matricule == "E1"))
+    e1.nom = "Anne"
+    db.commit()
+    assert version_validee() == v0  # le nom n'est jamais lu par les rapports
+    e1.sexe = "F" if e1.sexe != "F" else "H"
+    db.commit()
+    assert version_validee() == v0 + 1
+    db.execute(update(Salarie).where(Salarie.id == e1.id).values(date_naissance=None))
+    db.commit()
+    assert version_validee() == v0 + 2
+
+
+def test_ajout_au_referentiel_sans_effet_modification_globale(charge, db):  # noqa: F811
+    v0 = version_validee()
+    db.add(Site(libelle="Zz Essai", type_site="agence"))
+    db.commit()
+    assert version_validee() == v0
+    db.scalar(select(Site).where(Site.libelle == "Zz Essai")).libelle = "Zz Essai 2"
+    db.commit()
+    assert version_validee() == v0 + 1
+
+
+def test_montant_en_liste_hors_portee_reste_global(charge, db):  # noqa: F811
+    v0 = version_validee()
+    db.execute(update(Montant).where(Montant.valeur == D(500)).values(valeur=D(501)))
+    db.commit()
+    assert version_validee() == v0 + 1
+
+
+def test_compteur_de_mois_plus_ancien_ni_servi_ni_retenu():
+    ligne_ = moteur.Ligne(1, "S", "T", "A", "CDI", {"x": D(1)})
+    x, y, z = (moteur.PeriodeData((ligne_,)) for _ in range(3))
+    p = ch.PARTAGE
+    p.retenir(("j", 1), 2, ("a",), x)
+    p.retenir(("j", 1), 1, ("a",), y)  # lu avant la dernière écriture du mois
+    assert p.prendre(("j", 1), 2, ("a",)) is x
+    assert p.prendre(("j", 1), 1, ("a",)) is ch._ABSENT
+    assert p.prendre(("j", 1), 3, ("a",)) is ch._ABSENT
+    poids = p._poids
+    p.retenir(("j", 1), 3, ("a",), z)  # mois réécrit : remplacé, poids repris
+    assert p.prendre(("j", 1), 3, ("a",)) is z and p._poids == poids
+    z.rubrique("x")
+    x.rubrique("x")  # l'ancienne période ne pèse plus
+    assert p._poids == poids + 1
+
+
+def test_prechauffage_au_demarrage_lit_les_derniers_mois(charge, lectures):  # noqa: F811
+    assert ch.PARTAGE.vide()
+    assert prechauffage.passe() == 2
+    assert sorted(lectures) == [(2026, 1), (2026, 2)]
+    lectures.clear()
+    get(charge, "mensuel", annee=2026, mois=2)
+    assert (2026, 2) not in lectures
+    assert prechauffage.passe() == 0  # rien n'a changé
+
+
+@pytest.mark.usefixtures("sans_secret")
+def test_prechauffage_relit_les_mois_changes_meme_perimetre(charge, db, make_client,  # noqa: F811
+                                                            lectures):
+    equip = make_client(EQUIP)
+    for m in (1, 2):
+        get(equip, "mensuel", annee=2026, mois=m)
+    saisie = db.scalar(select(ValeurSaisie).where(ValeurSaisie.indicateur == "ca"))
+    saisie.valeur = D("12000")
+    db.commit()
+    lectures.clear()
+    assert prechauffage.passe() == 1
+    assert lectures == [(2026, 1)]
+    lectures.clear()
+    get(equip, "mensuel", annee=2026, mois=1)
+    get(equip, "mensuel", annee=2026, mois=2)
+    assert lectures == []
+
+
+def test_periode_modifiee_en_liste_reste_globale(charge, db):  # noqa: F811
+    pid = db.scalar(select(Periode.id).where(Periode.mois == 2))
+    version.mois_ecrits(db, {pid})
+    v0 = version_validee()
+    db.execute(update(Periode).where(Periode.id == pid).values(mois=3))
+    db.commit()
+    assert version_validee() == v0 + 1
+
+
+def test_salarie_modifie_par_lignes_reste_global(charge, db):  # noqa: F811
+    e1 = db.scalar(select(Salarie.id).where(Salarie.matricule == "E1"))
+    v0 = version_validee()
+    db.execute(update(Salarie), [{"id": e1, "sexe": "F"}])
+    db.commit()
+    assert version_validee() == v0 + 1

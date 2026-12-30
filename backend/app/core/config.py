@@ -89,6 +89,10 @@ class Settings(BaseSettings):
     IMPORT_ZIP_MAX_ENTREES: int = 1000
     # Mémoire par processus des mois de paie retenus entre requêtes (rapports). 0 : coupé.
     RAPPORTS_CACHE_MO: int = 100
+    # Préchauffage de cette mémoire : toutes les N secondes, mois changés relus pour les mêmes
+    # périmètres ; au démarrage, derniers mois sans restriction. 0 : coupé.
+    RAPPORTS_PRECHAUFFAGE_S: int = 30
+    RAPPORTS_PRECHAUFFAGE_MOIS: int = 24
 
     @computed_field  # type: ignore[prop-decorator]
     @property

@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app import notifications
 from app.core.montants import ajouter, somme
+from app.db import version as version_donnees
 from app.imports import colonnes_paie, fichier, journal, paie
 from app.imports.lecture import Feuille, FichierIllisible, lire
 from app.imports.regles import (
@@ -1800,6 +1801,7 @@ def valider_lot(db: Session, user_id: int | None, lot_id: int, garder: set[Cle] 
 
     # archive puis remplacement par clé (période, salarié)
     pids = set(periodes[k] for k in cles_periodes)
+    version_donnees.mois_ecrits(db, pids)  # lignes, montants et saisies de ces seuls mois
     saisies.verrouiller_periodes(db, pids)
     sommes_avant = saisies.sommes_employes(db, pids)
     sids = {salaries[r.matricule.casefold()] for r in rows}
@@ -1879,6 +1881,7 @@ def annuler_lot(db: Session, user_id: int, lot_id: int, en_controle: bool = Fals
                                .where(SituationMensuelle.lot_import_id == lot.id)))
                 | set(db.scalars(select(LotImportPrecedent.periode_id)
                                  .where(LotImportPrecedent.lot_id == lot.id))))
+        version_donnees.mois_ecrits(db, pids)
         saisies.verrouiller_periodes(db, pids)
         sommes_avant = saisies.sommes_employes(db, pids)
         _annuler_valide(db, lot)

@@ -20,15 +20,19 @@ from app.api.salaries import router as salaries_router
 from app.api.synthese import router as synthese_router
 from app.core.config import settings
 from app.imports import dossier
+from app.kpi import prechauffage
 from app.security.contexte import MemeOrigineMiddleware, OrigineMiddleware
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Surveillance du dossier de paie : jamais lancée par les tests."""
+    """Surveillance du dossier de paie et préchauffage des rapports : jamais lancés par les
+    tests."""
     if settings.ENV != "test":
         dossier.demarrer()
+        prechauffage.demarrer()
     yield
+    prechauffage.arreter()
     dossier.arreter()
 
 

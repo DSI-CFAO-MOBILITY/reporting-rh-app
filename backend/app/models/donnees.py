@@ -121,3 +121,15 @@ class VersionDonnees(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     jeton: Mapped[str] = mapped_column(String(32))
     valeur: Mapped[int] = mapped_column(BigInteger)
+
+
+class VersionMois(Base):
+    """Compteur d'un mois : augmenté par toute transaction qui n'écrit que des lignes de ce mois
+    (`app.db.version`). Pas de ligne = 0 ; gardé si la période est supprimée (le compteur ne
+    revient jamais en arrière pour un même mois)."""
+
+    __tablename__ = "version_mois"
+
+    annee: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    mois: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    valeur: Mapped[int] = mapped_column(BigInteger)
