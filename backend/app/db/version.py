@@ -40,8 +40,8 @@ def _execution(etat: ORMExecuteState) -> None:
     if etat.is_insert or etat.is_update or etat.is_delete:
         _marquer(etat.session, {getattr(etat.statement.table, "name", None)})
     elif isinstance(etat.statement, TextClause) and not (
-            etat.statement.text.lstrip().upper().startswith(("SELECT", "WITH"))):
-        _marquer(etat.session, {None})  # SQL écrit à la main : table inconnue, version changée
+            etat.statement.text.lstrip().upper().startswith("SELECT")):
+        _marquer(etat.session, {None})  # SQL à la main, WITH compris : version changée
 
 
 @event.listens_for(Session, "before_commit")

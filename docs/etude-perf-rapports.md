@@ -38,7 +38,7 @@ Contrôle : 234 réponses (6 comptes, 4 périodes, filtres, comparaisons) identi
 
 ## Plafond estimé
 - Poids d'un mois = nombre de valeurs : montants, indicateurs et 2 par ligne de paie (la ligne et son total), saisies, cases vides. Chaque calcul retenu ensuite (rubriques, masse salariale, cumuls des axes, regroupements des blocs annuels) ajoute son propre nombre de valeurs au moment où il est posé (`moteur.retenir`, seul point de pose), et le plafond est contrôlé à ce moment-là.
-- Mesure (base locale, 40 mois, rapports annuel, charges et salariés sur 30 mois) : 20,1 Mo pour 117 759 valeurs, soit ~172 o par valeur. Retenu : 250 o (marge ~45 %), soit ~400 000 valeurs pour 100 Mo.
+- Mesure (base locale, 40 mois, rapports annuel, charges et salariés sur 30 mois) : 20,1 Mo pour 117 759 valeurs, soit ~171 o par valeur. Retenu : 250 o (marge ~45 %), soit ~400 000 valeurs pour 100 Mo.
 - Deux requêtes qui calculent la même valeur en même temps la comptent deux fois : l'estimation reste au-dessus du réel. Les calculs retenus s'appuient sur le verrou global de Python (une clé posée dans un dictionnaire l'est d'un seul coup) ; le registre des mois est sous verrou.
 
 ## Impacts
