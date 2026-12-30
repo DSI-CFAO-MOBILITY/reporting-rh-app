@@ -1,11 +1,11 @@
 // Carte d'un graphe mensuel de l'écran Graphes : portage à l'identique de CarteBanc (banc/cartesBanc.tsx, 15 formes validées),
 // avec l'objectif par mois, l'état vide, la comparaison A/B, la case « Choisir » de l'export, le volet « Voir les données »
 // et le cadre de chargement (maquette, carteGraphe() et grapheMois() en attente).
-import { Fragment, type ReactNode, useEffect, useId, useRef } from 'react'
+import { Fragment, type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef } from 'react'
 import {
   Area, Bar, CartesianGrid, Cell, ComposedChart, LabelList, Line, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts'
-import { useMontageDiffere } from '../../hooks/useMontageDiffere'
+import { DUREE_APPARITION, useMontageDiffere } from '../../hooks/useMontageDiffere'
 import { decimal2, entier, fcfa } from '../../lib/format'
 import { mouvementReduit } from '../../lib/mouvement'
 import ZoneDefilante from '../../v2/ZoneDefilante'
@@ -222,7 +222,7 @@ function construire(s: SpecGraphe, forme: Forme, anim: boolean, idGrad: string) 
       chiffre = <Chiffre v={Sg(fin)} d={`${dessus} mois sur ${ecarts.length}`} libelle={`${moisD} · ${fin >= 0 ? 'au-dessus' : 'en dessous'} de l’objectif`} bon={dessus * 2 >= ecarts.length} />
       legende = <Leg items={[['Au-dessus', C.vert, 'carre'], ['En dessous', C.rouge, 'carre']]} />
       corps = <ComposedChart data={ventes} margin={{ top: 16, right: 8, left: 0, bottom: 0 }}><CartesianGrid vertical={false} stroke={C.grille} /><XAxis {...axeX} /><YAxis {...axeY((v) => `${v > 0 ? '+' : ''}${Ax(v)}`, domEc)} />
-        <Tooltip content={bulleV} cursor={curseur} /><ReferenceLine y={0} stroke={C.navy} /><Bar dataKey="ecart" barSize={22} radius={4} isAnimationActive={anim}>{ventes.map((v) => <Cell key={v.m} fill={v.ecart >= 0 ? C.vert : C.rouge} />)}<LabelList dataKey="ecart" position="top" fontSize={12} fill={C.navy} formatter={(v: unknown) => `${(v as number) > 0 ? '+' : ''}${Et(v as number)}`} /></Bar></ComposedChart>
+        <Tooltip content={bulleV} cursor={curseur} /><ReferenceLine y={0} stroke={C.navy} className="g-zero" /><Bar dataKey="ecart" barSize={22} radius={4} isAnimationActive={anim}>{ventes.map((v) => <Cell key={v.m} fill={v.ecart >= 0 ? C.vert : C.rouge} />)}<LabelList dataKey="ecart" position="top" fontSize={12} fill={C.navy} formatter={(v: unknown) => `${(v as number) > 0 ? '+' : ''}${Et(v as number)}`} /></Bar></ComposedChart>
       break
     }
     // ---------- Style B : tableau de bord dense ----------
@@ -312,7 +312,7 @@ function construire(s: SpecGraphe, forme: Forme, anim: boolean, idGrad: string) 
       message = `${s.titre} : objectif atteint ${dessus} mois sur ${ecarts.length}`
       titre = `${s.titre} : écart à l’objectif${objC != null ? ` (${Ax(objC)})` : ''}`
       corps = <ComposedChart data={ventes} margin={{ top: 16, right: 8, left: 0, bottom: 0 }}><CartesianGrid vertical={false} stroke={C.grille} /><XAxis {...axeX} /><YAxis {...axeY((v) => `${v > 0 ? '+' : ''}${Ax(v)}`, domEc)} />
-        <Tooltip content={bulleV} cursor={curseur} /><ReferenceLine y={0} stroke={C.navy} /><Bar dataKey="ecart" barSize={24} isAnimationActive={anim}>{ventes.map((v) => <Cell key={v.m} fill={v.ecart >= 0 ? C.neutre : C.rouge} />)}<LabelList dataKey="ecart" position="top" fontSize={12} fill={C.muted} formatter={(v: unknown) => `${(v as number) > 0 ? '+' : ''}${Et(v as number)}`} /></Bar></ComposedChart>
+        <Tooltip content={bulleV} cursor={curseur} /><ReferenceLine y={0} stroke={C.navy} className="g-zero" /><Bar dataKey="ecart" barSize={24} isAnimationActive={anim}>{ventes.map((v) => <Cell key={v.m} fill={v.ecart >= 0 ? C.neutre : C.rouge} />)}<LabelList dataKey="ecart" position="top" fontSize={12} fill={C.muted} formatter={(v: unknown) => `${(v as number) > 0 ? '+' : ''}${Et(v as number)}`} /></Bar></ComposedChart>
       break
     }
   }
@@ -329,6 +329,14 @@ export function colonnesDonnees(s: SpecGraphe): { nom: string; vals: Val[] }[] {
   return cols
 }
 
+/** Ligne de base des barres : ligne zéro des graphes d'écart, sinon bas de la zone de tracé. */
+function ligneZero(el: HTMLElement) {
+  const z = el.querySelector('.g-zero .recharts-reference-line-line')
+  if (z) return Number(z.getAttribute('y1'))
+  const r = el.querySelector('clipPath rect')
+  return r ? Number(r.getAttribute('y')) + Number(r.getAttribute('height')) : el.clientHeight
+}
+
 export default function CarteGraphe({ spec, rapport = false, choix, donnees, gauche = false, remplir = false }: {
   spec: SpecGraphe
   rapport?: boolean // rapport PDF : montage immédiat, sans animation, sans pied ni volet
@@ -337,7 +345,19 @@ export default function CarteGraphe({ spec, rapport = false, choix, donnees, gau
   gauche?: boolean // carte de la colonne de droite : volet ouvert à sa gauche
   remplir?: boolean // hauteur donnée par le conteneur (détail d'un indicateur : même hauteur que le résumé), 240 px au moins
 }) {
-  const { zone, monte } = useMontageDiffere<HTMLElement>(rapport)
+  const scene = useRef<HTMLDivElement>(null)
+  const anim = !rapport && !mouvementReduit() && aDesDonnees(spec)
+  // Apparition jouée en CSS (graphes.css, « Apparition ») et non par Recharts : un montage voisin ne la saccade pas.
+  const jouer = useCallback(() => {
+    const el = scene.current
+    if (!el) return
+    el.style.setProperty('--y0', `${ligneZero(el)}px`)
+    el.classList.add('joue')
+    setTimeout(() => el.classList.remove('anim', 'joue'), DUREE_APPARITION + 100)
+  }, [])
+  const { zone, monte } = useMontageDiffere<HTMLElement>(rapport, anim ? jouer : undefined)
+  // Classe posée en DOM, jamais par React : un nouveau rendu ne l'efface pas. Tracé caché dès sa première image.
+  useLayoutEffect(() => { if (monte && anim) scene.current?.classList.add('anim') }, [monte])
   const uid = useId()
   const idVolet = `v${uid}`
   const bouton = useRef<HTMLButtonElement>(null)
@@ -373,8 +393,7 @@ export default function CarteGraphe({ spec, rapport = false, choix, donnees, gau
 
   const forme = formeEffective(spec)
   const style = forme[0] as 'a' | 'b' | 'c'
-  const anim = !rapport && !mouvementReduit()
-  const { titre, sous, chiffre, legende, corps, message } = construire(spec, forme, anim, `g${uid.replace(/:/g, '')}`)
+  const { titre, sous, chiffre, legende, corps, message } = construire(spec, forme, false, `g${uid.replace(/:/g, '')}`)
   const cols = ouvert ? colonnesDonnees(spec) : []
   const f = (v: Val) => (v == null ? '—' : spec.unite === 'fcfa' ? fcfa(v) : spec.unite === 'ratio' ? decimal2(String(v)) : entier(v))
 
@@ -391,7 +410,7 @@ export default function CarteGraphe({ spec, rapport = false, choix, donnees, gau
           {chiffre}
         </header>
         {legende && <div className="legende">{legende}</div>}
-        <div style={remplir ? { flex: 1, minHeight: H } : { height: H }}>{monte && <ResponsiveContainer width="100%" height="100%">{corps as React.ReactElement}</ResponsiveContainer>}</div>
+        <div ref={scene} className="g-scene" style={remplir ? { flex: 1, minHeight: H } : { height: H }}>{monte && <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: scene.current?.clientWidth || -1, height: scene.current?.clientHeight || -1 }}>{corps as React.ReactElement}</ResponsiveContainer>}</div>
       </div>
       {!rapport && donnees && (
         <div className="g-pied">

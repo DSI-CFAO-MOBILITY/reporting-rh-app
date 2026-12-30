@@ -162,3 +162,13 @@ h2.section.g-sec { margin-top: 28px; } .graphes .contexte + h2.section.g-sec, .g
 .perso-graphes-fixes h4 { margin: 0 0 var(--sp-1); font-size: var(--fs-sm); font-weight: 400; color: var(--muted); }
 .perso-graphes-fixes ul { display: grid; grid-template-columns: none; gap: 4px; padding-left: var(--sp-4); list-style: disc; font-size: var(--fs-sm); }
 @media (max-width: 560px) { .perso-edition ul { grid-template-columns: minmax(0, 1fr); } }
+
+/* Apparition des graphes (durées et courbe de Recharts) : jouée en CSS quand les montages visibles sont finis
+   (CarteGraphe, useMontageDiffere). « anim » cache le tracé dès sa première image, « joue » le révèle. */
+.g-scene.anim .recharts-bar-rectangles { transform-box: view-box; transform-origin: 0 var(--y0, 100%); transform: scaleY(0); }
+.g-scene.anim :is(.recharts-line, .recharts-area) { clip-path: inset(0 100% 0 0); }
+.g-scene.anim :is(.recharts-label-list, .recharts-line-dots) { opacity: 0; }
+.g-scene.joue .recharts-bar-rectangles { transform: none; transition: transform 400ms ease; }
+.g-scene.joue :is(.recharts-line, .recharts-area) { clip-path: inset(0); transition: clip-path 1500ms ease; }
+.g-scene.joue .recharts-label-list { opacity: 1; transition: opacity 200ms ease 400ms; }
+.g-scene.joue :is(.recharts-line, .recharts-area) :is(.recharts-label-list, .recharts-line-dots) { opacity: 1; transition: opacity 200ms ease 1500ms; }
