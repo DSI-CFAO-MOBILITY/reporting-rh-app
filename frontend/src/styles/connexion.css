@@ -20,6 +20,7 @@
 .login-page .field input:focus { outline: none; border-color: var(--red); box-shadow: var(--anneau-focus); }
 /* Connexion : formulaire sobre à gauche, panneau marine à droite (masse salariale en relief + usages) */
 @property --h { syntax: '<length>'; inherits: true; initial-value: 0px; }
+.login-page { --champ-bord: #8b90a3; } /* 3,2:1 sur blanc (WCAG 1.4.11) */
 .login-page { display: grid; grid-template-columns: minmax(440px, 5fr) 7fr; min-height: 100dvh; background: var(--paper); }
 .login-main { display: flex; flex-direction: column; gap: 32px; padding: clamp(24px, 4dvh, 40px) clamp(24px, 5vw, 72px); }
 .login-marque { display: flex; align-items: center; gap: 12px; }
@@ -32,7 +33,7 @@
 
 .login-vitrine { position: relative; display: flex; flex-direction: column; justify-content: center; padding: clamp(28px, 5dvh, 56px) clamp(28px, 4.5vw, 72px); overflow: hidden; color: #fff; background: radial-gradient(ellipse 70% 55% at 55% 38%, var(--navy-2) 0%, var(--navy) 70%); }
 .vit { display: flex; flex-direction: column; gap: clamp(18px, 3dvh, 28px); max-width: 640px; margin: 0 auto; width: 100%; }
-.vit-titre { margin: 0; max-width: 18ch; font-size: clamp(28px, 2.6vw, 40px); font-weight: 700; letter-spacing: -0.035em; line-height: 1.08; color: #fff; }
+.vit-titre { margin: 0; max-width: 24ch; font-size: clamp(28px, 2.6vw, 40px); font-weight: 700; letter-spacing: -0.035em; line-height: 1.08; color: #fff; }
 .vit-usages { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 32px; margin: 0; padding: 0; list-style: none; }
 .vit-usages li { display: flex; gap: 12px; align-items: flex-start; }
 .vit-usages svg { flex: none; margin-top: 1px; color: #ff4d5e; }
@@ -40,7 +41,7 @@
 .vit-usages p { margin: 4px 0 0; font-size: 13.5px; line-height: 1.5; color: #b9bdd6; }
 
 /* Scène : plateau incliné, colonnes en volume (5 faces), hauteur animée par --h */
-.vit-scene { position: relative; height: clamp(250px, 42dvh, 400px); perspective: 1600px; }
+.vit-scene { position: relative; height: clamp(230px, 34dvh, 330px); perspective: 1600px; }
 .vit-plateau { position: absolute; left: 50%; top: 52%; translate: -50% -50%; transform-style: preserve-3d; transform: rotateX(58deg) rotateZ(-34deg); border-radius: 10px; background: rgba(255, 255, 255, 0.035) repeating-linear-gradient(90deg, transparent 0 55px, rgba(255, 255, 255, 0.07) 55px 56px), repeating-linear-gradient(0deg, transparent 0 55px, rgba(255, 255, 255, 0.07) 55px 56px); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08); }
 .vit-col { position: absolute; transform-style: preserve-3d; transition: --h 1.1s cubic-bezier(0.3, 0.7, 0.2, 1); }
 .vit-col i { position: absolute; display: block; }
@@ -78,8 +79,11 @@
 .login-page .login-card--glass .field-aide { color: var(--muted); opacity: 1; }
 .login-card--glass .field { margin-bottom: 16px; }
 .login-card--glass .field label { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 600; color: var(--navy); }
-.login-card--glass .field input { width: 100%; padding: 11px 14px; border: 1.5px solid var(--rule-strong); border-radius: var(--radius); background: var(--paper); color: var(--ink); font-size: 15px; }
-.login-card--glass .field input::placeholder { color: var(--muted-2); }
+.login-card--glass .field input { width: 100%; padding: 11px 14px; border: 1.5px solid var(--champ-bord); border-radius: var(--radius); background: var(--paper); color: var(--ink); font-size: 15px; }
+.login-card--glass .field input::placeholder { color: var(--muted); }
+.login-card--glass .field input[aria-invalid='true'], .login-card--glass .field input[aria-invalid='true']:focus { border-color: var(--red-deep); }
+.login-page .field-erreur { margin: 6px 0 0; font-size: 13px; font-weight: 600; color: var(--red-deep); }
+.login-resume { display: none; }
 .login-card--glass .field input:focus { outline: none; border-color: var(--navy-3); box-shadow: 0 0 0 3px rgba(61, 68, 112, 0.16); }
 
 .login-input-wrap { position: relative; }
@@ -102,12 +106,32 @@
 
 /* Étroit : formulaire d'abord, les usages en dessous, sans la scène */
 @media (max-width: 900px) {
-  .login-page { grid-template-columns: 1fr; }
-  .login-main { gap: 28px; padding: 24px 20px 32px; }
+  /* minmax(0, …) : les deux panneaux côte à côte n'imposent plus leur largeur minimale (320 px tenus) */
+  .login-page { grid-template-columns: minmax(0, 1fr); }
+  .login-main { gap: 20px; padding: 24px 20px 28px; min-height: 100dvh; }
   .login-card--glass { margin: 0; }
-  .login-vitrine { padding: 32px 20px 40px; }
-  .vit-scene { display: none; }
-  .vit-titre { font-size: 26px; }
-  .vit-usages { grid-template-columns: 1fr; gap: 18px; }
+  /* Téléphone allégé : la vitrine laisse place à une phrase sous le formulaire */
+  .login-vitrine { display: none; }
+  .login-resume { display: block; margin: 0; font-size: 16px; line-height: 1.5; color: var(--muted); }
+  .login-pied { margin-top: auto; }
+  /* Texte 16 px (pas de zoom de Safari au toucher), cibles de 44 px au doigt */
+  .login-form-sub, .login-card--glass .field label, .login-card--glass .field input, .login-remember, .login-forgot,
+  .login-submit, .login-contact-note, .login-retour, .login-page .alert, .login-succes { font-size: 16px; }
+  .login-pied p { font-size: 14px; max-width: none; }
+  .login-page .field-erreur { font-size: 15px; }
+  .login-card--glass .field input, .login-submit { min-height: 48px; }
+  .login-input-toggle { width: 44px; height: 44px; right: 2px; }
+  .login-card--glass .login-input-wrap input { padding-right: 50px; }
+  .login-remember, .login-forgot { min-height: 44px; display: inline-flex; align-items: center; }
+  .login-remember input { width: 20px; height: 20px; }
+  .login-options { margin-bottom: 12px; }
 }
 
+
+/* Très étroit (320 px) : logo au-dessus du texte, pour garder le pied sur deux lignes */
+@media (max-width: 359px) { .login-pied { flex-direction: column; align-items: flex-start; gap: 8px; } }
+/* Textes équilibrés : titre aux lignes de même longueur, descriptions justifiées avec césure (ordinateur) */
+.vit-titre, .login-form-title { text-wrap: balance; }
+.vit-usages p { text-wrap: pretty; }
+@media (min-width: 1360px) { .vit-usages p { text-align: justify; } }
+.login-form-sub, .login-contact-note, .login-resume, .login-pied p { text-wrap: pretty; }

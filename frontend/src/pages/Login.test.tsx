@@ -37,7 +37,10 @@ test('affiche le formulaire et refuse un envoi vide', () => {
   rendu()
   expect(screen.getByRole('heading', { name: 'Connexion' })).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Se connecter' }))
-  expect(screen.getByRole('alert')).toHaveTextContent('Renseignez')
+  expect(connexion().getByLabelText('Adresse e-mail')).toHaveAttribute('aria-invalid', 'true')
+  expect(connexion().getByLabelText('Adresse e-mail')).toHaveAccessibleDescription('Entrez votre adresse e-mail.')
+  expect(connexion().getByLabelText('Mot de passe')).toHaveAccessibleDescription('Entrez votre mot de passe.')
+  expect(screen.queryByRole('alert')).toBeNull()
 })
 
 test('identifiants refusés : message dédié', async () => {
@@ -46,7 +49,7 @@ test('identifiants refusés : message dédié', async () => {
   fireEvent.change(connexion().getByLabelText('Adresse e-mail'), { target: { value: 'a@b.c' } })
   fireEvent.change(connexion().getByLabelText('Mot de passe'), { target: { value: 'x' } })
   fireEvent.click(screen.getByRole('button', { name: 'Se connecter' }))
-  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Identifiants invalides'))
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('L’adresse e-mail ou le mot de passe est incorrect'))
 })
 
 test('trop de tentatives : le message le dit au lieu de parler de panne', async () => {
@@ -92,7 +95,7 @@ test('le choix « Se souvenir de moi » est transmis à la connexion', async () 
   rendu()
   fireEvent.change(connexion().getByLabelText('Adresse e-mail'), { target: { value: 'a@b.c' } })
   fireEvent.change(connexion().getByLabelText('Mot de passe'), { target: { value: 'x' } })
-  fireEvent.click(connexion().getByLabelText('Se souvenir de moi'))
+  fireEvent.click(connexion().getByLabelText('Rester connecté 7 jours'))
   fireEvent.click(connexion().getByRole('button', { name: 'Se connecter' }))
   await waitFor(() => expect(appels(spy)).toHaveLength(1))
   expect(appels(spy)[0][1]).toEqual({ email: 'a@b.c', password: 'x', remember: true })
@@ -135,7 +138,7 @@ test('mot de passe oublié : bascule de panneau et message neutre', async () => 
   fireEvent.click(oubli().getByRole('button', { name: 'Envoyer le lien' }))
   await waitFor(() =>
     expect(screen.getByRole('status')).toHaveTextContent(
-      "Si un compte existe pour cette adresse, un lien de réinitialisation vient d'être envoyé.",
+      'Si un compte existe pour cette adresse, un e-mail avec le lien vient de partir.',
     ),
   )
   const [[url, corps]] = appels(spy)
@@ -150,6 +153,6 @@ test('mot de passe oublié : adresse vide refusée sans appel', () => {
   rendu()
   fireEvent.click(connexion().getByRole('button', { name: 'Mot de passe oublié ?' }))
   fireEvent.click(oubli().getByRole('button', { name: 'Envoyer le lien' }))
-  expect(screen.getByRole('alert')).toHaveTextContent('Renseignez votre adresse e-mail.')
+  expect(screen.getByRole('alert')).toHaveTextContent('Entrez votre adresse e-mail.')
   expect(appels(spy)).toHaveLength(0)
 })

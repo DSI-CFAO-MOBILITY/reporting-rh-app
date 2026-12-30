@@ -13,9 +13,10 @@ export default function PageConnexion({ children }: { children: ReactNode }) {
           <p>Reporting RH</p>
         </header>
         <div className="login-card login-card--glass">{children}</div>
+        <p className="login-resume">Reporting RH rassemble chaque mois les chiffres de paie, d’effectifs et de budget de CFAO Mobility.</p>
         <footer className="login-pied">
           <img src={`${base}images/cfao_logo.png`} alt="CFAO Mobility" />
-          <p>Accès réservé aux équipes RH et aux responsables de CFAO Mobility.</p>
+          <p>Réservée aux équipes RH et aux responsables de CFAO Mobility.</p>
         </footer>
       </main>
       <aside className="login-vitrine" aria-label="Ce que permet Reporting RH">

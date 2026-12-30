@@ -11,7 +11,7 @@ Se connecter, se repérer dans l'application, gérer son compte.
 | Élément | Rôle |
 |---|---|
 | Adresse e-mail et mot de passe | Vos identifiants. L'œil à droite affiche le mot de passe saisi. |
-| Se souvenir de moi | Garde la session ouverte sur cet ordinateur. À éviter sur un poste partagé. |
+| Rester connecté 7 jours | Garde la session ouverte 7 jours sur cet appareil. À éviter sur un poste partagé. |
 | Mot de passe oublié ? | Envoie un lien pour choisir un nouveau mot de passe. |
 | Lien reçu par e-mail | Invitation de l'administrateur RH : un seul usage, valable 14 jours. |
 

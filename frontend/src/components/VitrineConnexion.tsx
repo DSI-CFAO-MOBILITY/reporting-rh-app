@@ -10,10 +10,10 @@ const COTE = 36
 const hauteur = (e: number, m: number, t: number) => Math.round((26 + m * 9 + ((e * 37 + m * 53 + t * 29) % 41) - e * 6) * 1.3)
 
 const USAGES = [
-  { Icone: FileSpreadsheet, titre: 'Déposez la paie du mois', texte: 'Le fichier est contrôlé, les indicateurs se calculent seuls.' },
-  { Icone: UsersRound, titre: 'Suivez vos effectifs', texte: 'Entrées, sorties et répartition par entité, mois après mois.' },
-  { Icone: ChartColumnIncreasing, titre: 'Comparez au budget', texte: 'Les écarts du réalisé ressortent poste par poste.' },
-  { Icone: ShieldCheck, titre: 'Voyez votre périmètre', texte: 'Chacun ne consulte que son entité, et chaque accès est tracé.' },
+  { Icone: FileSpreadsheet, titre: 'Déposez la paie du mois', texte: 'Le fichier est vérifié, puis les indicateurs se calculent tout seuls.' },
+  { Icone: UsersRound, titre: 'Suivez vos effectifs', texte: 'Voyez chaque mois les entrées, les sorties et la répartition par entité.' },
+  { Icone: ChartColumnIncreasing, titre: 'Comparez au budget', texte: 'Chaque écart entre le budget et le réalisé ressort poste par poste.' },
+  { Icone: ShieldCheck, titre: 'Consultez votre périmètre', texte: 'Chacun ne voit que son entité, et chaque connexion est enregistrée.' },
 ]
 
 /** Panneau de droite de la connexion : masse salariale en relief (entités × mois) et ce que l'outil permet. */
@@ -54,7 +54,7 @@ export default function VitrineConnexion() {
           )}
         </div>
       </div>
-      <h2 className="vit-titre">La paie du mois, lue d'un coup d'œil.</h2>
+      <h2 className="vit-titre">Les chiffres RH de CFAO Mobility, chaque mois, au même endroit.</h2>
       <ul className="vit-usages">
         {USAGES.map(({ Icone, titre, texte }) => (
           <li key={titre}>
