@@ -42,3 +42,14 @@ Statuts : `corrigé`, `différé (raison)`, `rejeté (raison)`.
 ## Non vérifié (passe 1)
 - Chemin PostgreSQL de `_augmenter_mois` et deux validations simultanées : tests sur SQLite seulement. Différé : à jouer sur la pile PostgreSQL avant le déploiement.
 - Volume de production : à mesurer en production (`docs/etude-perf-rapports.md`, Reste).
+
+## Passe 2 (contre-revue de f990747)
+Les 13 écarts sont clos ; aucun écart nouveau sur les données. Corrigés ensuite (57-c) :
+
+| N° | Où | Classe | Correction | Statut |
+|---|---|---|---|---|
+| N1 | `backend/app/kpi/chargement.py` (`retenir`) | Ordre de départ inversé pour un mois relu | Un mois retenu remplacé garde sa place ; seul un mois nouveau préchauffé entre en tête de départ. Test | corrigé |
+| N2 | `backend/app/kpi/prechauffage.py` (docstring) | Doc différente du comportement | « Après un changement global, au plus N clés relues au premier tour ; les autres à la demande » | corrigé |
+| N3 | `backend/app/kpi/prechauffage.py` (`passe`) | Arrêt définitif sur un incident passager | `prechauffe` posé après la lecture, seulement si le mois a été lu sans écriture puis est parti faute de place ; erreur ou écriture : nouvel essai au tour suivant. Test | corrigé |
+
+Plafond de deux passes atteint : pas de troisième revue ; preuve par les tests (43) et les 234 réponses identiques.

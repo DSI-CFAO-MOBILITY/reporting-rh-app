@@ -227,9 +227,10 @@ class _Partage:
     au compteur de leur mois. Une version globale plus récente efface tout ; un compteur plus
     récent remplace ce seul mois ; une version ou un compteur plus ancien (requête commencée
     avant une écriture) n'est ni servi ni retenu. Au-delà du plafond, les mois demandés le moins
-    récemment partent ; un mois préchauffé (`demande=False`) entre en tête de départ, sans
-    déplacer ceux déjà demandés. L'heure de la dernière demande de chaque clé (`_vu`) survit à un
-    changement de version : le préchauffage ne relit que les clés demandées récemment.
+    récemment partent ; un mois préchauffé (`demande=False`) entre en tête de départ s'il est
+    nouveau, et garde sa place s'il remplace un mois retenu. L'heure de la dernière demande de
+    chaque clé (`_vu`) survit à un changement de version : le préchauffage ne relit que les clés
+    demandées récemment.
     Le poids d'un mois suit ses calculs retenus après coup (`peser`, via `moteur.retenir`).
     Lectures et écritures sous verrou ; les calculs retenus s'appuient sur le verrou global de
     Python (une clé posée dans un dictionnaire l'est d'un seul coup)."""
@@ -285,13 +286,20 @@ class _Partage:
                     return  # version dépassée
                 self._effacer()
                 self._version = v
-            if cle in self._mois:
+            if cle in self._mois:  # mois réécrit depuis : remplacé à la même place
                 if self._vmois[cle] >= vm:
                     return
-                self._retirer(cle)  # mois réécrit depuis : remplacé
-            self._mois[cle] = pd
-            if not demande:  # premier à partir : la mémoire pleine, il ne chasse que lui-même
-                self._mois.move_to_end(cle, last=False)
+                ancien = self._mois[cle]
+                self._poids -= self._poids_mois[cle]
+                if ancien is not None:
+                    self._cles.pop(id(ancien), None)
+                self._mois[cle] = pd
+                if demande:
+                    self._mois.move_to_end(cle)
+            else:
+                self._mois[cle] = pd
+                if not demande:  # premier à partir : la mémoire pleine, il ne chasse que lui
+                    self._mois.move_to_end(cle, last=False)
             self._vmois[cle] = vm
             self._poids_mois[cle] = 0
             if pd is not None:

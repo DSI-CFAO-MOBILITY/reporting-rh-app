@@ -550,3 +550,21 @@ def test_perimes_seulement_les_demandes_recentes():
     assert p.perimes(("j", 1), {(2026, 1): 0}, 3600) == []
     p._vu[b] -= 7200
     assert p.perimes(("j", 2), {}, 3600) == [a]  # b n'est plus demandé : oublié
+
+
+def test_mois_prechauffe_qui_remplace_garde_sa_place():
+    ligne_ = moteur.Ligne(1, "S", "T", "A", "CDI", {"x": D(1)})
+    x, y, z = (moteur.PeriodeData((ligne_,)) for _ in range(3))
+    p = ch.PARTAGE
+    a, b = (2026, 3, True, ()), (2026, 2, True, ())
+    p.retenir(("j", 1), 0, a, x)
+    p.retenir(("j", 1), 0, b, y)
+    p.retenir(("j", 1), 1, b, z, demande=False)  # import de février relu d'avance
+    assert list(p._mois) == [a, b] and p.prendre(("j", 1), 1, b) is z
+
+
+def test_prechauffage_a_vide_reessaye_apres_une_ecriture_pendant_la_lecture(charge, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(version, "fraiche", lambda *_a: (None, -1))
+    assert prechauffage.passe() == 1 and ch.PARTAGE.vide()
+    monkeypatch.undo()
+    assert prechauffage.passe() == 2  # nouvel essai au tour suivant
