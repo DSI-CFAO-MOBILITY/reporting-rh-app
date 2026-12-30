@@ -17,6 +17,7 @@ from app.api.pilotage import router as pilotage_router
 from app.api.rapports import router as rapports_router
 from app.api.reglages import router as reglages_router
 from app.api.salaries import router as salaries_router
+from app.api.support import router as support_router
 from app.api.synthese import router as synthese_router
 from app.core.config import settings
 from app.imports import dossier
@@ -57,6 +58,7 @@ app.include_router(auth_router, prefix=settings.API_PREFIX)
 app.include_router(admin_router, prefix=settings.API_PREFIX)
 app.include_router(synthese_router, prefix=settings.API_PREFIX)
 app.include_router(imports_router, prefix=settings.API_PREFIX)
+app.include_router(support_router, prefix=settings.API_PREFIX)
 app.include_router(periodes_router, prefix=settings.API_PREFIX)
 app.include_router(parametrage_router, prefix=settings.API_PREFIX)
 app.include_router(budgets_router, prefix=settings.API_PREFIX)

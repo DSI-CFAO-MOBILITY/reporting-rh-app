@@ -11,7 +11,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, undefer
 
 from app.core.config import settings
-from app.models.imports import CONSERVATION_MIN, FichierSource, ImportModification, LotImport
+from app.models.imports import (
+    CONSERVATION_MIN,
+    FichierSource,
+    ImportModification,
+    ImportRefus,
+    LotImport,
+)
 
 LOTS_TERMINES = ("valide", "annule", "rejete")
 
@@ -72,8 +78,10 @@ def purger(db: Session) -> tuple[int, int]:
     en_cours = select(LotImport.id).where(LotImport.statut.not_in(LOTS_TERMINES))
     modifs = db.execute(delete(ImportModification).where(
         ImportModification.cree_le < limite, ImportModification.lot_id.not_in(en_cours))).rowcount
+    db.execute(delete(ImportRefus).where(ImportRefus.recu_le < limite))
     gardes = select(LotImport.sha256).where(
-        (LotImport.statut.not_in(LOTS_TERMINES)) | (LotImport.cree_le >= limite))
+        (LotImport.statut.not_in(LOTS_TERMINES)) | (LotImport.cree_le >= limite)).union(
+        select(ImportRefus.sha256))  # refus encore dans la durée (les autres viennent d'être purgés)
     fichiers = db.execute(delete(FichierSource).where(
         FichierSource.recu_le < limite, FichierSource.sha256.not_in(gardes))).rowcount
     db.commit()

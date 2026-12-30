@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.security.policy import ACTIONS, MODELES, Portee, Principal, is_allowed
+from app.security.policy import ACTIONS, MODELES, SUPPORT, Portee, Principal, is_allowed
 from tests.conftest import PW, mot_de_passe_choisi
 from tests.identites import courriel
 
@@ -32,7 +32,8 @@ def super_client(db, make_client):
     admin = make_client(ADMIN)
     r = admin.post(f"{API}/users", json={"mot_de_passe_actuel": PW, 
         "email": courriel("super.test"), "nom": "Super", "password": PW,
-        "permissions": sorted(PERMS_SUPER), "portee": {"tout": True}})
+        # Envoi au support : l'administrateur RH ne l'a pas, il ne peut pas l'accorder.
+        "permissions": sorted(PERMS_SUPER - {SUPPORT}), "portee": {"tout": True}})
     assert r.status_code == 201, r.text
     mot_de_passe_choisi(db, courriel("super.test"))
     return make_client(courriel("super.test")), admin
@@ -78,6 +79,12 @@ def test_toute_route_d_ecriture_exige_une_action_d_ecriture():
 
     fichiers = sorted((Path(__file__).resolve().parents[1] / "app" / "api").glob("*.py"))
     assert len(fichiers) > 5
+    from app.api import support
+    src = ast.parse(Path(support.__file__).read_text(encoding="utf-8"))
+    garde = next(n for n in src.body if getattr(n, "name", "") == "_autoriser")
+    assert [(getattr(c.func, "id", ""), [a.value for a in c.args[1:]]) for c in ast.walk(garde)
+            if isinstance(c, ast.Call)] == [("authorize", ["support:envoi"]),
+                                            ("autoriser_originaux", [])]
     vues, fautives = set(), []
     for f in fichiers:
         for n in ast.parse(f.read_text(encoding="utf-8")).body:
@@ -88,6 +95,11 @@ def test_toute_route_d_ecriture_exige_une_action_d_ecriture():
                 continue
             if (f.name, n.name) == ("reglages.py", "ecrire_reglage"):
                 continue  # permission lue dans REGLAGES, vérifiée ci-dessous
+            if f.name == "support.py":  # envoi au support : sa propre permission, rien d'écrit
+                # `_autoriser` : authorize("support:envoi") puis accès aux originaux
+                appels = [getattr(c.func, "id", "") for c in ast.walk(n) if isinstance(c, ast.Call)]
+                assert "_autoriser" in appels and "authorize" not in appels, n.name
+                continue
             if (f.name, n.name) in PERSONNELLES:
                 vues.add((f.name, n.name))
                 continue

@@ -16,12 +16,12 @@ from app.api.rapports import _mensuel
 from app.core import heure
 from app.db.session import get_db
 from app.exports.formules import neutraliser
-from app.imports import coffre, dossier, garde, historique, service
+from app.imports import coffre, dossier, garde, historique, paie, service
 from app.imports.lecture import MAX_OCTETS, verifier_contenu, verifier_extension
 from app.imports.regles import BLOQUANT, cle_de, en_attente, groupe_de, nature_de
 from app.kpi.moteur import CA_INDIVIDUEL, MARGE_INDIVIDUELLE
 from app.models.donnees import Salarie
-from app.models.imports import FichierSource, ImportAnomalie, LotImport, StagingLigne
+from app.models.imports import FichierSource, ImportAnomalie, ImportRefus, LotImport, StagingLigne
 from app.security import audit
 from app.security.deps import current_principal, limite_fichiers
 from app.security.policy import Principal, authorize, is_allowed, masquer_noms
@@ -46,9 +46,15 @@ def creer_lot(
     # refusé (erreur levée avant toute validation).
     if len(contenu) <= MAX_OCTETS:
         coffre.ranger(db, nom, contenu, "manuel", p.user_id)
-    with garde.ANALYSES:
-        lot = service.analyser(db, p.user_id, nom, contenu, reprise, annee, mois,
-                               confirme=confirme and bool(annee and mois))
+    try:
+        with garde.ANALYSES:
+            lot = service.analyser(db, p.user_id, nom, contenu, reprise, annee, mois,
+                                   confirme=confirme and bool(annee and mois))
+    except HTTPException as e:
+        if _est_refus(e) and len(contenu) <= MAX_OCTETS:
+            db.rollback()
+            _garder_refus(db, nom, contenu, e.detail, p.user_id, annee, mois)
+        raise
     db.commit()
     try:
         notifications.lot_recu(db, lot, auteur_id=p.user_id)
@@ -56,6 +62,33 @@ def creer_lot(
         db.rollback()
         LOG.exception("Notification du lot %s impossible", lot.id)
     return service.lot_dict(lot)
+
+
+def _est_refus(e: HTTPException) -> bool:
+    """Vrai refus du fichier (422, ou 409 fichier illisible) ; une question posée avant l'import
+    (mois à confirmer, second fichier, reprise, fichier déjà importé) n'en est pas un."""
+    if e.status_code == 422:
+        return True
+    d = e.detail if isinstance(e.detail, dict) else {}
+    return e.status_code == 409 and (d.get("fichier") or {}).get("code") == "FICHIER_ILLISIBLE"
+
+
+def _garder_refus(db: Session, nom: str, contenu: bytes, detail, user_id: int,
+                  annee: int | None = None, mois: int | None = None) -> None:
+    """Envoi refusé : original au coffre et motif noté, pour une copie anonymisée au support
+    (docs/etude-copie-anonymisee.md). Un échec ici ne masque jamais le refus lui-même."""
+    motif = detail.get("message") if isinstance(detail, dict) else detail
+    periode = (annee, mois) if annee and mois else paie.mois_du_nom(nom)
+    try:
+        coffre.ranger(db, nom, contenu, "manuel", user_id)
+        db.add(ImportRefus(sha256=coffre.empreinte(contenu), nom=nom[:255],
+                           motif=str(motif or "Fichier refusé")[:500], auteur=user_id,
+                           annee=periode[0] if periode else None,
+                           mois=periode[1] if periode else None))
+        db.commit()
+    except Exception:
+        db.rollback()
+        LOG.exception("Original du fichier refusé non gardé")
 
 
 @router.get("/dossier")
@@ -88,7 +121,7 @@ def imports_a_traiter(p: Principal = Depends(current_principal), db: Session = D
     return service.a_traiter(db)
 
 
-def _autoriser_originaux(p: Principal) -> None:
+def autoriser_originaux(p: Principal) -> None:
     """Fichiers de paie (noms des salariés) : droit d'import, ou consultation avec les noms."""
     if not is_allowed(p, "import:write"):
         authorize(p, "import:read")
@@ -98,11 +131,24 @@ def _autoriser_originaux(p: Principal) -> None:
 @router.get("/historique")
 def historique_paie(p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     """Historique complet des fichiers de paie (imports manuels et dossier de paie)."""
-    _autoriser_originaux(p)
+    autoriser_originaux(p)
     lignes = historique.lister(db)
     audit.record(db, p.user_id, "lecture", "historique_paie", None, None, {"fichiers": len(lignes)})
     db.commit()
     return lignes
+
+
+@router.get("/historique/mois")
+def historique_du_mois(annee: int = Query(..., ge=2000, le=2100),
+                       mois: int = Query(..., ge=1, le=12),
+                       p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    """Tous les fichiers reçus pour un mois (paie, grilles, refusés), et les refus sans mois."""
+    autoriser_originaux(p)
+    vue = historique.du_mois(db, annee, mois)
+    audit.record(db, p.user_id, "lecture", "historique_paie", None, None,
+                 {"annee": annee, "mois": mois, "fichiers": len(vue["fichiers"])})
+    db.commit()
+    return vue
 
 
 def _telechargement(octets: bytes, nom: str) -> Response:
@@ -119,7 +165,7 @@ def original_source(source_id: int, p: Principal = Depends(current_principal),
                     db: Session = Depends(get_db)):
     """Fichier tel qu'il a été reçu (coffre), sous son nom d'origine ; refusé si l'empreinte ne
     correspond plus."""
-    _autoriser_originaux(p)
+    autoriser_originaux(p)
     s = db.get(FichierSource, source_id)
     if s is None:
         raise HTTPException(404, "Fichier introuvable")
@@ -266,7 +312,7 @@ def _sans_noms(lignes: list[dict]) -> list[dict]:
 def ligne(lot_id: int, num: int, p: Principal = Depends(current_principal),
           db: Session = Depends(get_db)):
     """Contenu lu d'une ligne du fichier, pour la montrer depuis une erreur."""
-    _autoriser_originaux(p)
+    autoriser_originaux(p)
     _lot(db, lot_id)
     return service.ligne_du_lot(db, lot_id, num)
 
@@ -343,7 +389,7 @@ def modifications(lot_id: int, p: Principal = Depends(current_principal),
                   db: Session = Depends(get_db)):
     """Journal du lot : lecture (n° 0) puis chaque choix, annulations comprises. Il cite les valeurs
     des lignes (noms, montants) : même droit que les originaux."""
-    _autoriser_originaux(p)
+    autoriser_originaux(p)
     _lot(db, lot_id)
     return service.modifications(db, lot_id)
 
@@ -361,7 +407,7 @@ def annuler_modification(lot_id: int, ordre: int, p: Principal = Depends(current
 @router.get("/{lot_id}/rapport.xlsx", dependencies=[Depends(limite_fichiers)])
 def rapport(lot_id: int, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     # Le rapport contient la feuille lue (noms des salariés) : mêmes droits que les originaux.
-    _autoriser_originaux(p)
+    autoriser_originaux(p)
     lot = _lot(db, lot_id)
     anos = list(db.scalars(select(ImportAnomalie).where(ImportAnomalie.lot_id == lot_id)
                            .order_by(ImportAnomalie.gravite, ImportAnomalie.num_ligne)))
@@ -413,7 +459,7 @@ def rapport(lot_id: int, p: Principal = Depends(current_principal), db: Session 
 @router.get("/{lot_id}/original")
 def original(lot_id: int, p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
     """Copie conforme du fichier reçu, lue au coffre ; refusée si l'empreinte ne correspond plus."""
-    _autoriser_originaux(p)
+    autoriser_originaux(p)
     lot = _lot(db, lot_id)
     if coffre.trouver(db, lot.sha256) is None:
         raise HTTPException(404, "Original introuvable")
@@ -433,7 +479,7 @@ def apercu(lot_id: int, p: Principal = Depends(current_principal), db: Session =
     """Effet de la validation : lignes nouvelles, modifiées (avant -> après), identiques. Noms,
     matricules et montants par salarié : même droit que les originaux ; CA et marge individuels
     seulement avec marge:read."""
-    _autoriser_originaux(p)
+    autoriser_originaux(p)
     res = service.apercu(db, lot_id)
     if not is_allowed(p, "marge:read"):
         for x in res["lignes"]:

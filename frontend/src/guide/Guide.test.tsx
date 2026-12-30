@@ -64,6 +64,7 @@ const Saisie = () => (
   <main>
     <div className="frise" />
     <table className="t-donnees-mois" />
+    <details className="volet-fichiers" open />
   </main>
 )
 const SaisieDonnees = () => (
@@ -100,17 +101,17 @@ test('1re connexion : accueil ; « Plus tard » le reporte sur le serveur et ref
   monter()
   await waitFor(() => expect(titre()).toBe('Bienvenue dans Reporting RH'))
   expect(screen.getByText('Vous consultez les rapports de votre périmètre.')).toBeInTheDocument()
-  expect(screen.getByText(/Visite : Budget réalisé, Graphes, Répartition des charges · 11 étapes · environ 2 minutes/)).toBeInTheDocument()
+  expect(screen.getByText(/Une courte visite vous montre les pages Budget réalisé, Graphes et Répartition des charges. Elle prend environ 2 minutes/)).toBeInTheDocument()
   expect(document.querySelector('.app')).toHaveProperty('inert', true)
   fireEvent.click(screen.getByRole('button', { name: 'Plus tard' }))
-  await waitFor(() => expect(envois).toContainEqual({ etat: 'reporte', v: 4 }))
+  await waitFor(() => expect(envois).toContainEqual({ etat: 'reporte', v: 5 }))
   expect(couche().classList.contains('vu')).toBe(false)
   expect(document.querySelector('.app')).toHaveProperty('inert', false)
   await waitFor(() => expect(couche().hidden).toBe(true))
 })
 
 test("visite déjà faite, ou ?sansguide : pas d'accueil", async () => {
-  serveur = { etat: 'fait', date: '15 déc. 2026', v: 4 }
+  serveur = { etat: 'fait', date: '15 déc. 2026', v: 5 }
   const { unmount } = monter()
   await waitFor(() => expect(screen.getByTestId('etat')).toHaveTextContent('fait 15 déc. 2026'))
   expect(couche().hidden).toBe(true)
@@ -125,7 +126,7 @@ test("visite déjà faite, ou ?sansguide : pas d'accueil", async () => {
 })
 
 test('guide de la page : étapes du chapitre, filtres repliés montrés, flèches, Échap rend le focus à Aide', async () => {
-  serveur = { etat: 'reporte', v: 4 }
+  serveur = { etat: 'reporte', v: 5 }
   monter()
   await waitFor(() => expect(screen.getByTestId('etat')).toHaveTextContent('à faire'))
   fireEvent.click(screen.getByText('Guide de cette page'))
@@ -158,7 +159,7 @@ test('guide de la page : étapes du chapitre, filtres repliés montrés, flèche
 })
 
 test('visite complète : passe sur Graphes puis Répartition, saute une cible absente, enregistre la visite faite', async () => {
-  serveur = { etat: 'reporte', v: 4 }
+  serveur = { etat: 'reporte', v: 5 }
   monter()
   await waitFor(() => expect(screen.getByTestId('etat')).toHaveTextContent('à faire'))
   fireEvent.click(screen.getByText('Guide complet'))
@@ -189,21 +190,21 @@ test('visite complète : passe sur Graphes puis Répartition, saute une cible ab
   fireEvent.click(screen.getByRole('button', { name: 'Terminer' }))
   await waitFor(() => expect(titre()).toBe('Visite terminée'))
   expect(screen.getByText('Budget réalisé, Graphes et Répartition des charges')).toBeInTheDocument()
-  await waitFor(() => expect(envois.at(-1)).toMatchObject({ etat: 'fait', v: 4 }))
+  await waitFor(() => expect(envois.at(-1)).toMatchObject({ etat: 'fait', v: 5 }))
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'C’est parti' })))
   expect(couche().classList.contains('vu')).toBe(false)
   expect(screen.getByTestId('etat').textContent).toMatch(/^fait /)
 })
 
 test("guide de la page sur un chapitre à plusieurs écrans : départ à l'écran ouvert, étapes précédentes accessibles", async () => {
-  serveur = { etat: 'fait', v: 4 }
+  serveur = { etat: 'fait', v: 5 }
   tousDroits = true
   monter('/admin/saisie/donnees')
   await waitFor(() => expect(screen.getByTestId('etat').textContent).toMatch(/^fait/))
   fireEvent.click(screen.getByText('Guide administration'))
   await waitFor(() => expect(titre()).toContain('Choisissez quoi saisir'))
   fireEvent.click(screen.getByRole('button', { name: 'Précédent' }))
-  await waitFor(() => expect(titre()).toContain('Complétez le mois'))
+  await waitFor(() => expect(titre()).toContain('Retrouvez les fichiers reçus'))
   expect(document.querySelector('.frise')).not.toBeNull() // retour sur la page du mois
 })
 

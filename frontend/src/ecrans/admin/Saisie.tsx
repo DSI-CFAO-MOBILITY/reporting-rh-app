@@ -12,8 +12,9 @@ import Puce from '../../v2/filtres/Puce'
 import Progressif, { Val } from '../../v2/Progressif'
 import { useChargement } from '../../v2/useChargement'
 import {
-  aRegler, auteurDe, de, doublon, EtatDossier, fichierCourant, HistoriquePaie, useDepot, useImportPaie, type Import, type Periode, type PublicationDemandee,
+  aRegler, auteurDe, de, doublon, EtatDossier, fichierCourant, useDepot, useImportPaie, type Import, type Periode, type PublicationDemandee,
 } from './importPaie'
+import HistoriqueMois from './HistoriqueMois'
 import { EnteteAdmin } from './liste'
 import ZoneDefilante from '../../v2/ZoneDefilante'
 import './admin.css'
@@ -444,7 +445,7 @@ export default function Saisie() {
             </div>
             </ZoneDefilante>
             {importer && ip.champ}
-            {voirFichiers && <HistoriquePaie fichiers={historique} charge={!!hist.data} dossierActif={!!fichiers.data?.actif} />}
+            {voirFichiers && <HistoriqueMois annee={annee} mois={mois} dossierActif={!!fichiers.data?.actif} />}
           </div>
         </Progressif>
         {depot}

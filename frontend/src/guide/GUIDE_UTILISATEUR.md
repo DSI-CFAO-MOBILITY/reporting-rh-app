@@ -120,6 +120,23 @@ Importer la paie, saisir à l'écran, tenir la liste des employés.
 
 > Un fichier refusé n'enregistre rien : corrigez, puis importez de nouveau.
 
+### Historique des fichiers de paie
+
+Sous la frise, le volet « Historique des fichiers de paie » liste les fichiers reçus pour le mois : qui l'a envoyé, quand, son statut et les modifications faites pendant le contrôle. Cliquez le nom d'un fichier pour télécharger l'original.
+
+### Partager au support
+<!-- droit: support:envoi -->
+
+Quand un import échoue sans explication claire, envoyez une copie anonymisée du fichier au support.
+
+1. Dans l'historique, cliquez « Partager » sur la ligne du fichier. Pour en envoyer plusieurs, cochez-les puis cliquez « Partager au support ».
+2. Ajoutez au besoin un fichier de l'ordinateur.
+3. Cliquez « Vérifier les copies » : noms, matricules et autres données personnelles sont remplacés. Vous pouvez télécharger les copies (.zip) pour les relire.
+4. Si le support a plusieurs adresses, retirez celles qui ne sont pas concernées. Il en reste toujours au moins une.
+5. Cliquez « Envoyer au support ». Le support peut vous répondre directement par e-mail.
+
+> Seules les copies anonymisées partent, jamais l'original. Rien n'est envoyé sans votre clic, et un envoi de plus de 7 Mo est refusé.
+
 ### Saisir à l'écran
 
 1. Choisissez les employés.

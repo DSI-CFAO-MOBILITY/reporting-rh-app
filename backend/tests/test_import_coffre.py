@@ -8,7 +8,7 @@ from sqlalchemy.exc import DatabaseError
 
 from app.core.config import settings
 from app.imports import coffre, dossier
-from app.models.imports import FichierSource, LotImport
+from app.models.imports import FichierSource, ImportRefus, LotImport
 from app.models.notifications import Notification
 from tests.test_import_dossier import ADMIN, deposer, etats, paie, recu  # noqa: F401
 from tests.test_import_paie import csv_bytes, employe, poser_poste
@@ -173,16 +173,19 @@ def test_fichier_refuse_range_a_part_et_admins_prevenus(paie, db, nom, taille, m
     assert n.titre == f"Fichier refusé : {nom}" and motif in n.texte.lower()
 
 
-def test_envoi_manuel_range_au_coffre_sauf_s_il_est_refuse(db, make_client):
+def test_envoi_manuel_range_au_coffre_meme_refuse(db, make_client):
     poser_poste(db)
     c = make_client(ADMIN)
-    r = c.post("/api/v1/imports", files={"fichier": ("export.csv", csv_bytes([employe()]), "text/csv")})
-    assert r.status_code == 422 and nb_sources(db) == 0  # mois introuvable : rien de lu, rien de gardé
+    r = c.post("/api/v1/imports", files={"fichier": ("export.csv", csv_bytes([employe()]) + b"\n", "text/csv")})
+    # Mois introuvable : refusé, mais l'original est gardé avec son motif (copie anonymisée au support).
+    assert r.status_code == 422 and nb_sources(db) == 1
+    refus = db.scalar(select(ImportRefus))
+    assert refus.nom == "export.csv" and refus.motif and db.scalar(select(LotImport)) is None
     contenu = csv_bytes([employe()])
     r = c.post("/api/v1/imports", files={"fichier": ("BrutFinal1026.csv", contenu, "text/csv")})
     assert r.status_code == 201
-    src = db.scalar(select(FichierSource))
-    assert (src.origine, src.recu_par is not None, src.nom) == ("manuel", True, "BrutFinal1026.csv")
+    src = db.scalar(select(FichierSource).where(FichierSource.nom == "BrutFinal1026.csv"))
+    assert (src.origine, src.recu_par is not None) == ("manuel", True)
     assert coffre.contenu(db, src.sha256) == contenu
 
 

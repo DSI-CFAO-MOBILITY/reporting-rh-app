@@ -29,7 +29,7 @@ SANS_EFFET = frozenset({
     # travail d'import (fichier, lignes en contrôle, anomalies, journal) : seule la validation
     # écrit les lignes de paie lues par les rapports
     "lot_import", "staging_ligne", "import_anomalie", "lot_import_precedent", "fichier_source",
-    "import_modification",
+    "import_modification", "import_refus",
     # comptes et périmètres : le périmètre fait partie de la clé d'un mois retenu, recalculé à
     # chaque requête ; un mois n'en dépend pas
     "utilisateur", "utilisateur_permission", "utilisateur_portee", "perimetre", "perimetre_regle",

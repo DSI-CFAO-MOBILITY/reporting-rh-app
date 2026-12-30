@@ -366,8 +366,7 @@ def contact_aide(principal: Principal = Depends(session_principal),
     """Destinataires du lien « Besoin d'aide » : le support applicatif pour un administrateur,
     les administrateurs RH actifs (ceux qui importent la paie) pour les autres."""
     if any(is_allowed(principal, d) for d in DROITS_ADMIN):
-        support = settings.SUPPORT_EMAIL
-        return {"support": True, "destinataires": [support] if support else []}
+        return {"support": True, "destinataires": mail.adresses(settings.SUPPORT_EMAIL)}
     if settings.AIDE_RH_EMAIL:  # boîte commune : aucune adresse personnelle n'est donnée
         return {"support": False, "destinataires": [settings.AIDE_RH_EMAIL]}
     actifs = db.scalars(select(Utilisateur).where(Utilisateur.actif.is_(True))

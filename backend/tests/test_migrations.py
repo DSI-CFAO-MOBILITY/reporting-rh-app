@@ -133,3 +133,42 @@ def test_0033_base_en_service_gardee(tmp_path, monkeypatch):
         assert c.execute(text("SELECT count(*) FROM salarie")).scalar() == 1
     command.upgrade(cfg, "head")
     eng.dispose()
+
+
+def test_0038_0039_droit_support_accorde_et_journalise(tmp_path, monkeypatch):
+    """Audit 58 n° 4 et m6 : le droit `support` ne va qu'aux comptes qui ont déjà l'accès à tous les
+    fichiers de paie avec les noms ; chaque ajout est inscrit au journal."""
+    url = f"sqlite+pysqlite:///{tmp_path / 'd.db'}"
+    monkeypatch.setattr(settings, "DATABASE_URL", url)
+    cfg = Config("alembic.ini")
+    command.upgrade(cfg, "0037")
+    eng = create_engine(url)
+    rh = ["nominatif", "marge", "import", "saisie", "referentiel", "comptes", "journal",
+          "consultation"]
+    comptes = {  # nom : (droits, portée tout)
+        "super": (["comptes", "consultation", "nominatif"], True),
+        "super_sans_noms": (["comptes", "consultation"], True),
+        "super_partiel": (["comptes", "consultation", "nominatif"], False),
+        "rh": (rh, True), "rh_partiel": (rh, False), "lecteur": (["consultation"], True)}
+    ids = {}
+    with eng.begin() as c:
+        for nom, (droits, tout) in comptes.items():
+            ids[nom] = c.execute(text(
+                "INSERT INTO utilisateur (email, nom, password_hash, actif, cree_le) "
+                "VALUES (:e, :n, 'x', 1, CURRENT_TIMESTAMP) RETURNING id"),
+                {"e": f"{nom}@exemple.invalid", "n": nom}).scalar()
+            for d in droits:
+                c.execute(text("INSERT INTO utilisateur_permission (utilisateur_id, permission) "
+                               "VALUES (:u, :p)"), {"u": ids[nom], "p": d})
+            c.execute(text("INSERT INTO utilisateur_portee (utilisateur_id, type) VALUES (:u, :t)"),
+                      {"u": ids[nom], "t": "tout" if tout else "service"})
+    command.upgrade(cfg, "0039")
+    with eng.connect() as c:
+        avec = {r[0] for r in c.execute(text(
+            "SELECT utilisateur_id FROM utilisateur_permission WHERE permission = 'support'"))}
+        journal = {(r[0], r[1]) for r in c.execute(text(
+            "SELECT entite_id, action FROM audit_event WHERE entite = 'utilisateur'"))}
+    assert avec == {ids["super"], ids["rh"]}
+    assert journal == {(str(ids["super"]), "droit_accorde"), (str(ids["rh"]), "droit_accorde")}
+    command.upgrade(cfg, "head")
+    eng.dispose()

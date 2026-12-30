@@ -20,6 +20,7 @@ class Permission:
 
 # Catalogue figé (docs/etude-droits.md §5) : seule son attribution est en base.
 LECTURE = "lecture"
+SUPPORT = "support"
 CATALOGUE: tuple[Permission, ...] = (
     Permission(LECTURE, "Consulter les rapports",
                "Toujours accordée, limitée aux données visibles du compte.",
@@ -50,6 +51,10 @@ CATALOGUE: tuple[Permission, ...] = (
                "Pages d'administration en lecture : fichiers reçus, anomalies, données saisies, "
                "paramétrage. Aucune modification possible.",
                frozenset({"import:read", "saisie:read", "referentiel:read"}), True),
+    Permission(SUPPORT, "Envoyer un fichier au support",
+               "Copie anonymisée d'un fichier reçu (noms remplacés, valeurs mélangées), envoyée à "
+               "l'adresse du support pour analyser un import qui échoue.",
+               frozenset({"support:envoi"}), True),
 )
 PERMISSIONS = {p.code: p for p in CATALOGUE}
 ACCORDABLES = tuple(p.code for p in CATALOGUE if p.code != LECTURE)
@@ -60,7 +65,7 @@ GESTION_COMPTES = "comptes"
 MODELES: dict[str, tuple[str, bool, frozenset[str]]] = {
     "admin": ("Administrateur RH", True, frozenset(ACCORDABLES)),
     "super": ("Super administrateur", True,
-              frozenset({"consultation", "nominatif", "marge", "comptes", "journal"})),
+              frozenset({"consultation", "nominatif", "marge", "comptes", "journal", SUPPORT})),
     "global": ("Lecteur global", True, frozenset({"nominatif", "marge"})),
     "perimetre": ("Lecteur de périmètre", False, frozenset()),
 }

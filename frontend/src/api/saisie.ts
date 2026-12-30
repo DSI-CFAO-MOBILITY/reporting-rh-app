@@ -231,6 +231,65 @@ export const useHistoriquePaie = (enabled = true) =>
     retry: queryRetry,
   })
 
+/** Ligne de l'historique d'un mois (serveur, `historique.du_mois`) : lot, envoi refusé ou fichier du dossier pas
+ *  encore lu ; `source` et `id` désignent le fichier pour la copie au support, `taille` celle de l'original. */
+export interface FichierMois {
+  source: 'lot' | 'refus' | 'fichier'
+  id: number
+  /** Original gardé au coffre ; absent pour un refus dont l'original n'a pas été gardé. */
+  source_id: number | null
+  lot_id: number | null
+  fichier: string
+  nom_origine: string
+  origine: 'manuel' | 'dossier'
+  auteur_id: number | null
+  auteur: string | null
+  recu_le: string | null
+  annee: number | null
+  mois: number | null
+  statut: StatutHistorique | 'refuse'
+  motif: string | null
+  nb_modifications: number
+  taille: number | null
+}
+
+export interface HistoriqueMois {
+  fichiers: FichierMois[]
+  /** Envois refusés dont le mois n'a pas pu être lu : montrés à part, quel que soit le mois. */
+  refus_sans_mois: FichierMois[]
+}
+
+export const useHistoriqueMois = (annee: number, mois: number, enabled = true) =>
+  useQuery({
+    queryKey: [...CLE_HISTORIQUE, 'mois', annee, mois],
+    queryFn: () => api<HistoriqueMois>(`/imports/historique/mois${qs({ annee, mois })}`),
+    enabled,
+    refetchOnMount: 'always',
+    refetchInterval: 60_000,
+    retry: queryRetry,
+  })
+
+/** Ligne du journal d'un lot (serveur, `service.modifications`), du plus ancien au plus récent. */
+export interface ModificationLot {
+  ordre: number
+  type: string
+  donnees: Record<string, unknown>
+  action: string
+  detail: string
+  annulee: boolean
+  auteur: number | null
+  auteur_nom: string
+  cree_le: string | null
+}
+
+export const useModificationsLot = (lot: number | null) =>
+  useQuery({
+    queryKey: ['saisie', 'modifications', lot],
+    queryFn: () => api<ModificationLot[]>(`/imports/${lot}/modifications`),
+    enabled: lot != null,
+    retry: queryRetry,
+  })
+
 /** Fichier tel qu'il a été reçu, sous son nom d'origine. */
 export const telechargerSource = (id: number, nom: string) => telecharger(`/imports/sources/${id}/original`, {}, nom)
 

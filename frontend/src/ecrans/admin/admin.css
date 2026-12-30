@@ -164,9 +164,9 @@ table.dense.t-feuille tbody tr.espace td, table.dense.t-feuille tbody tr.espace:
 .mobile .t-feuille th:first-child, .mobile .t-feuille td:first-child { position: static; }
 .mobile .t-feuille thead th.fg1 { position: sticky; top: 0; left: auto; }
 .mobile .t-feuille .fg2 { left: 0; max-width: 120px; }
-.toast-maquette { position: fixed; left: 50%; bottom: 24px; z-index: 60; max-width: min(560px, calc(100vw - 32px)); transform: translateX(-50%); padding: 10px 14px; background: var(--navy); color: #fff; font-size: var(--fs-sm); box-shadow: 0 6px 18px rgba(14,17,38,.25); animation: toast-entre var(--duree-moyenne) var(--courbe-entree); }
-@keyframes toast-entre { from { opacity: 0; transform: translate(-50%, 8px); } }
-.toast-maquette.sort { opacity: 0; transform: translate(-50%, 8px); transition: opacity var(--duree-courte) var(--courbe-sortie), transform var(--duree-courte) var(--courbe-sortie); }
+.toast-maquette { position: fixed; left: 0; right: 0; margin-inline: auto; width: fit-content; bottom: 24px; z-index: 60; max-width: min(560px, calc(100vw - 32px)); text-shadow: none; -webkit-font-smoothing: antialiased; padding: 10px 14px; background: var(--navy); color: #fff; font-size: var(--fs-sm); box-shadow: 0 6px 18px rgba(14,17,38,.25); animation: toast-entre var(--duree-moyenne) var(--courbe-entree); }
+@keyframes toast-entre { from { opacity: 0; transform: translateY(8px); } }
+.toast-maquette.sort { opacity: 0; transform: translateY(8px); transition: opacity var(--duree-courte) var(--courbe-sortie), transform var(--duree-courte) var(--courbe-sortie); }
 .fiche-admin .garde:not([hidden]) { animation: reveler var(--duree-moyenne) var(--courbe-entree) both; }
 details.volet-fichiers { interpolate-size: allow-keywords; }
 details.volet-fichiers::details-content { block-size: 0; overflow: clip; transition: block-size var(--duree-moyenne) var(--courbe-standard), content-visibility var(--duree-moyenne) allow-discrete; }
@@ -298,3 +298,142 @@ table.t-admin tr.nouvelle td { background: var(--success-soft, var(--paper-3)); 
 
 /* Lignes des listes de paramétrage : ≈ 35 px comme les autres tableaux (texte 22 px + 6 px de marge) */
 table.t-admin tbody td:not(.act) { padding-block: 6px; }
+
+/* Envoi au support : fiche du fichier choisi (étapes vérifier puis envoyer) */
+.fiche-support fieldset > p { margin: 0 0 8px; font-size: var(--fs-sm); color: var(--navy); }
+.fiche-support fieldset > p.avis { margin: 0 0 8px; }
+.support-infos { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 0; font-size: var(--fs-sm); }
+.support-infos dt { color: var(--muted); }
+.support-infos dd { margin: 0; color: var(--navy); overflow-wrap: anywhere; }
+.support-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; }
+.support-resume { margin-top: 10px; font-size: var(--fs-sm); color: var(--navy); }
+.support-resume p { margin: 0 0 4px; }
+.support-resume ul { margin: 0; padding-left: 18px; }
+.fiche-support .champ-f { margin-top: 4px; }
+.app .fiche-support textarea { width: 100%; min-height: 72px; padding: 8px 10px; border: 1px solid var(--rule-strong); background: var(--paper); font: inherit; color: var(--navy); resize: vertical; }
+.app .fiche-support textarea:disabled { background: var(--paper-3); color: var(--muted); }
+
+/* Volet : barre au-dessus du tableau (même hauteur au repos et en sélection : rien ne saute) */
+.hist-barre { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; min-height: 40px; margin: 0 0 8px; padding: 0 12px; box-sizing: border-box; }
+.hist-barre .note { color: var(--muted); font-size: var(--fs-sm); }
+.hist-barre.groupee { background: var(--navy); color: #fff; text-shadow: none; }
+.hist-barre.groupee .compte-sel { font-size: var(--fs-sm); font-weight: 600; margin-right: auto; }
+/* « Annuler » : le voile blanc de .app.fond-theme (.btn:not(.principal), 0,4,0) ne doit pas le recouvrir */
+.app.fond-theme .page .hist-barre.groupee .btn.lien { background: none; border-color: transparent; color: #fff; }
+.app.fond-theme .page .hist-barre.groupee .btn.lien:is(:hover, :focus-visible) { background: var(--navy-2); border-color: var(--navy-3); }
+/* Même voile sur le bouton « modifications » d'une ligne cochée : le fond de la ligne reste visible */
+.app.fond-theme .page table.t-hist tr.coche .btn.lien:not(:hover, :focus-visible) { background: none; border-color: transparent; }
+.hist-barre.groupee .btn:focus-visible { outline-color: #fff; }
+
+/* Tableau : colonne de cases, sous-lignes, ligne cochée, ligne de journal */
+table.t-hist { width: 100%; }
+table.t-hist .c-case { width: 1%; padding-right: 0; }
+table.t-hist input[type="checkbox"] { width: 16px; height: 16px; margin: 4px; accent-color: var(--navy); vertical-align: middle; }
+/* Case de l'en-tête marine dessinée en CSS : la case native ne montre pas l'état « en partie » sur fond foncé */
+table.t-hist thead input[type="checkbox"] { appearance: none; display: inline-grid; place-content: center; box-sizing: border-box; border: 2px solid #fff; border-radius: 0; background: transparent; cursor: pointer; }
+table.t-hist thead input[type="checkbox"]:is(:checked, :indeterminate) { background: #fff; }
+table.t-hist thead input[type="checkbox"]:checked::before { content: ""; width: 8px; height: 4px; margin-top: -2px; border: solid var(--navy); border-width: 0 0 2px 2px; transform: rotate(-45deg); }
+table.t-hist thead input[type="checkbox"]:indeterminate::before { content: ""; width: 8px; height: 2px; background: var(--navy); }
+table.t-hist thead input[type="checkbox"]:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+table.t-hist .tout-txt { display: none; }
+table.t-hist td { vertical-align: top; }
+table.t-hist td.c-meta { display: none; }
+table.t-hist .sous { display: block; margin-top: 2px; color: var(--muted); font-size: var(--fs-xs); white-space: normal; }
+table.t-hist .sous.err { color: var(--error); }
+table.t-hist tr.coche td { background: var(--info-soft); --muted: var(--navy-3); }
+table.t-hist tr.groupe td { padding-block: 2px; }
+table.t-hist tr.vide-mois td { color: var(--muted); }
+table.t-hist tr.journal td { padding: 0 12px 10px 44px; background: var(--paper-2); white-space: normal; }
+table.t-hist tr.journal:hover td { background: var(--paper-2); }
+.journal-liste { list-style: none; margin: 0; padding: 8px 0 0; display: grid; gap: 4px; font-size: var(--fs-sm); }
+.journal-liste li { display: grid; grid-template-columns: 140px 120px minmax(0, 1fr); gap: 12px; }
+.journal-liste .quand, .journal-liste .qui { color: var(--muted); }
+.journal-liste li.annulee .quoi { text-decoration: line-through; color: var(--muted); }
+.mods { min-height: 28px; }
+
+/* Dialogue de vérification : <dialog> natif, comme « Personnaliser » des Graphes (.perso-groupes, .perso-aide, .perso-pied) */
+.dlg-partage[open] { display: flex; flex-direction: column; }
+.dlg-corps { flex: 1 0 auto; display: grid; align-content: start; gap: 16px; }
+.dlg-corps .perso-aide { margin: 0; }
+.dlg-tete { display: grid; gap: 4px; }
+.dlg-partage h2 { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--navy); }
+.dlg-partage h2:focus { outline: none; }
+.dlg-dest { margin: 0; font-size: var(--fs-sm); }
+.dlg-dest b { color: var(--navy); }
+.dlg-dest .manque { color: var(--warning); font-weight: 600; }
+/* Adresses du support en badges, 3 par ligne (1 sur téléphone), nom tronqué par « … », croix à droite. */
+.dlg-badges { list-style: none; margin: 6px 0 2px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.dlg-badge { display: flex; align-items: center; gap: 2px; min-width: 0; min-height: 32px; padding: 0 2px 0 10px; background: var(--surface-sunken); border: 1px solid var(--rule); color: var(--navy); font-weight: 600; }
+.dlg-badge > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dlg-badge:only-child { padding-right: 10px; }
+.dlg-badge-x { flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted); cursor: pointer; }
+.dlg-badge-x:hover { background: var(--surface-hover); color: var(--navy); }
+.dlg-badge-x:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.dlg-badge-x:disabled { cursor: default; opacity: .5; }
+.dlg-dest > .btn.lien { padding-left: 0; }
+@media (max-width: 599px) { .dlg-badges { grid-template-columns: minmax(0, 1fr); } }
+.dlg-partage .avis { margin: 0; font-size: var(--fs-sm); }
+.dlg-bloc-tete { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 4px; }
+.dlg-bloc-tete h3 { margin: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--navy); }
+.dlg-bloc-tete .btn.lien, .dlg-liste li > .btn.lien { margin-right: -8px; }
+.dlg-bloc .perso-erreur { margin: 4px 0 8px; }
+.dlg-liste { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+.dlg-liste li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 8px 0; border-bottom: 1px solid var(--rule); font-size: var(--fs-sm); }
+.dlg-liste li.aucun { display: block; color: var(--muted); }
+.dlg-liste .f-nom { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
+.dlg-liste .cr-copie { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: var(--fs-xs); white-space: pre-line; }
+.dlg-liste .perso-erreur { grid-column: 1 / -1; margin: 0; }
+.dlg-verif { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; padding: 12px 16px; border: 1px solid var(--rule); background: var(--paper-2); }
+.dlg-verif .ok { color: var(--success); font-size: var(--fs-sm); }
+.dlg-champ { display: grid; gap: 4px; font-size: var(--fs-sm); font-weight: 600; color: var(--navy); }
+.dlg-champ textarea { min-height: 76px; padding: 6px 10px; border: 1px solid var(--rule-strong); border-radius: 0; font: inherit; font-weight: 400; color: var(--ink); resize: vertical; }
+.dlg-champ small { font-weight: 400; color: var(--muted); font-size: var(--fs-xs); }
+.dlg-envoi { margin: 0; }
+.dlg-pied { align-items: center; flex-wrap: wrap; }
+.dlg-pied .taille { margin-right: auto; color: var(--muted); font-size: var(--fs-sm); }
+.dlg-pied .taille.trop { color: var(--error); font-weight: 600; }
+@keyframes dlg-entre { from { opacity: 0; transform: translateY(8px); } }
+.dlg-partage[open] { animation: dlg-entre var(--duree-moyenne) var(--courbe-entree); }
+@media (prefers-reduced-motion: reduce) { .dlg-partage[open] { animation: none; } }
+
+/* Téléphone : chaque fichier devient une carte (case, nom, statut, date ; Partager en bas à droite) */
+@media (max-width: 599px) {
+  .zd.zd-plat > .defile { overflow-x: auto; overflow-y: visible; }
+  table.t-hist, table.t-hist thead, table.t-hist tbody { display: block; }
+  /* En-tête : seule la case « tout sélectionner » reste, avec son libellé, au-dessus des cartes */
+  table.t-hist thead tr { display: flex; }
+  table.t-hist thead th { display: none; }
+  table.t-hist thead th.c-case { display: block; width: 100%; padding: 4px 12px; }
+  table.t-hist thead .tout { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; cursor: pointer; }
+  table.t-hist .tout-txt { display: inline; font-weight: 600; }
+  /* Carte : nom et statut en tête, motif, date et origine dessous, modifications et Partager alignés en pied */
+  table.t-hist tbody tr { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; grid-template-areas: "case fich stat" ". motif motif" ". meta meta" ". mods act"; column-gap: 8px; align-items: start; padding: 12px; border-bottom: 1px solid var(--rule); }
+  table.t-hist.t-admin tbody td, table.t-hist.t-admin tbody td:not(.act) { display: block; padding: 0; border: 0; white-space: normal; }
+  table.t-hist tbody tr.coche { background: var(--info-soft); --muted: var(--navy-3); }
+  table.t-hist tbody tr.coche td { background: transparent; }
+  table.t-hist td.c-case { grid-area: case; }
+  table.t-hist td.c-case input[type="checkbox"] { margin: 2px 0 0; }
+  table.t-hist td.c-fichier { grid-area: fich; min-width: 0; }
+  /* Nom sur une ligne, coupé par « … » s'il dépasse */
+  table.t-hist td.c-fichier :is(.lien-fichier, .code-paie) { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+  table.t-hist td.c-fichier .lien-fichier .code-paie { display: inline; }
+  table.t-hist.t-admin tbody td:is(.c-date, .c-par):not(.act), table.t-hist td.c-fichier .sous { display: none; }
+  table.t-hist.t-admin tbody td.c-statut:not(.act) { display: contents; }
+  table.t-hist td.c-statut > :first-child { grid-area: stat; justify-self: end; }
+  table.t-hist td.c-statut > .sous.err { grid-area: motif; margin-top: 6px; }
+  table.t-hist.t-admin tbody td.c-meta:not(.act) { display: block; grid-area: meta; margin-top: 6px; color: var(--muted); font-size: var(--fs-xs); line-height: 1.5; }
+  table.t-hist td.c-meta .morceau { white-space: nowrap; }
+  table.t-hist td.c-mods { grid-area: mods; align-self: center; margin-top: 8px; }
+  table.t-hist td.c-mods .mods { padding-inline: 0; }
+  table.t-hist td.act { grid-area: act; align-self: center; width: auto; margin-top: 8px; }
+  /* Sans droit de partage : ni case ni bouton */
+  table.t-hist.sans-cases tbody tr { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "fich stat" "motif motif" "meta meta" "mods mods"; }
+  table.t-hist tr:is(.groupe, .journal, .vide-mois) { display: block; padding: 0; }
+  table.t-hist tr.groupe .grp { text-align: left; }
+  table.t-hist tr:is(.groupe, .vide-mois) td { padding: 4px 12px; }
+  table.t-hist tr.journal td { padding: 0 12px 10px; }
+  .journal-liste li { grid-template-columns: minmax(0, 1fr); gap: 0; padding-bottom: 6px; }
+  .perso-groupes.dlg-partage { width: 100%; max-width: none; height: 100%; max-height: none; border: 0; }
+  .dlg-pied .btn { flex: 1 1 auto; }
+  .dlg-pied .taille { flex-basis: 100%; }
+}

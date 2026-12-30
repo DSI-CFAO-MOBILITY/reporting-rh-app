@@ -119,6 +119,23 @@ class FichierSource(Base):
     contenu: Mapped[bytes] = deferred(mapped_column(LargeBinary, nullable=False))
 
 
+class ImportRefus(Base):
+    """Envoi manuel refusé (fichier illisible ou rejeté) : son original reste au coffre pour qu'une
+    copie anonymisée puisse être envoyée au support. Purgé avec les originaux."""
+
+    __tablename__ = "import_refus"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    sha256: Mapped[str] = mapped_column(String(64), index=True)
+    nom: Mapped[str] = mapped_column(String(255))
+    motif: Mapped[str] = mapped_column(String(500))
+    auteur: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    recu_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    # Mois de paie : celui choisi à l'envoi, sinon lu dans le nom (BrutFinalMMAA), sinon vide.
+    annee: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    mois: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
 class ImportModification(Base):
     """Journal d'un lot, en ajout seul : n° 0 = lecture du fichier (version 0), puis chaque choix
     de l'utilisateur. État courant = rejeu (`imports/journal.py`). Annuler = une ligne de plus.

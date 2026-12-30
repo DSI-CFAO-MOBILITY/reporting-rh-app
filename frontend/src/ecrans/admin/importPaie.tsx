@@ -1,14 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import ZoneDefilante from '../../v2/ZoneDefilante'
 import { ApiError } from '../../api/client'
-import { useMonId } from '../../auth/AuthContext'
 import {
-  annulerLot, CLE_HISTORIQUE, deciderFichier, envoyerFichier, telechargerSource, validerLot,
-  type DossierPaie, type FichierHistorique, type OptionFichier, type ProblemeFichier, type StatutHistorique,
+  annulerLot, CLE_HISTORIQUE, deciderFichier, envoyerFichier, validerLot,
+  type DossierPaie, type FichierHistorique, type OptionFichier, type ProblemeFichier,
 } from '../../api/saisie'
-import { dateCourte, MOIS, moisMin } from '../../lib/format'
-import Badge from '../../v2/Badge'
+import { dateCourte, moisMin } from '../../lib/format'
 
 /* Import de la paie sur « Renseigner des données » (maquette v2, E.saisie et « Import de la paie v2 ») :
    un geste (bouton de la ligne Paie ou fichier glissé sur la page), lecture par le serveur, puis une question
@@ -278,58 +275,6 @@ export function EtatDossier({ dossier, importer }: { dossier: DossierPaie | unde
   )
 }
 
-const STATUT: Record<StatutHistorique, string> = {
-  // Fichier du dossier pas encore lu : « En attente », comme la ligne Paie et la frise.
-  integre: 'Intégrée', remplace: 'Remplacé', en_attente: 'En attente', a_regler: 'À régler', annule: 'Annulé', non_lu: 'En attente',
-}
-
 /** Auteur d'un import manuel : « vous » pour le compte connecté. */
-export const auteurDe = (f: FichierHistorique, moi: number | undefined) =>
+export const auteurDe = (f: Pick<FichierHistorique, 'auteur_id' | 'auteur'>, moi: number | undefined) =>
   f.auteur_id != null && f.auteur_id === moi ? 'vous' : f.auteur ?? 'un administrateur'
-
-/** Volet « Historique des fichiers de paie » : chaque original reste téléchargeable, tel qu'il a été reçu. */
-export function HistoriquePaie({ fichiers, charge = true, dossierActif }: { fichiers: FichierHistorique[]; charge?: boolean; dossierActif: boolean }) {
-  const [erreur, setErreur] = useState<string | null>(null)
-  const moi = useMonId()
-  const telecharger = (f: FichierHistorique) => {
-    setErreur(null)
-    telechargerSource(f.source_id, f.nom_origine).catch((e: unknown) => setErreur(e instanceof Error ? e.message : 'Téléchargement impossible.'))
-  }
-  return (
-    <details className="volet-fichiers">
-      <summary>Historique des fichiers de paie {charge ? `(${fichiers.length})` : <span className="attend" aria-hidden="true" />}</summary>
-      <div>
-        {erreur && <p className="avis" role="alert"><span>{erreur}</span></p>}
-        {fichiers.length === 0 ? (
-          <p className="t-neutre">Aucun fichier de paie reçu pour l’instant.</p>
-        ) : (
-          <ZoneDefilante nom="Fichiers de paie reçus">
-          <div className="defile">
-            <table className="dense t-admin">
-              <thead><tr><th>Fichier enregistré</th><th>Nom d’origine</th><th>Arrivé par</th><th>Reçu le</th><th>Mois de paie</th><th>Statut</th></tr></thead>
-              <tbody>
-                {fichiers.map((f) => (
-                  <tr key={`${f.source_id}-${f.lot_id ?? 'non-lu'}`}>
-                    <td>
-                      <button type="button" className="lien-fichier" onClick={() => telecharger(f)} title="Télécharger le fichier tel qu’il a été reçu (contenu non vérifié)">
-                        <code className="code-paie">{f.fichier}</code>
-                      </button>
-                    </td>
-                    <td className="t-neutre">{f.nom_origine === f.fichier ? '—' : f.nom_origine}</td>
-                    <td>{f.origine === 'dossier' ? 'Dossier de paie' : `Import par ${auteurDe(f, moi)}`}</td>
-                    <td>{f.recu_le ? dateCourte(f.recu_le) : '—'}</td>
-                    <td>{f.annee && f.mois ? `${MOIS[f.mois - 1]} ${f.annee}` : <span className="t-neutre">Non lu</span>}</td>
-                    <td><Badge texte={STATUT[f.statut]} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          </ZoneDefilante>
-        )}
-        {fichiers.length > 0 && <p className="note-bas">Un fichier téléchargé est une copie exacte de celui reçu, sans aucune vérification : dans Excel, n’acceptez pas d’activer le contenu ni les liens externes si on vous le propose.</p>}
-        {dossierActif && <p className="note-bas">Un fichier déposé dans le dossier de paie est lu puis retiré du dossier : il est gardé, tel quel, dans l’application.</p>}
-      </div>
-    </details>
-  )
-}

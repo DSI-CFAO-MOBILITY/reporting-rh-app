@@ -187,7 +187,7 @@ export default function BarreApp() {
                         <a href="#" onClick={(e) => lancer(e, () => guide.lancerPage(page.chap))}>
                           <span className="ga-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3" /></svg></span>
                           <b>Guide de cette page</b>
-                          <small>{page.chap} · {page.etapes.length} étapes · {dureeVisite(page.etapes.length)}</small>
+                          <small>{page.chap} · environ {dureeVisite(page.etapes.length)}</small>
                         </a>
                       </li>
                     )}
@@ -195,7 +195,7 @@ export default function BarreApp() {
                       <a href="#" onClick={(e) => lancer(e, guide.lancerVisite)}>
                         <span className="ga-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z" /><path d="M9 4v14M15 6v14" /></svg></span>
                         <b>Guide complet</b>
-                        <small>{chapitres(toutes).length} pages · {toutes.length} étapes · {guide.faite ? `fait le ${guide.date}` : 'à faire'}</small>
+                        <small>{chapitres(toutes).length} pages · {guide.faite ? `fait le ${guide.date}` : 'à faire'}</small>
                       </a>
                     </li>
                   </ul>

@@ -1,13 +1,13 @@
 from sqlalchemy import select
 
 from app.models.auth import Utilisateur
-from app.security.policy import ACCORDABLES
+from app.security.policy import MODELES
 from tests.conftest import PW, mot_de_passe_choisi
 from tests.identites import DOMAINE, courriel
 
 API = "/api/v1"
 ADMIN = courriel("admin")
-ADMIN_DROITS = {"permissions": list(ACCORDABLES), "portee": {"tout": True}}
+ADMIN_DROITS = {"permissions": sorted(MODELES["admin"][2]), "portee": {"tout": True}}
 GLOBAL_DROITS = {"permissions": ["nominatif", "marge"], "portee": {"tout": True}, "mot_de_passe_actuel": PW}
 
 

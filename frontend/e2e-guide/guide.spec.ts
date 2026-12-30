@@ -321,15 +321,15 @@ ecran('readme', async (page) => {
   await page.goto('charges')
   await image(page.getByRole('region', { name: 'Indicateurs par groupe' }))
   await page.goto('aide')
-  await image(page.getByRole('navigation', { name: 'Sommaire du guide' }))
+  await image(page.getByRole('navigation', { name: 'Chapitres' }))
 })
 
 // ── PDF complet (compte administrateur : toutes les sections) ──
 
 ecran('pdf', async (page) => {
   await entrer(page, 'admin')
-  await page.goto('aide')
-  await expect(page.getByRole('navigation', { name: 'Sommaire du guide' })).toBeVisible()
+  await page.goto('aide?sansguide')
+  await expect(page.getByRole('navigation', { name: 'Chapitres' })).toBeVisible()
   await page.evaluate(async () => {
     const images = [...document.images]
     images.forEach((i) => { i.loading = 'eager' })

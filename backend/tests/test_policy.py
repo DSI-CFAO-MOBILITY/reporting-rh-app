@@ -54,7 +54,7 @@ def test_ressource_hors_perimetre():
 def test_catalogue_ecritures_exigent_tout():
     exigent = {c for c, p in PERMISSIONS.items() if p.portee_tout}
     assert exigent == {"marge", "import", "saisie", "referentiel", "comptes", "journal",
-                       "consultation"}
+                       "consultation", "support"}
 
 
 def test_perimetres_alignes_sur_les_services(db):

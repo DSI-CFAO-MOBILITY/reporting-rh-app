@@ -27,6 +27,7 @@ from app.security.passwords import check_password, hash_password
 from app.security.policy import (
     ACCORDABLES,
     PERMISSIONS,
+    SUPPORT,
     Principal,
     Resource,
     actions_ouvertes,
@@ -183,7 +184,9 @@ def _actions(u: Utilisateur) -> frozenset[str]:
     return actions_ouvertes(q.permissions, q.portee.tout)
 
 
-TOUTES_ACTIONS = actions_ouvertes(frozenset(ACCORDABLES), True)
+# « Tous les droits » : ceux de l'administrateur RH, envoi au support mis à part (un compte RH
+# créé avant la révision 0039 compte toujours, avec ou sans ce droit).
+TOUTES_ACTIONS = actions_ouvertes(frozenset(ACCORDABLES) - {SUPPORT}, True)
 
 
 def _est_admin_actif(u: Utilisateur) -> bool:
@@ -221,17 +224,28 @@ def _exiger_autre_admin(db: Session, u: Utilisateur) -> None:
         raise HTTPException(409, "Il doit rester au moins un compte actif qui a tous les droits")
 
 
-def _borner_droits(p: Principal, permissions: list[str], tout: bool) -> None:
+# L'envoi au support copie des fichiers de paie : il exige aussi l'accès à ces fichiers avec les
+# noms, vérifié à chaque appel (api/support.py). L'administrateur RH garde la main sur un compte
+# qui a ce droit (le modifier, le désactiver, le lui retirer), sans pouvoir le donner.
+ACTIONS_SUPPORT = PERMISSIONS[SUPPORT].actions
+
+
+def _borner_droits(p: Principal, permissions: list[str], tout: bool,
+                   u: Utilisateur | None = None) -> None:
     """On n'accorde que ce qu'on a : sinon un compte qui gère les comptes contournerait
-    ses propres limites en créant ou modifiant un second compte."""
-    if not actions_ouvertes(frozenset(permissions), tout) <= actions_ouvertes(p.permissions,
-                                                                             p.portee.tout):
+    ses propres limites en créant ou modifiant un second compte. Seule exception : le droit
+    d'envoi au support qu'a déjà le compte modifié peut lui être laissé."""
+    permis = actions_ouvertes(p.permissions, p.portee.tout)
+    if u is not None:
+        permis |= _actions(u) & ACTIONS_SUPPORT
+    if not actions_ouvertes(frozenset(permissions), tout) <= permis:
         raise HTTPException(403, "Vous ne pouvez accorder que des droits que vous avez")
 
 
 def _exiger_droits_inclus(p: Principal, u: Utilisateur) -> None:
-    """Un compte qui a des droits que l'on n'a pas ne se modifie ni ne se supprime."""
-    if not _actions(u) <= actions_ouvertes(p.permissions, p.portee.tout):
+    """Un compte qui a des droits que l'on n'a pas ne se modifie ni ne se supprime
+    (l'envoi au support mis à part)."""
+    if not _actions(u) - ACTIONS_SUPPORT <= actions_ouvertes(p.permissions, p.portee.tout):
         raise HTTPException(403, "Ce compte a des droits que vous n'avez pas")
 
 
@@ -340,7 +354,7 @@ def update_user(
         perms = body.permissions if body.permissions is not None else avant["permissions"]
         portee = body.portee or PorteeIn(**avant["portee"])
         _check_droits(db, perms, portee)
-        _borner_droits(p, perms, portee.tout)
+        _borner_droits(p, perms, portee.tout, u)
     if (body.notif_depot is False and u.id == p.user_id
             and not notifications.depot_coupable_par_soi(u)):
         raise HTTPException(409, "Les mails de dépôt se coupent depuis un autre compte qui gère "

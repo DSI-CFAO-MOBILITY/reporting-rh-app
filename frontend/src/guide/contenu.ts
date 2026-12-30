@@ -165,6 +165,14 @@ const CH_ADMIN: Chapitre = {
       texte: 'Chaque ligne correspond à une source de données, avec son état. Pour la paie, importez le fichier puis contrôlez-le. Pour les autres lignes, cliquez sur le bouton de la ligne pour saisir les chiffres.',
     },
     {
+      ecran: 'saisie', cible: '.volet-fichiers', titre: 'Retrouvez les fichiers reçus',
+      texte: 'L’historique liste les fichiers de paie reçus pour le mois, avec leur statut et les modifications faites pendant le contrôle. Cliquez sur le nom d’un fichier pour télécharger l’original.',
+      puces: [
+        'Un import échoue sans explication claire ? Cliquez sur <b>Partager</b> pour envoyer une copie anonymisée du fichier au support.',
+        'Pour envoyer plusieurs fichiers, cochez-les puis cliquez sur <b>Partager au support</b>.',
+      ],
+    },
+    {
       ecran: 'saisieDonnees', cible: '.recap-arbre', titre: 'Choisissez quoi saisir',
       texte: 'Chaque carte correspond à un type de chiffres du mois : résultats, objectifs, budgets. Cliquez sur une carte pour afficher son tableau.',
     },
@@ -184,7 +192,7 @@ const chapitre = (c: Chapitre): Etape[] => c.etapes.map((e) => ({ ecran: c.ecran
 const VISITE: Etape[] = [CH_BUDGET, CH_GRAPHES, CH_CHARGES, CH_INDIVIDUEL, CH_ADMIN].flatMap(chapitre)
 
 /** Version du contenu : la changer repropose la visite (point rouge sur Aide). */
-export const GUIDE_V = 4
+export const GUIDE_V = 5
 
 /** Étapes de la visite ; l'étape propre au bureau est retirée d'avance en mobile, le chapitre Individuel
  *  sans le droit nominatif, Administration sans accès à l'administration (comme leurs onglets). */

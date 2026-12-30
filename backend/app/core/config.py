@@ -66,7 +66,7 @@ class Settings(BaseSettings):
     SMTP_TLS: bool = True
     # Recette : seules adresses (virgules) autorisées à recevoir un e-mail. Vide : aucune limite.
     MAIL_DESTINATAIRES_AUTORISES: str = ""
-    # Adresse du support applicatif, proposée aux administrateurs dans le menu Aide. Vide : aucune.
+    # Adresse(s) du support applicatif (virgules) : menu Aide et copies anonymisées. Vide : aucune.
     SUPPORT_EMAIL: str = ""
     # Boîte commune RH proposée aux autres utilisateurs dans le menu Aide. Vide : les adresses
     # des administrateurs RH actifs (ceux qui importent la paie) sont données à la place.

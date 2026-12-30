@@ -77,3 +77,29 @@ def test_depot_a_corriger_donne_le_bilan_par_groupe():
     assert "Colonne 0 : valeur manquante" in c.html and "Colonne 5" not in c.html
     assert "Et 2 autres types de problème" in c.html
     assert ">Accéder et corriger</a>" in c.html
+
+
+def test_support_copies_sans_bouton_et_echappe():
+    # Ni nom de fichier reçu ni motif : le nom d'un fichier peut citer un salarié (audit 58).
+    f = {"copie": "copie_1.csv", "etat": "<Rejeté>",
+         "changements": "3 cellules remplacées, 9 cellules mélangées.\nEn-tête ligne 1 ; colonnes remplacées : Nom."}
+    c = mail_modeles.support_copies([f], "Awa <Diallo>", "awa@exemple.invalid", "Ligne 1\nLigne 2")
+    assert c.sujet == f"{settings.APP_NAME} : copie anonymisée à analyser"
+    assert "&lt;Rejeté&gt;" in c.html and "<Rejeté>" not in c.html and "Awa &lt;Diallo&gt;" in c.html
+    assert "Ligne 1<br>Ligne 2" in c.html and "En-tête ligne 1" in c.html and "copie_1.csv" in c.html
+    assert "Copiez ce lien" not in c.html and "ne pas y répondre" not in c.html  # ni bouton ni « no reply »
+    assert "{" not in c.html.split("<body", 1)[1]
+    assert "copie_1.csv : <Rejeté>" in c.texte
+    deux = mail_modeles.support_copies([f, f], "Awa", "", "")
+    assert deux.sujet.endswith("2 copies anonymisées à analyser") and "Son message" not in deux.texte
+    assert "par Awa." in deux.texte
+
+
+def test_autres_messages_gardent_bouton_et_pied():
+    c = mail_modeles.reinitialisation("https://x/r", 30)
+    assert "Copiez ce lien" in c.html and "merci de ne pas y répondre" in c.html
+
+
+def test_reponse_dirigee_vers_l_expediteur():
+    assert mail._message("a@b.c", "s", "t", None, repondre_a="moi@b.c")["Reply-To"] == "moi@b.c"
+    assert mail._message("a@b.c", "s", "t", None)["Reply-To"] is None

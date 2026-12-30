@@ -72,6 +72,20 @@ GABARIT = """\
 
         <tr><td style="padding:6px 32px 8px">{bloc}</td></tr>
 
+{action}        <tr><td style="padding:16px 32px 22px;background:{fond_doux};border-top:1px solid {trait}">
+          <p style="font-size:12px;line-height:1.5;color:{gris};margin:0 0 6px">{securite}</p>
+          <p style="font-size:11px;line-height:1.5;color:{gris_clair};margin:0">{appli} · CFAO. {pied}</p>
+        </td></tr>
+
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>"""
+
+
+# Bouton et lien de secours, absents d'un message sans action à mener dans l'application.
+ACTION = """\
         <tr><td align="center" style="padding:20px 32px 6px">
           <!--[if mso]>
           <v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="{url}" style="height:46px;v-text-anchor:middle;width:300px" arcsize="17%" stroke="f" fillcolor="{rouge}">
@@ -92,16 +106,7 @@ GABARIT = """\
           <p style="font-size:12px;line-height:1.5;margin:0;word-break:break-all"><a href="{url}" style="color:{marine}">{url_lisible}</a></p>
         </td></tr>
 
-        <tr><td style="padding:16px 32px 22px;background:{fond_doux};border-top:1px solid {trait}">
-          <p style="font-size:12px;line-height:1.5;color:{gris};margin:0 0 6px">{securite}</p>
-          <p style="font-size:11px;line-height:1.5;color:{gris_clair};margin:0">{appli} · CFAO. Message automatique, merci de ne pas y répondre.</p>
-        </td></tr>
-
-      </table>
-    </td></tr>
-  </table>
-</body>
-</html>"""
+"""
 
 
 def _p(texte: str) -> str:
@@ -139,9 +144,13 @@ def _salut(prenom: str) -> str:
 
 
 def _composer(*, sujet: str, bandeau: str, titre: str, paragraphes: list[str], bouton: str,
-              url: str, bloc: str, securite: str, apercu: str, prenom: str = "") -> str:
-    """Les textes passés sont déjà échappés ; seule l'URL l'est ici."""
-    return GABARIT.format(
+              url: str, bloc: str, securite: str, apercu: str, prenom: str = "",
+              pied: str = "Message automatique, merci de ne pas y répondre.") -> str:
+    """Les textes passés sont déjà échappés ; seule l'URL l'est ici. Sans bouton ni URL, ni
+    bouton ni lien de secours."""
+    action = ACTION.format(bouton=bouton, url=escape(url, quote=True), url_lisible=escape(url),
+                           **COULEURS) if bouton and url else ""
+    return GABARIT.format(action=action, pied=escape(pied),
         sujet=escape(sujet), apercu=escape(apercu), cid=LOGO_CID, appli=escape(settings.APP_NAME),
         bandeau=bandeau, titre=titre, salut=_salut(prenom), paragraphes="".join(_p(x) for x in paragraphes),
         bouton=bouton, url=escape(url, quote=True), url_lisible=escape(url), bloc=bloc,
@@ -403,4 +412,63 @@ def compte_modifie(quoi: str, nouvelle: str | None, lien: str, prenom: str = "")
         securite="Vous recevez ce message car votre compte a été modifié.",
         apercu=fait, prenom=prenom,
     )
+    return Courriel(sujet, texte, html)
+
+
+def support_copies(fichiers: list[dict], auteur: str, email: str, message: str) -> Courriel:
+    """Copies anonymisées envoyées au support, en pièce jointe zip. Chaque fichier : `copie`
+    (nom dans le zip, « copie_1.xlsx »), `etat` (« Intégré », « Refusé »… ou None), `changements`
+    (texte du rapport d'anonymisation, une ligne par feuille). Ni nom du fichier reçu ni motif
+    de refus : l'un comme l'autre peut citer un salarié (audit 58).
+
+    Pas de bouton : le support n'a pas forcément de compte. « Répondre » joint l'expéditeur
+    (en-tête Reply-To posé à l'envoi), d'où un pied différent des autres messages."""
+    appli = settings.APP_NAME
+    c = COULEURS
+    n = len(fichiers)
+    if n == 1:
+        sujet = f"{appli} : copie anonymisée à analyser"
+        titre = "Un fichier à analyser"
+        intro = (f"{auteur} vous envoie la copie anonymisée d'un fichier reçu par {appli}. "
+                 "Elle est jointe à ce message, dans un fichier zip.")
+    else:
+        sujet = f"{appli} : {n} copies anonymisées à analyser"
+        titre = f"{n} fichiers à analyser"
+        intro = (f"{auteur} vous envoie les copies anonymisées de {n} fichiers reçus par {appli}. "
+                 "Elles sont jointes à ce message, dans un fichier zip.")
+    regle = ("Dans ces copies, les noms et les identifiants sont remplacés, les autres valeurs "
+             "sont mélangées dans leur colonne. Supprimez-les une fois l'analyse terminée.")
+    repondre = f"Pour répondre à {auteur}, utilisez simplement « Répondre »."
+    message = message.strip()
+    signature = f"Envoyé depuis l'application par {auteur}" + (f" ({email})." if email else ".")
+
+    cellule = f'font-size:13px;line-height:1.5;color:{c["encre"]};vertical-align:top'
+    rangs = "".join(
+        f'<tr><td style="padding:10px 12px 2px 0;{cellule}"><strong>{escape(f["copie"])}</strong></td>'
+        f'<td align="right" style="padding:10px 0 2px;{cellule};white-space:nowrap">{escape(f["etat"] or "")}</td></tr>'
+        f'<tr><td colspan="2" style="padding:0 0 10px;font-size:12px;line-height:1.5;color:{c["gris"]};'
+        f'border-bottom:1px solid {c["trait"]}">'
+        + "<br>".join(escape(x) for x in f["changements"].splitlines())
+        + "</td></tr>"
+        for f in fichiers)
+    espace = '<div style="height:14px;font-size:0;line-height:0">&nbsp;</div>'
+    bloc = (f'<table role="presentation" cellpadding="0" cellspacing="0" width="100%" '
+            f'style="border-top:1px solid {c["trait"]}">{rangs}</table>{espace}{_encadre(escape(regle))}')
+    paragraphes = [escape(intro)]
+    if message:
+        paragraphes.append(f"Son message :<br>{escape(message).replace(chr(10), '<br>')}")
+    html = _composer(
+        sujet=sujet, bandeau="Support", titre=escape(titre), paragraphes=paragraphes,
+        bouton="", url="", bloc=bloc, apercu=intro,
+        securite=escape(f"{repondre} Vous recevez ce message car votre adresse est celle du "
+                        f"support de {appli}."),
+        pied=signature,
+    )
+    detail = "\n\n".join(
+        "\n".join([f["copie"] + (f" : {f['etat']}" if f["etat"] else ""),
+                   *f["changements"].splitlines()])
+        for f in fichiers)
+    texte = "\n\n".join(p for p in [
+        "Bonjour,", intro, f"Son message :\n{message}" if message else "", detail, regle,
+        repondre, signature] if p) + "\n"
     return Courriel(sujet, texte, html)

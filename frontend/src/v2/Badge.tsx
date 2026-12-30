@@ -3,7 +3,7 @@ const STATUTS = {
   ok: ['Actif', 'Validé', 'Intégrée', 'Renseigné', 'Additionnée', 'Présent'],
   att: ['Manquante', 'À régler', 'À publier', 'Incomplet', 'En partie', 'À renseigner', 'À classer', 'À traiter', 'Jamais remplie'],
   neutre: ['Remplacé', 'Annulé', 'En attente', 'Ignorée', 'À venir', 'Pas encore payé', 'Parti'],
-  err: ['Inactif', 'À corriger', 'Non lu'],
+  err: ['Inactif', 'À corriger', 'Non lu', 'Refusé'],
 } as const
 
 export type GenreStatut = keyof typeof STATUTS

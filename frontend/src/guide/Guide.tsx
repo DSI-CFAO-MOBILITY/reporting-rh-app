@@ -400,7 +400,7 @@ function Accueil({ profil, mobile, nominatif, plusTard, commencer }: { profil: '
     <div className="gb-corps">
       <h2 id="gb-titre" tabIndex={-1} aria-describedby="gb-texte">Bienvenue dans Reporting RH</h2>
       <p id="gb-texte">{ACCUEIL[profil]}</p>
-      <p className="gb-note">Visite : {chapitres(l).join(', ')} · {l.length} étapes · environ {dureeVisite(l.length)}</p>
+      <p className="gb-note">Une courte visite vous montre les pages {enListe(chapitres(l))}. Elle prend environ {dureeVisite(l.length)} et vous pouvez l’arrêter à tout moment.</p>
       <div className="gb-actions">
         <button type="button" className="btn compact" onClick={plusTard}>Plus tard</button>
         <button type="button" className="btn principal compact" onClick={commencer}>Commencer</button>

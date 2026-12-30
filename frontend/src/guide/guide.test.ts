@@ -12,7 +12,7 @@ test('guide : un titre par section et des ancres uniques', () => {
 })
 
 test('guide : chaque section réservée porte des droits connus', () => {
-  const connus = new Set(['nominatif:read', 'saisie:read', 'referentiel:read', 'users:read'])
+  const connus = new Set(['nominatif:read', 'saisie:read', 'referentiel:read', 'users:read', 'support:envoi'])
   for (const b of blocs) for (const d of b.droits) expect(connus, `${b.titre} : ${d}`).toContain(d)
 })
 

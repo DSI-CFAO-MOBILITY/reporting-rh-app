@@ -548,3 +548,11 @@ html.vt-onglet::view-transition-new(root) { animation: 210ms var(--courbe-entree
 /* Bouton dans une ligne de tableau (Modifier, Voir) : 28 px, la ligne garde la hauteur d'une ligne de texte */
 table.dense td.act { padding-block: 3px; }
 table.dense td.act .btn.compact { min-height: 28px; vertical-align: middle; } /* sans cela, la ligne de base ajoute ~4 px */
+
+/* Dialogue à liste (personnaliser les graphes, partager au support) : cadre, aide, erreur, pied collé */
+.perso-groupes { margin: auto; width: min(92vw, 640px); max-height: 88vh; overflow: auto; padding: var(--sp-4); border: 1px solid var(--rule-strong); border-radius: 0; background: var(--paper); color: var(--ink); box-shadow: var(--shadow-3); }
+.perso-groupes::backdrop { background: var(--voile); }
+.perso-groupes h3 { margin: 0 0 var(--sp-1); font-size: var(--fs-md); font-weight: 600; color: var(--navy); }
+.perso-aide { margin: 0 0 var(--sp-3); color: var(--muted); font-size: var(--fs-sm); }
+.perso-erreur { margin: 0 0 var(--sp-2); padding: var(--sp-2); border: 1px solid var(--error); background: var(--error-soft); color: var(--error); font-size: var(--fs-sm); }
+.perso-pied { position: sticky; bottom: calc(-1 * var(--sp-4)); display: flex; justify-content: flex-end; gap: var(--sp-2); margin: var(--sp-3) calc(-1 * var(--sp-4)) calc(-1 * var(--sp-4)); padding: var(--sp-3) var(--sp-4); border-top: 1px solid var(--rule); background: var(--paper); }

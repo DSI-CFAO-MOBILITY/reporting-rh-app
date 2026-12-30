@@ -40,6 +40,10 @@ const HISTORIQUE = [
 ]
 beforeEach(() => { historique = HISTORIQUE })
 const servir = (a: Appel) => {
+  if (a.url.includes('/imports/historique/mois')) {
+    const mois = Number(new URL(a.url, 'http://x').searchParams.get('mois'))
+    return { fichiers: historique.filter((f) => f.mois === mois).map((f) => ({ ...f, source: 'lot', id: f.lot_id, taille: 1000, motif: null })), refus_sans_mois: [] }
+  }
   if (a.url.includes('/imports/historique')) return historique
   if (a.url.includes('/admin/synthese')) return synthese
   if (a.url.includes('/donnees/structure')) return { colonnes: [], exclues: [], filtres: { annees: [2025, 2026], services: [], sites: [], salaries: [] } }
@@ -71,11 +75,11 @@ test('mois urgent par défaut : paie en attente avec le bouton principal, pilota
   expect(within(fin).getByText('1 valeur sur 2')).toBeInTheDocument()
   expect(within(screen.getByText('Résultats d’activité').closest('tr')!).getByText('Renseigné')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Saisir les résultats financiers' })).not.toHaveClass('principal')
-  expect(screen.getByText('Historique des fichiers de paie (2)')).toBeInTheDocument()
-  const janvier = screen.getByText('BrutFinal0126.csv').closest('tr')!
-  expect(janvier).toHaveTextContent('paie janvier.csv')
-  expect(janvier).toHaveTextContent('Import par A. Ndiaye')
-  expect(within(janvier).getByText('Intégrée')).toBeInTheDocument()
+  // Volet du mois choisi : seuls les fichiers de novembre.
+  expect(await screen.findByText('Historique des fichiers de paie de novembre 2026 (1)')).toBeInTheDocument()
+  const novembre = screen.getByText('Dossier de paie', { ignore: '.c-meta *, script, style' }).closest('tr')!
+  expect(novembre).toHaveTextContent('BrutFinal1126.csv')
+  expect(screen.queryByText('BrutFinal0126.csv')).not.toBeInTheDocument()
 })
 
 test('choisir un mois validé : rien de principal sur la paie, le premier manque porte le bouton principal', async () => {
