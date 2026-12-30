@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+﻿import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import Utilisateurs from './Utilisateurs'
 import { erreurApi, monter, type Appel } from './testSupport'
@@ -47,7 +47,7 @@ test('liste : tableau de l’ancien écran, (vous), fonction, données visibles 
   const bob = screen.getByText('Bob Lecteur').closest('tr')!
   expect(within(bob).getByText('Equipment et Douala')).toBeInTheDocument()
   expect(within(bob).getByText('Actif')).toBeInTheDocument()
-  expect(screen.getByText('Choisissez un compte dans la liste pour voir et modifier ses droits.')).toBeInTheDocument()
+  expect(screen.getByText('Cliquez sur un compte dans la liste pour voir ses droits et les modifier.')).toBeInTheDocument()
   fireEvent.change(screen.getByRole('searchbox', { name: /Rechercher/ }), { target: { value: 'commercial' } })
   expect(screen.getByText('1 utilisateur')).toBeInTheDocument()
   expect(screen.queryByText('Autre Admin')).not.toBeInTheDocument()
@@ -60,25 +60,45 @@ test('création : contrôles, modèle appliqué, droits envoyés', async () => {
   fireEvent.click(await screen.findByRole('button', { name: 'Nouveau compte' }))
   const f = fiche('Nouveau compte')
   expect(within(f).getByRole('radio', { name: 'Lecteur de périmètre' })).toBeChecked()
-  // Invitation par e-mail cochée par défaut : pas de mot de passe à saisir.
-  const invite = within(f).getByRole('checkbox', { name: 'Envoyer l’invitation par e-mail' })
+  // Invitation cochée par défaut ; mot de passe provisoire proposé quand même, gardé si on décoche.
+  const invite = within(f).getByRole('checkbox', { name: 'Envoyer l’invitation de connexion' })
   expect(invite).toBeChecked()
-  expect(within(f).queryByLabelText(/Mot de passe provisoire/)).toBeNull()
+  const mdp = within(f).getByLabelText(/Mot de passe provisoire/)
+  const an = String(new Date().getFullYear() % 100).padStart(2, '0')
+  expect(mdp).toHaveValue(`@rapports${an}`)
+  // Le mot de passe proposé suit les initiales du nom.
+  fireEvent.change(within(f).getByRole('textbox', { name: 'Nom' }), { target: { value: 'Zoé Martin' } })
+  expect(mdp).toHaveValue(`ZM@rapports${an}`)
+  fireEvent.change(within(f).getByRole('textbox', { name: 'Nom' }), { target: { value: '' } })
   fireEvent.click(invite)
-  fireEvent.click(within(f).getByRole('button', { name: 'Créer le compte' }))
+  expect(within(f).getByLabelText(/Mot de passe provisoire/)).toHaveValue((mdp as HTMLInputElement).value)
+  fireEvent.change(mdp, { target: { value: '' } })
+  fireEvent.click(within(f).getByRole('button', { name: 'Continuer' }))
   expect(await within(f).findByText('Indiquez le nom.')).toBeInTheDocument()
   expect(within(f).getByText('Adresse e-mail invalide.')).toBeInTheDocument()
   expect(within(f).getByText('12 caractères minimum.')).toBeInTheDocument()
-  expect(within(f).getByText('Saisissez votre mot de passe pour confirmer.')).toBeInTheDocument()
+  // Le mot de passe de l'administrateur se demande à l'étape suivante, pas sur la saisie.
+  expect(within(f).queryByLabelText(/Votre mot de passe/)).toBeNull()
   fireEvent.change(within(f).getByRole('textbox', { name: 'Nom' }), { target: { value: 'Zoé Martin' } })
   fireEvent.change(within(f).getByRole('textbox', { name: 'Adresse e-mail' }), { target: { value: 'u2@exemple.invalid' } })
   fireEvent.change(within(f).getByLabelText(/Mot de passe provisoire/), { target: { value: 'provisoire12' } })
   fireEvent.click(within(f).getByRole('radio', { name: 'Lecteur global' }))
-  fireEvent.change(within(f).getByLabelText(/Votre mot de passe/), { target: { value: 'monsecret' } })
   expect(within(f).getByRole('checkbox', { name: 'Tout' })).toBeChecked()
-  fireEvent.click(within(f).getByRole('button', { name: 'Créer le compte' }))
+  fireEvent.click(within(f).getByRole('button', { name: 'Continuer' }))
   expect(await within(f).findByText('Un compte utilise déjà cette adresse.')).toBeInTheDocument()
   fireEvent.change(within(f).getByRole('textbox', { name: 'Adresse e-mail' }), { target: { value: 'zoe@exemple.invalid' } })
+  fireEvent.click(within(f).getByRole('button', { name: 'Continuer' }))
+  // Étape 2 : résumé, puis mot de passe de l'administrateur ; « Revenir à la saisie » garde ce qui a été saisi.
+  expect(await within(f).findByRole('heading', { name: 'Vérifiez le compte avant de le créer' })).toBeInTheDocument()
+  expect(within(f).getByText('Toutes les données')).toBeInTheDocument()
+  expect(within(f).getByText('provisoire12')).toBeInTheDocument()
+  fireEvent.click(within(f).getByRole('button', { name: 'Revenir à la saisie' }))
+  expect(within(f).getByRole('textbox', { name: 'Nom' })).toHaveValue('Zoé Martin')
+  fireEvent.click(within(f).getByRole('button', { name: 'Continuer' }))
+  fireEvent.click(within(f).getByRole('button', { name: 'Créer le compte' }))
+  expect(await within(f).findByText('Saisissez votre mot de passe pour confirmer.')).toBeInTheDocument()
+  expect(ecritures(appels)).toEqual([])
+  fireEvent.change(within(f).getByLabelText(/Votre mot de passe/), { target: { value: 'monsecret' } })
   fireEvent.click(within(f).getByRole('button', { name: 'Créer le compte' }))
   await waitFor(() => expect(ecritures(appels)).toEqual([['POST', '/users', {
     email: 'zoe@exemple.invalid', nom: 'Zoé Martin', fonction: '', inviter: false, password: 'provisoire12', permissions: ['nominatif', 'marge'], portee: portee(true),
@@ -286,12 +306,12 @@ test('permission non accordable grisée une à une ; jamais envoyée', async () 
 
 test('seuil du secret statistique : lu, contrôlé (0 à 50), enregistré', async () => {
   const appels = monter(<Utilisateurs />, TOUT, servir, '/admin/utilisateurs')
-  const champ = await screen.findByLabelText('Effectif minimal') as HTMLInputElement
+  const champ = await screen.findByLabelText('Nombre minimal de salariés dans un groupe') as HTMLInputElement
   expect(champ.value).toBe('3')
   const appliquer = screen.getByRole('button', { name: 'Appliquer' }) as HTMLButtonElement
   expect(appliquer.disabled).toBe(true)
   fireEvent.change(champ, { target: { value: '51' } })
-  expect(screen.getByText('Un nombre entier de 0 à 50.')).toBeTruthy()
+  expect(screen.getByText('Saisissez un nombre entier entre 0 et 50.')).toBeTruthy()
   expect(appliquer.disabled).toBe(true)
   fireEvent.change(champ, { target: { value: '5' } })
   fireEvent.click(appliquer)
@@ -301,6 +321,6 @@ test('seuil du secret statistique : lu, contrôlé (0 à 50), enregistré', asyn
 
 test('seuil absent sans le droit de gérer les comptes', async () => {
   monter(<Utilisateurs />, TOUT.filter((d) => d !== 'users:write'), servir, '/admin/utilisateurs')
-  await screen.findByText(/Choisissez un compte/)
-  expect(screen.queryByLabelText('Effectif minimal')).toBeNull()
+  await screen.findByText(/Cliquez sur un compte/)
+  expect(screen.queryByLabelText('Nombre minimal de salariés dans un groupe')).toBeNull()
 })

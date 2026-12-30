@@ -8,7 +8,7 @@ import { ApiError } from '../../api/client'
 import { normNom } from '../../api/referentiels'
 import { useAuth, usePeut } from '../../auth/AuthContext'
 import { doux } from '../../lib/doux'
-import { erreurMdp } from '../../lib/connexion'
+import { erreurMdp, mdpProvisoire } from '../../lib/connexion'
 import { CATALOGUE, LECTURE, MODELES, actionsDe, estAdminActif, exigeTout, peutAccorder } from '../../lib/droits'
 import Progressif, { Val } from '../../v2/Progressif'
 import { useChargement } from '../../v2/useChargement'
@@ -144,6 +144,10 @@ export default function Utilisateurs() {
   const hEcran = useHauteurEcran<HTMLDivElement>()
   const [choix, setChoix] = useState<number | 'nouveau' | null>(null)
   const [saisie, setSaisie] = useState<Saisie>(saisieDe())
+  /** Mot de passe provisoire proposé à l'ouverture d'une création : le laisser tel quel n'est pas une modification. */
+  const [propose, setPropose] = useState('')
+  /** Création, deuxième étape : résumé du compte et mot de passe de l'administrateur avant l'envoi. */
+  const [recap, setRecap] = useState(false)
   const [erreurs, setErreurs] = useState<Erreurs>({})
   const [nouvelle, setNouvelle] = useSurligne()
   const garde = useGarde()
@@ -171,7 +175,11 @@ export default function Utilisateurs() {
     garde.garder(() => doux(() => {
       const el = c === 'nouveau' ? undefined : c
       setChoix(el ? el.id : 'nouveau')
-      setSaisie(saisieDe(el))
+      // Création : mot de passe provisoire proposé d'emblée, modifiable.
+      const mdp = el ? '' : mdpProvisoire('')
+      setPropose(mdp)
+      setSaisie({ ...saisieDe(el), password: mdp })
+      setRecap(false)
       setErreurs({})
       setNouvelle(null)
       setActuel('')
@@ -185,6 +193,7 @@ export default function Utilisateurs() {
       garde.setModifie(false)
       // Le mot de passe provisoire ne reste ni dans la saisie ni dans l'état des requêtes.
       setSaisie((s) => ({ ...s, password: '', reinit: false }))
+      setRecap(false)
       setActuel('')
     })
     creer.reset()
@@ -200,6 +209,14 @@ export default function Utilisateurs() {
       if ('password' in p) delete n.password
       return n
     })
+  }
+
+  // Création : le mot de passe proposé suit les initiales du nom, tant que l'administrateur ne l'a pas changé.
+  const changerNom = (nom: string) => {
+    if (choisie || saisie.password !== propose) return maj({ nom })
+    const mdp = mdpProvisoire(nom)
+    setPropose(mdp)
+    maj({ nom, password: mdp })
   }
 
   // ---- modèle, données visibles, permissions ----
@@ -254,7 +271,7 @@ export default function Utilisateurs() {
     .filter((c) => c === LECTURE || !peutAccorder(mesDroits, c) || (exigeTout(c) && !saisie.tout))
   // Comparé sur ce qui partirait : une espace en fin de nom ne compte pas comme une modification.
   const ini = saisieDe(choisie ?? undefined)
-  const modifie = choisie ? Object.keys(patchDe(saisie, ini)).length > 0 || (saisie.reinit && !!saisie.password) : JSON.stringify(saisie) !== JSON.stringify(ini)
+  const modifie = choisie ? Object.keys(patchDe(saisie, ini)).length > 0 || (saisie.reinit && !!saisie.password) : JSON.stringify(saisie) !== JSON.stringify({ ...ini, password: propose })
   const { setModifie } = garde
   useEffect(() => setModifie(ouverte && modifie), [ouverte, modifie, setModifie])
   // Le serveur redemande le mot de passe de la personne connectée pour créer un compte (null), changer une adresse,
@@ -286,12 +303,18 @@ export default function Utilisateurs() {
     if (!saisie.nom.trim()) e.nom = 'Indiquez le nom.'
     if (!EMAIL_RE.test(saisie.email.trim())) e.email = 'Adresse e-mail invalide.'
     else if (comptes.some((c) => c.id !== choisie?.id && c.email === saisie.email.trim().toLowerCase())) e.email = 'Un compte utilise déjà cette adresse.'
-    const refusMdp = (!choisie && !saisie.inviter) || saisie.reinit ? erreurMdp(saisie.password) : null
+    const refusMdp = !choisie || saisie.reinit ? erreurMdp(saisie.password) : null
     if (refusMdp) e.password = refusMdp
-    if (aConfirmer(patch) && !actuel) e.actuel = 'Saisissez votre mot de passe pour confirmer.'
+    // Création : le mot de passe de l'administrateur se demande à l'étape du résumé.
+    if (aConfirmer(patch) && !actuel && (choisie || recap)) e.actuel = 'Saisissez votre mot de passe pour confirmer.'
     if (Object.keys(e).length) {
       setErreurs(e)
       return false
+    }
+    if (!choisie && !recap) {
+      setRecap(true)
+      requestAnimationFrame(() => document.getElementById('u-recap')?.focus())
+      return true
     }
     let id = choisie?.id
     let invitee: string | undefined
@@ -299,7 +322,8 @@ export default function Utilisateurs() {
       if (!choisie) {
         const c = await creer.mutateAsync({
           email: saisie.email.trim(), nom: saisie.nom.trim(), fonction: saisie.fonction.trim(),
-          ...(saisie.inviter ? { inviter: true } : { inviter: false, password: saisie.password }), ...droitsDe(saisie),
+          // Le mot de passe part aussi avec l'invitation : il sert si le mail n'arrive pas.
+          inviter: saisie.inviter, password: saisie.password, ...droitsDe(saisie),
           mot_de_passe_actuel: actuel,
         })
         id = c.id
@@ -316,6 +340,8 @@ export default function Utilisateurs() {
       const actuelRefuse = err instanceof ApiError && err.status === 400 && /mot de passe/i.test(err.message)
       setErreurs(doublon ? { email: 'Un compte utilise déjà cette adresse.' } : mdp ? { password: err.message }
         : actuelRefuse ? { actuel: `${err.message}.` } : { serveur: message(err) })
+      // Adresse ou mot de passe provisoire refusés : retour à la saisie, sur le champ en cause.
+      if (doublon || mdp) setRecap(false)
       return false
     }
     if (!choisie) setNouvelle(String(id))
@@ -364,7 +390,7 @@ export default function Utilisateurs() {
   }
 
   const ouvrirMdp = () => {
-    maj({ reinit: true })
+    maj({ reinit: true, password: mdpProvisoire(saisie.nom) })
     requestAnimationFrame(() => champMdp.current?.querySelector<HTMLElement>('input:not([hidden])')?.focus())
   }
   const champMotDePasse = (id: string, lib: string) => (
@@ -372,9 +398,44 @@ export default function Utilisateurs() {
       {/* Adresse du compte visé : le navigateur n'associe pas ce mot de passe au compte connecté. */}
       <input type="text" autoComplete="username" value={saisie.email} readOnly hidden />
       <Champ id={id} lib={lib} req aide={AIDE_MDP} erreur={erreurs.password}>
-        {(p) => <input {...p} type="password" autoComplete="new-password" value={saisie.password} onChange={(e) => maj({ password: e.target.value })} />}
+        {/* En clair : l'administrateur le lit pour le transmettre. */}
+        {(p) => <input {...p} type="text" autoComplete="off" spellCheck={false} value={saisie.password} onChange={(e) => maj({ password: e.target.value })} />}
       </Champ>
     </div>
+  )
+
+  // Création, étape 2 : ce qui va être créé, relu avant l'envoi, puis le mot de passe de l'administrateur.
+  const oui = (b: boolean) => (b ? 'Oui' : 'Non')
+  const ligne = (lib: string, val: ReactNode) => <div className="resume-ligne"><dt>{lib}</dt><dd>{val}</dd></div>
+  const resume = (
+    <section className="fiche-resume" aria-labelledby="u-recap">
+      <div className="resume-boite">
+        <h3 id="u-recap" className="resume-tete" tabIndex={-1}>Vérifiez le compte avant de le créer</h3>
+        <dl className="resume-liste">
+          {ligne('Nom', saisie.nom.trim())}
+          {ligne('Adresse e-mail', saisie.email.trim())}
+          {ligne('Fonction', saisie.fonction.trim() || 'Non renseignée')}
+          {ligne('Modèle', modeleActuel?.fonction ?? 'Personnalisé')}
+          {ligne('Données visibles', rienVisible ? 'Aucune donnée : ce compte ne verra aucun rapport.' : resumePortee(droitsDe(saisie).portee, perimetres.data, true))}
+          {ligne('Permissions', CATALOGUE.filter((p) => permChoisies.includes(p.code)).map((p) => p.libelle).join(', '))}
+          {ligne('Mot de passe provisoire', <b className="mdp-clair">{saisie.password}</b>)}
+          {ligne('Connexion', saisie.inviter
+            ? `Un lien de connexion part par e-mail. Si le mail n’arrive pas, donnez-lui le mot de passe provisoire. Il devra le changer à sa première connexion.`
+            : 'Donnez-lui vous-même le mot de passe provisoire. Il devra le changer à sa première connexion.')}
+          {ligne('Mails reçus', <>À chaque publication : {oui(saisie.notif_mail)}{recoitDepots && <><br />À chaque dépôt de paie : {oui(saisie.notif_depot)}</>}</>)}
+        </dl>
+        <div className="resume-mdp admin-form">
+          <Champ id="u-actuel" lib="Votre mot de passe" req erreur={erreurs.actuel} aide="Par sécurité, saisissez votre propre mot de passe pour confirmer la création du compte.">
+            {(p) => <input {...p} type="password" autoComplete="current-password" value={actuel} onChange={(e) => { setActuel(e.target.value); setErreurs((x) => ({ ...x, actuel: undefined, serveur: undefined })) }} />}
+          </Champ>
+        </div>
+        {erreurs.serveur && <p className="champ-erreur resume-erreur" role="alert">{erreurs.serveur}</p>}
+        <div className="resume-pied">
+          <button type="button" className="btn compact" disabled={envoi} onClick={() => { setRecap(false); setActuel(''); setErreurs({}) }}>Revenir à la saisie</button>
+          <button type="submit" className="btn principal compact" disabled={envoi}>Créer le compte</button>
+        </div>
+      </div>
+    </section>
   )
 
   // Contenu de la maquette, disposition de l'ancien écran (décision 17/12) : bandeau marine, rubriques Identité /
@@ -383,6 +444,7 @@ export default function Utilisateurs() {
     <FicheCompte key={String(choix)} titre={choisie ? choisie.nom : 'Nouveau compte'} garde={garde} onFermer={() => fermer()}>
       <form noValidate onSubmit={(e) => { e.preventDefault(); if (!ficheLecture) void enregistrer() }}>
         {(protege || soi || dernierAdmin) && <p className="avis info fiche-avis"><span id="u-avis">{protege ? SEULE : soi ? SOI : DERNIER}</span></p>}
+        {recap ? resume : (<>
         <fieldset className="fiche-modeles" disabled={ficheLecture}>
           <legend>Partir d’un modèle</legend>
           {MODELES_FICHE.map((m) => {
@@ -399,7 +461,7 @@ export default function Utilisateurs() {
           <legend>Identité</legend>
           <div className="admin-form">
             <Champ id="u-nom" lib="Nom" req erreur={erreurs.nom} lecture={ficheLecture} valeur={saisie.nom}>
-              {(p) => <input {...p} value={saisie.nom} autoComplete="off" onChange={(e) => maj({ nom: e.target.value })} />}
+              {(p) => <input {...p} value={saisie.nom} autoComplete="off" onChange={(e) => changerNom(e.target.value)} />}
             </Champ>
             <Champ id="u-email" lib="Adresse e-mail" req erreur={erreurs.email} lecture={ficheLecture} valeur={saisie.email}>
               {(p) => <input {...p} type="email" value={saisie.email} autoComplete="off" onChange={(e) => maj({ email: e.target.value })} />}
@@ -408,24 +470,11 @@ export default function Utilisateurs() {
               {(p) => <input {...p} value={saisie.fonction} autoComplete="off" onChange={(e) => maj({ fonction: e.target.value })} />}
             </Champ>
             {!choisie ? (
-              <>
-                <label className="admin-case">
-                  <input type="checkbox" checked={saisie.inviter} onChange={(e) => maj({ inviter: e.target.checked, password: '' })} />
-                  Envoyer l’invitation par e-mail
-                </label>
-                {saisie.inviter
-                  ? <p className="note">La personne reçoit un lien valable 7 jours pour choisir son mot de passe.</p>
-                  : champMotDePasse('u-mdp', 'Mot de passe provisoire')}
-              </>
+              champMotDePasse('u-mdp', 'Mot de passe provisoire')
             ) : ficheLecture ? null : soi ? (
               <p className="ligne-mdp"><Link className="btn lien compact" to="/changer-mot-de-passe?next=/admin/utilisateurs">Changer mon mot de passe <span className="chev" aria-hidden="true">›</span></Link></p>
             ) : saisie.reinit ? champMotDePasse('u-mdp', 'Nouveau mot de passe provisoire') : (
               <p className="ligne-mdp"><button type="button" className="btn compact" onClick={ouvrirMdp}>Réinitialiser le mot de passe</button></p>
-            )}
-            {confirmer && (
-              <Champ id="u-actuel" lib="Votre mot de passe" req erreur={erreurs.actuel} aide={choisie ? 'Demandé pour changer une adresse e-mail, un mot de passe ou des droits.' : 'Demandé pour créer un compte.'}>
-                {(p) => <input {...p} type="password" autoComplete="current-password" value={actuel} onChange={(e) => { setActuel(e.target.value); setErreurs((x) => ({ ...x, actuel: undefined, serveur: undefined })) }} />}
-              </Champ>
             )}
             {choisie && (
               <label className="admin-case">
@@ -449,23 +498,6 @@ export default function Utilisateurs() {
           {aideVisibles && <p className="note">{aideVisibles}</p>}
         </fieldset>
         <fieldset disabled={ficheLecture}>
-          <legend>E-mails</legend>
-          <div className="fiche-cases">
-            <label>
-              <input type="checkbox" checked={saisie.notif_mail} onChange={(e) => maj({ notif_mail: e.target.checked })} />
-              <span>Mail à chaque publication de données</span>
-            </label>
-            {recoitDepots && (
-              <label>
-                <input type="checkbox" checked={saisie.notif_depot} disabled={depotFige} aria-describedby={depotFige ? 'u-depot' : undefined}
-                  onChange={(e) => maj({ notif_depot: e.target.checked })} />
-                <span>Mail à chaque dépôt de fichier</span>
-              </label>
-            )}
-          </div>
-          {depotFige && <p className="note" id="u-depot">Ces mails se coupent depuis un autre compte qui gère les comptes.</p>}
-        </fieldset>
-        <fieldset disabled={ficheLecture}>
           <legend>Permissions</legend>
           <ul className="fiche-permissions">
             {CATALOGUE.map((p) => {
@@ -483,12 +515,51 @@ export default function Utilisateurs() {
           </ul>
           {!saisie.tout && !soi && <p className="note">Cases grisées : cochez « Tout » dans les données visibles pour les accorder.</p>}
         </fieldset>
-        {erreurs.serveur && <p className="champ-erreur fiche-erreur" role="alert">{erreurs.serveur}</p>}
+        <fieldset disabled={ficheLecture}>
+          <legend>E-mails</legend>
+          <div className="fiche-cases fiche-cases-ligne">
+            {!choisie && (
+              <label>
+                <input type="checkbox" checked={saisie.inviter} onChange={(e) => maj({ inviter: e.target.checked })} />
+                <span>Envoyer l’invitation de connexion</span>
+              </label>
+            )}
+            <label>
+              <input type="checkbox" checked={saisie.notif_mail} onChange={(e) => maj({ notif_mail: e.target.checked })} />
+              <span>Mail à chaque publication</span>
+            </label>
+            {recoitDepots && (
+              <label>
+                <input type="checkbox" checked={saisie.notif_depot} disabled={depotFige} aria-describedby={depotFige ? 'u-depot' : undefined}
+                  onChange={(e) => maj({ notif_depot: e.target.checked })} />
+                <span>Mail à chaque dépôt de paie</span>
+              </label>
+            )}
+          </div>
+          {!choisie && (
+            <p className="note">{saisie.inviter
+              ? 'La personne reçoit un lien valable 7 jours pour choisir son mot de passe. Si le mail n’arrive pas, transmettez-lui le mot de passe provisoire.'
+              : 'Sans invitation, transmettez-lui vous-même le mot de passe provisoire.'}</p>
+          )}
+          {depotFige && <p className="note" id="u-depot">Ces mails se coupent depuis un autre compte qui gère les comptes.</p>}
+        </fieldset>
+        </>)}
+        {confirmer && choisie && (
+          <fieldset>
+            <legend>Confirmation</legend>
+            <div className="admin-form">
+              <Champ id="u-actuel" lib="Votre mot de passe" req erreur={erreurs.actuel} aide="Par sécurité, saisissez votre propre mot de passe : il est demandé pour changer une adresse, un mot de passe ou des droits.">
+                {(p) => <input {...p} type="password" autoComplete="current-password" value={actuel} onChange={(e) => { setActuel(e.target.value); setErreurs((x) => ({ ...x, actuel: undefined, serveur: undefined })) }} />}
+              </Champ>
+            </div>
+          </fieldset>
+        )}
+        {erreurs.serveur && !recap && <p className="champ-erreur fiche-erreur" role="alert">{erreurs.serveur}</p>}
         {/* Pied du modèle commun (§18.4.5) : Annuler puis l'action principale à droite ; Désactiver en lien rouge, jamais en rouge plein. */}
-        {!ficheLecture && (!choisie || modifie) && (
+        {!ficheLecture && (!choisie || modifie) && !recap && (
           <div className="fiche-barre">
             <button type="button" className="btn compact" disabled={envoi} onClick={annuler}>Annuler</button>
-            <button type="submit" className="btn principal compact" disabled={envoi}>{choisie ? 'Enregistrer' : 'Créer le compte'}</button>
+            <button type="submit" className="btn principal compact" disabled={envoi}>{choisie ? 'Enregistrer' : 'Continuer'}</button>
           </div>
         )}
         {!ficheLecture && choisie && !modifie && !soi && (
@@ -575,7 +646,7 @@ export default function Utilisateurs() {
               )}
               {fiche || (
                 <div className="comptes-invite">
-                  <p>Choisissez un compte dans la liste pour voir et modifier ses droits.</p>
+                  <p>Cliquez sur un compte dans la liste pour voir ses droits et les modifier.</p>
                   {ecriture && <SeuilSecret onEnregistre={(n) => msg.afficher(n ? `Seuil enregistré : montants masqués sous ${n} salariés.` : 'Seuil enregistré : aucun montant masqué.')} />}
                 </div>
               )}
@@ -596,21 +667,28 @@ function SeuilSecret({ onEnregistre }: { onEnregistre: (n: number) => void }) {
   const enreg = useEnregistrerSeuil()
   const [texte, setTexte] = useState<string | null>(null)
   if (typeof q.data?.valeur !== 'number') return null
-  const t = texte ?? String(q.data.valeur)
+  const enCours = q.data.valeur
+  const t = texte ?? String(enCours)
   const valide = /^\d{1,2}$/.test(t) && Number(t) <= 50
   const envoyer = (e: FormEvent) => {
     e.preventDefault()
     if (valide) enreg.mutate(Number(t), { onSuccess: (r) => { setTexte(null); onEnregistre(r.valeur) } })
   }
   return (
-    <form className="seuil-secret" aria-label="Montants des petits groupes" onSubmit={envoyer} noValidate>
-      <h3>Montants des petits groupes</h3>
-      <Champ id="seuil-secret" lib="Effectif minimal"
-        erreur={!valide ? 'Un nombre entier de 0 à 50.' : enreg.isError ? enreg.error.message : undefined}
-        aide="Sans le droit de voir les données nominatives, les montants d’un groupe de moins de salariés que ce nombre s’affichent « secret ». 0 : aucun montant masqué.">
+    <form className="seuil-secret" aria-labelledby="seuil-titre" onSubmit={envoyer} noValidate>
+      <h3 id="seuil-titre">Masquer les montants des petits groupes</h3>
+      <p className="seuil-explication">
+        Dans un groupe de quelques salariés, un total permet de deviner le salaire de chacun. Les personnes qui n’ont pas
+        le droit de voir les données nominatives verront donc « secret » à la place de ces montants.
+      </p>
+      <Champ id="seuil-secret" lib="Nombre minimal de salariés dans un groupe"
+        erreur={!valide ? 'Saisissez un nombre entier entre 0 et 50.' : enreg.isError ? enreg.error.message : undefined}
+        aide="Mettez 0 pour afficher tous les montants.">
         {(p) => <input {...p} type="text" inputMode="numeric" value={t} onChange={(e) => { enreg.reset(); setTexte(e.target.value.trim()) }} />}
       </Champ>
-      <button type="submit" className="btn principal compact" disabled={enreg.isPending || !valide || Number(t) === q.data.valeur}>Appliquer</button>
+      <div className="seuil-actions">
+        <button type="submit" className="btn principal compact" disabled={enreg.isPending || !valide || Number(t) === enCours}>Appliquer</button>
+      </div>
     </form>
   )
 }
