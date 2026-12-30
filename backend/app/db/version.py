@@ -1,20 +1,22 @@
 """Versions des données, augmentées au commit final de toute transaction qui a écrit une table
 utile aux rapports par la session (objets ORM, insert/update/delete ou SQL textuel autre qu'un
-SELECT par `Session.execute`). Une écriture par `Session.connection()` ou hors de l'application
-(psql, script) n'est pas vue : redémarrer l'API après coup.
+SELECT par `Session.execute`). Une écriture par `Session.connection()`, par une fonction appelée
+dans un SELECT ou hors de l'application (psql, script) n'est pas vue : redémarrer l'API après coup.
 Les mois retenus entre requêtes (`app.kpi.chargement`) y sont rattachés ; une écriture annulée
 ne change rien. Deux niveaux :
 - `version_mois` (un compteur par mois) : écriture qui ne touche que des mois connus (lignes de
   paie, montants, saisies, budgets d'une période ; nouvelle période). Seuls ces mois sont relus.
 - `version_donnees` (globale) : toute autre écriture d'une table utile (référentiels modifiés,
   règles, profil d'un salarié, SQL textuel, mois inconnu). Tous les mois sont relus.
-Une nouvelle ligne de référentiel ou un nouveau salarié ne change aucun mois déjà en base."""
+Une nouvelle ligne de référentiel ou un nouveau salarié ne change aucun mois déjà en base, ni
+ses modifications dans la même transaction (profil d'un salarié créé par l'import)."""
 import uuid
 from collections.abc import Iterable
 from itertools import chain
 
 from sqlalchemy import TextClause, event, insert, inspect, select, update
 from sqlalchemy.orm import ORMExecuteState, Session, SessionTransaction, object_mapper
+from sqlalchemy.sql.selectable import TextualSelect
 
 from app.models.donnees import Periode, VersionDonnees, VersionMois
 
@@ -44,14 +46,17 @@ AJOUT_SANS_EFFET = frozenset({"salarie", "service", "site", "activite", "type_co
                               "departement", "ref_alias", "rubrique"})
 
 # Tables dont les rapports ne lisent que ces colonnes : modifier les autres (nom, fiche par
-# défaut d'un salarié) ne change aucun mois.
-COLONNES_LUES = {"salarie": frozenset({"id", "sexe", "date_naissance", "date_embauche"})}
+# défaut d'un salarié, activité d'un poste) ne change aucun mois. Garde :
+# test_colonnes_lues_par_un_mois_declarees.
+COLONNES_LUES = {"salarie": frozenset({"id", "sexe", "date_naissance", "date_embauche"}),
+                 "poste": frozenset({"id", "libelle"})}
 
 _ECRIT = "donnees_ecrites"  # écriture hors d'un mois connu : version globale à augmenter
 _MOIS = "mois_ecrits"  # périodes (id) écrites, ou (année, mois) d'une période ajoutée
 _PORTEE = "portee_mois"  # périodes données par `mois_ecrits` pour les écritures en liste
 _LUE = "version_lue"
 _LUE_MOIS = "versions_mois_lues"
+_NEUFS = "ajouts_neufs"  # lignes ajoutées par la transaction dans une table AJOUT_SANS_EFFET
 
 
 def _marquer(session: Session, tables, mois: Iterable | None = None) -> None:
@@ -93,9 +98,15 @@ def _apres_flush(session: Session, _ctx) -> None:
         for o in objets:
             if not neuf and o in session.dirty and not session.is_modified(o):
                 continue  # valeurs réécrites à l'identique
-            tables = {t.name for t in object_mapper(o).tables}
-            if neuf and tables <= AJOUT_SANS_EFFET:
-                continue
+            mapper = object_mapper(o)
+            tables = {t.name for t in mapper.tables}
+            if tables <= AJOUT_SANS_EFFET:
+                ident = (mapper.class_, tuple(mapper.primary_key_from_instance(o)))
+                if neuf:
+                    session.info.setdefault(_NEUFS, set()).add(ident)
+                    continue
+                if ident in session.info.get(_NEUFS, ()):
+                    continue  # ligne ajoutée par cette transaction : aucun mois ne la désigne
             if o in session.dirty and len(tables) == 1 and (lues := COLONNES_LUES.get(
                     next(iter(tables)))) is not None and not lues & {
                     a.key for a in inspect(o).attrs if a.history.has_changes()}:
@@ -117,9 +128,13 @@ def _execution(etat: ORMExecuteState) -> None:
         # périodes données par `mois_ecrits` : tables d'un mois seulement (jamais `periode`)
         _marquer(etat.session, {table},
                  etat.session.info.get(_PORTEE) if table in PAR_MOIS else None)
-    elif isinstance(etat.statement, TextClause) and not (
-            etat.statement.text.lstrip().upper().startswith("SELECT")):
-        _marquer(etat.session, {None})  # SQL à la main, WITH compris : version changée
+    else:
+        texte = etat.statement
+        if isinstance(texte, TextualSelect):  # text(...).columns(...)
+            texte = texte.element
+        if isinstance(texte, TextClause) and not (
+                texte.text.lstrip().upper().startswith("SELECT")):
+            _marquer(etat.session, {None})  # SQL à la main, WITH compris : version changée
 
 
 @event.listens_for(Session, "before_commit")
@@ -155,7 +170,7 @@ def _fin(session: Session, transaction: SessionTransaction) -> None:
     """Fin de la transaction de plus haut niveau (commit, annulation, fermeture). Un point de
     sauvegarde terminé laisse la marque : ce qui a été écrit avant lui reste à valider."""
     if transaction.parent is None:
-        for cle in (_ECRIT, _MOIS, _PORTEE, _LUE, _LUE_MOIS):
+        for cle in (_ECRIT, _MOIS, _PORTEE, _LUE, _LUE_MOIS, _NEUFS):
             session.info.pop(cle, None)
 
 
@@ -171,8 +186,10 @@ def _augmenter_mois(session: Session, annee: int, mois: int) -> None:
 
 
 def a_ecrit(session: Session) -> bool:
-    """Écriture en attente ou faite dans la transaction en cours (pas encore validée)."""
-    return bool(session.info.get(_ECRIT) or session.info.get(_MOIS)) or any(
+    """Écriture en attente ou faite dans la transaction en cours (pas encore validée), ajouts au
+    référentiel compris : un mois lu après eux n'est pas partagé avant leur validation."""
+    return bool(session.info.get(_ECRIT) or session.info.get(_MOIS)
+                or session.info.get(_NEUFS)) or any(
         t.name not in SANS_EFFET for o in chain(session.new, session.dirty, session.deleted)
         for t in object_mapper(o).tables)
 
@@ -192,3 +209,13 @@ def lue_mois(session: Session) -> dict[tuple[int, int], int]:
         session.info[_LUE_MOIS] = {(a, m): v for a, m, v in session.execute(
             select(VersionMois.annee, VersionMois.mois, VersionMois.valeur))}
     return session.info[_LUE_MOIS]
+
+
+def fraiche(session: Session, annee: int, mois: int) -> tuple[tuple[str, int] | None, int]:
+    """Version et compteur du mois relus en base, sans la mémoire de la transaction : sous READ
+    COMMITTED, une valeur changée depuis `lue` signale une écriture validée entre-temps."""
+    row = session.execute(select(VersionDonnees.jeton, VersionDonnees.valeur)
+                          .where(VersionDonnees.id == 1)).first()
+    vm = session.scalar(select(VersionMois.valeur).where(VersionMois.annee == annee,
+                                                         VersionMois.mois == mois))
+    return ((row[0], row[1]) if row else None), vm or 0

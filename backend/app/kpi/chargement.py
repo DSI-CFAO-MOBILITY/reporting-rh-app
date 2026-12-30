@@ -2,6 +2,7 @@
 
 import calendar
 import threading
+import time
 from collections import OrderedDict, defaultdict
 from collections.abc import Collection
 from datetime import date
@@ -188,21 +189,31 @@ def _oublier_periodes(session: Session, *_args) -> None:
     session.info.pop(_RETENUES, None)
 
 
-def charger_periode(db: Session, scope: Scope, annee: int, mois: int) -> PeriodeData | None:
+def cle_de(scope: Scope, annee: int, mois: int) -> tuple:
+    """Clé d'un mois retenu : le mois et le périmètre complet de l'utilisateur."""
+    return (annee, mois, scope.unrestricted,
+            tuple(sorted((d, tuple(sorted(v))) for d, v in scope.rules.items())))
+
+
+def charger_periode(db: Session, scope: Scope, annee: int, mois: int, *,
+                    prechauffage: bool = False) -> PeriodeData | None:
     """Mois lu une fois par session : un rapport relit souvent les mêmes mois (cumul, comparaison,
     série, axes). La retenue tombe à la première écriture, au commit ou à l'annulation. Entre les
-    requêtes, le mois est repris de `_Partage` tant que la version des données n'a pas changé."""
+    requêtes, le mois est repris de `_Partage` tant que la version des données n'a pas changé.
+    `prechauffage` : mois lu d'avance, retenu sans compter comme une demande."""
     if version.a_ecrit(db):  # écriture en attente ou non validée : lecture directe
         return _lire_periode(db, scope, annee, mois)
-    cle = (annee, mois, scope.unrestricted,
-           tuple(sorted((d, tuple(sorted(v))) for d, v in scope.rules.items())))
+    cle = cle_de(scope, annee, mois)
     retenues = db.info.setdefault(_RETENUES, {})
     if cle not in retenues:
         v, vm = version.lue(db), version.lue_mois(db).get((annee, mois), 0)
-        pd = PARTAGE.prendre(v, vm, cle)
+        pd = PARTAGE.prendre(v, vm, cle, demande=not prechauffage)
         if pd is _ABSENT:
             pd = _lire_periode(db, scope, annee, mois)
-            PARTAGE.retenir(v, vm, cle, pd)
+            # le mois est lu en plusieurs requêtes : une écriture validée pendant la lecture
+            # (READ COMMITTED) peut en mêler deux états ; servi à cette requête seule
+            if version.fraiche(db, annee, mois) == (v, vm):
+                PARTAGE.retenir(v, vm, cle, pd, demande=not prechauffage)
         retenues[cle] = pd
     return retenues[cle]
 
@@ -216,7 +227,9 @@ class _Partage:
     au compteur de leur mois. Une version globale plus récente efface tout ; un compteur plus
     récent remplace ce seul mois ; une version ou un compteur plus ancien (requête commencée
     avant une écriture) n'est ni servi ni retenu. Au-delà du plafond, les mois demandés le moins
-    récemment partent.
+    récemment partent ; un mois préchauffé (`demande=False`) entre en tête de départ, sans
+    déplacer ceux déjà demandés. L'heure de la dernière demande de chaque clé (`_vu`) survit à un
+    changement de version : le préchauffage ne relit que les clés demandées récemment.
     Le poids d'un mois suit ses calculs retenus après coup (`peser`, via `moteur.retenir`).
     Lectures et écritures sous verrou ; les calculs retenus s'appuient sur le verrou global de
     Python (une clé posée dans un dictionnaire l'est d'un seul coup)."""
@@ -227,12 +240,16 @@ class _Partage:
         self._poids_mois: dict[tuple, int] = {}
         self._vmois: dict[tuple, int] = {}  # clé -> compteur du mois lu
         self._cles: dict[int, tuple] = {}  # id(période retenue) -> clé
+        self._vu: dict[tuple, float] = {}  # clé -> heure de la dernière demande
         self._version: tuple[str, int] | None = None
         self._poids = 0
+        self.prechauffe: tuple[str, int] | None = None  # version du dernier préchauffage à vide
 
     def vider(self) -> None:
         with self._verrou:
             self._effacer()
+            self._vu.clear()
+            self.prechauffe = None
 
     def _effacer(self) -> None:
         self._mois.clear()
@@ -241,22 +258,27 @@ class _Partage:
         self._cles.clear()
         self._version, self._poids = None, 0
 
-    def prendre(self, v: tuple[str, int] | None, vm: int, cle: tuple):
+    def prendre(self, v: tuple[str, int] | None, vm: int, cle: tuple, demande: bool = True):
         with self._verrou:
+            if demande:
+                self._vu[cle] = time.monotonic()
             if (v is None or v != self._version or cle not in self._mois
                     or self._vmois[cle] != vm):
                 return _ABSENT
-            self._mois.move_to_end(cle)
+            if demande:
+                self._mois.move_to_end(cle)
             return self._mois[cle]
 
     def retenir(self, v: tuple[str, int] | None, vm: int, cle: tuple,
-                pd: PeriodeData | None) -> None:
+                pd: PeriodeData | None, demande: bool = True) -> None:
         if v is None or _plafond() <= 0:
             return
         poids = 1 if pd is None else (
             len(pd.saisies) + len(pd.vides)
             + sum(2 + len(L.montants) + len(L.indicateurs) for L in pd.lignes))
         with self._verrou:
+            if demande:
+                self._vu[cle] = time.monotonic()
             if v != self._version:
                 if (self._version is not None and v[0] == self._version[0]
                         and v[1] < self._version[1]):
@@ -268,27 +290,40 @@ class _Partage:
                     return
                 self._retirer(cle)  # mois réécrit depuis : remplacé
             self._mois[cle] = pd
+            if not demande:  # premier à partir : la mémoire pleine, il ne chasse que lui-même
+                self._mois.move_to_end(cle, last=False)
             self._vmois[cle] = vm
             self._poids_mois[cle] = 0
             if pd is not None:
                 self._cles[id(pd)] = cle
             self._ajouter(cle, poids)
 
-    def perimes(self, v: tuple[str, int] | None,
-                vm: dict[tuple[int, int], int]) -> list[tuple]:
-        """Clés retenues que la version `v` et les compteurs `vm` rendent périmées, les plus
-        récemment demandées d'abord (préchauffage)."""
+    def perimes(self, v: tuple[str, int] | None, vm: dict[tuple[int, int], int],
+                depuis_s: float) -> list[tuple]:
+        """Clés demandées depuis moins de `depuis_s` secondes que la version `v` et les compteurs
+        `vm` rendent périmées (toutes après un changement de version), les plus récemment
+        demandées d'abord (préchauffage). Les demandes plus anciennes sont oubliées."""
         with self._verrou:
-            if self._version is None or v is None:
+            if v is None:
                 return []
-            cles = list(reversed(self._mois))
+            limite = time.monotonic() - depuis_s
+            for k in [k for k, t in self._vu.items() if t < limite]:
+                del self._vu[k]
+            cles = sorted(self._vu, key=self._vu.__getitem__, reverse=True)
             if v != self._version:
                 return cles
-            return [k for k in cles if self._vmois[k] != vm.get((k[0], k[1]), 0)]
+            # même version : seuls les mois retenus dont le compteur a changé (un mois parti
+            # faute de place n'est pas relu à chaque tour)
+            return [k for k in cles
+                    if k in self._mois and self._vmois[k] != vm.get((k[0], k[1]), 0)]
 
     def vide(self) -> bool:
         with self._verrou:
             return not self._mois
+
+    def contient(self, cle: tuple) -> bool:
+        with self._verrou:
+            return cle in self._mois
 
     def peser(self, pd: PeriodeData, n: int) -> None:
         """Ajoute `n` valeurs au poids de `pd` s'il est retenu ici ; une période lue sans être

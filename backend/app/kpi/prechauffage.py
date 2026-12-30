@@ -2,9 +2,12 @@
 
 Toutes les `RAPPORTS_PRECHAUFFAGE_S` secondes, les versions sont relues en base (deux petites
 requêtes) ; les mois retenus qu'une écriture validée a rendus périmés sont relus pour les mêmes
-périmètres, avant qu'un utilisateur ne les demande. Mémoire vide (démarrage, base restaurée) :
-les `RAPPORTS_PRECHAUFFAGE_MOIS` derniers mois sont lus sans restriction de périmètre.
-Les mois passent par `charger_periode` : mêmes règles de version que pour une requête."""
+périmètres, avant qu'un utilisateur ne les demande : au plus `RAPPORTS_PRECHAUFFAGE_MOIS` par tour,
+les clés demandées le plus récemment d'abord, et seulement celles demandées depuis moins de
+`RECENTES_S`. Mémoire vide au démarrage : les `RAPPORTS_PRECHAUFFAGE_MOIS` derniers mois sont lus
+sans restriction de périmètre, une fois par version des données. Un mois préchauffé entre en tête
+de départ : la mémoire pleine, la passe s'arrête sans chasser un mois demandé. Les mois passent par
+`charger_periode` : mêmes règles de version et même filtre de périmètre que pour une requête."""
 import logging
 import threading
 
@@ -16,23 +19,35 @@ from app.repos.scope import Scope
 
 LOG = logging.getLogger(__name__)
 TOUT = Scope(True, {})
+RECENTES_S = 24 * 3600  # un périmètre que personne n'a demandé depuis un jour n'est plus relu
 
 
 def passe(db_factory=SessionLocal) -> int:
     """Une passe ; renvoie le nombre de mois lus."""
+    limite = settings.RAPPORTS_PRECHAUFFAGE_MOIS
+    if limite <= 0:
+        return 0
     with db_factory() as db:
         v = version.lue(db)
         if v is None:
             return 0
         if ch.PARTAGE.vide():
-            recents = ch.periodes_avec_lignes(db, TOUT)[-settings.RAPPORTS_PRECHAUFFAGE_MOIS:]
-            cles = [(a, m, True, ()) for a, m in reversed(recents)]
+            if ch.PARTAGE.prechauffe == v:  # déjà fait pour cette version (mémoire trop petite)
+                return 0
+            ch.PARTAGE.prechauffe = v
+            recents = ch.periodes_avec_lignes(db, TOUT)[-limite:]
+            cles = [ch.cle_de(TOUT, a, m) for a, m in reversed(recents)]
         else:
-            cles = ch.PARTAGE.perimes(v, version.lue_mois(db))
-        for annee, mois, tout, regles in cles:
+            cles = ch.PARTAGE.perimes(v, version.lue_mois(db), RECENTES_S)[:limite]
+        n = 0
+        for cle in cles:  # du plus utile au moins utile
+            annee, mois, tout, regles = cle
             ch.charger_periode(db, Scope(tout, {d: frozenset(vs) for d, vs in regles}),
-                               annee, mois)
-        return len(cles)
+                               annee, mois, prechauffage=True)
+            n += 1
+            if not ch.PARTAGE.contient(cle):  # mémoire pleine ou écriture pendant la lecture
+                break
+        return n
 
 
 _arret = threading.Event()

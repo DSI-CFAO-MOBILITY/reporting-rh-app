@@ -4,7 +4,7 @@ périmètre ni avec une écriture en attente."""
 from decimal import Decimal as D
 
 import pytest
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import column, delete, event, insert, select, text, update
 
 from app.core.config import settings
 from app.db import version
@@ -22,9 +22,9 @@ from app.models.donnees import (
 )
 from app.models.imports import LotImport
 from app.models.pilotage import ValeurSaisie
-from app.models.referentiel import Rubrique, Site
+from app.models.referentiel import Activite, Poste, Rubrique, Site
 from app.repos.scope import Scope
-from tests.test_import_regles import ligne, xlsx
+from tests.test_import_regles import ENTETES, ligne, xlsx
 from tests.test_rapports_api import ADMIN, API, BR, EQUIP, VN, XLSX, charge, donnees, get  # noqa: F401 (fixture)
 
 TOUT = Scope(True, {})
@@ -246,8 +246,9 @@ def test_tables_lues_par_les_rapports_jamais_sans_effet():
     assert not lues & version.SANS_EFFET
 
 
-def importer(c, lignes):
-    lot = c.post(f"{API}/imports", files={"fichier": ("m.xlsx", xlsx(lignes), XLSX)}).json()
+def importer(c, lignes, entetes=ENTETES):
+    lot = c.post(f"{API}/imports",
+                 files={"fichier": ("m.xlsx", xlsx(lignes, entetes), XLSX)}).json()
     assert lot["statut"] == "pret", lot
     assert c.post(f"{API}/imports/{lot['id']}/valider").status_code == 200
 
@@ -395,3 +396,157 @@ def test_salarie_modifie_par_lignes_reste_global(charge, db):  # noqa: F811
     db.execute(update(Salarie), [{"id": e1, "sexe": "F"}])
     db.commit()
     assert version_validee() == v0 + 1
+
+
+def test_import_d_un_salarie_nouveau_avec_profil_ne_relit_que_ses_mois(charge, db):  # noqa: F811
+    v0, c2 = version_validee(), compteur(2026, 2)
+    importer(charge, [ligne(MOIS="Mars", MATRICULE="E9", Noms="Ida", Service="SAV PL",
+                            **{BR: 900}) + ["Mme"]], [*ENTETES, "Civilité"])
+    assert version_validee() == v0  # profil d'un salarié créé par l'import : aucun autre mois
+    assert compteur(2026, 3) >= 1 and compteur(2026, 2) == c2
+    assert db.scalar(select(Salarie.sexe).where(Salarie.matricule == "E9")) == "F"
+
+
+def test_import_sur_deux_mois_puis_annulation_relit_les_deux(charge, db, lectures):  # noqa: F811
+    fev, mars_vide = (get(charge, "mensuel", annee=2026, mois=m).json() for m in (2, 3))
+    v0 = version_validee()
+    importer(charge, [ligne(MOIS="Février", MATRICULE="E1", Noms="Ann", Service="SAV PL",
+                            **{BR: 1200}),
+                      ligne(MOIS="Mars", MATRICULE="E1", Noms="Ann", Service="SAV PL",
+                            **{BR: 1300})])
+    c2, c3 = compteur(2026, 2), compteur(2026, 3)
+    assert c2 >= 1 and c3 >= 1
+    get(charge, "mensuel", annee=2026, mois=2)
+    get(charge, "mensuel", annee=2026, mois=3)
+    lot = db.scalar(select(LotImport.id).order_by(LotImport.id.desc()))
+    assert charge.post(f"{API}/imports/{lot}/annuler").status_code == 200
+    assert (compteur(2026, 2), compteur(2026, 3)) == (c2 + 1, c3 + 1)
+    assert version_validee() == v0
+    assert get(charge, "mensuel", annee=2026, mois=2).json() == fev
+    assert get(charge, "mensuel", annee=2026, mois=3).json() == mars_vide
+
+
+def test_ligne_qui_change_de_mois_change_les_deux(charge, db):  # noqa: F811
+    db.add(Periode(annee=2026, mois=4))
+    db.commit()
+    v0, c1, c4 = version_validee(), compteur(2026, 1), compteur(2026, 4)
+    saisie = db.scalar(select(ValeurSaisie).where(ValeurSaisie.indicateur == "ca"))
+    assert db.get(Periode, saisie.periode_id).mois == 1
+    saisie.periode_id = db.scalar(select(Periode.id).where(Periode.mois == 4))
+    db.commit()
+    assert (version_validee(), compteur(2026, 1), compteur(2026, 4)) == (v0, c1 + 1, c4 + 1)
+
+
+def test_periode_supprimee_dans_la_transaction_reste_globale(charge, db):  # noqa: F811
+    db.add(Periode(annee=2026, mois=5))
+    db.commit()
+    pid = db.scalar(select(Periode.id).where(Periode.mois == 5))
+    v0 = version_validee()
+    version.mois_ecrits(db, {pid})
+    db.execute(update(Montant).where(Montant.situation_id == -1).values(valeur=D(0)))
+    db.connection().execute(delete(Periode).where(Periode.id == pid))  # non vue
+    db.commit()
+    assert version_validee() == v0 + 1
+
+
+def test_sql_textuel_avec_colonnes_change_la_version(db):
+    v0 = version_validee()
+    db.execute(text("UPDATE montant SET valeur = valeur WHERE situation_id = -1 "
+                    "RETURNING situation_id").columns(column("situation_id")))
+    db.commit()
+    assert version_validee() == (v0 or 0) + 1
+
+
+def test_activite_d_un_poste_sans_effet_libelle_global(charge, db):  # noqa: F811
+    poste = db.scalar(select(Poste).limit(1))
+    v0 = version_validee()
+    poste.activite_id = db.scalar(select(Activite.id).limit(1))
+    db.commit()
+    assert version_validee() == v0  # jamais lue par un mois
+    poste.libelle = poste.libelle + " 2"
+    db.commit()
+    assert version_validee() == v0 + 1
+
+
+@pytest.mark.parametrize("scope", [TOUT, Scope(False, {"site": frozenset({"Douala"}),
+                                                       "service": frozenset({"SAV PL"})})])
+def test_colonnes_lues_par_un_mois_declarees(charge, db, scope):  # noqa: F811
+    """Garde de `COLONNES_LUES` : un mois ne lit d'une table déclarée que les colonnes listées."""
+    sql = []
+    bind = db.get_bind()
+
+    def _note(_conn, _cur, instruction, *_a):
+        sql.append(instruction)
+
+    event.listen(bind, "before_cursor_execute", _note)
+    try:
+        ch._lire_periode(db, scope, 2026, 1)
+    finally:
+        event.remove(bind, "before_cursor_execute", _note)
+    import re
+    for table, lues in version.COLONNES_LUES.items():
+        vues = {c for q in sql for c in re.findall(rf"\b{table}\.(\w+)", q)}
+        assert vues and vues <= lues, (table, vues - lues)
+
+
+def test_mois_lu_pendant_une_ecriture_servi_sans_etre_retenu(charge, db, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(version, "fraiche", lambda *_a: (None, -1))  # écriture validée entre-temps
+    assert ch.charger_periode(db, TOUT, 2026, 1) is not None
+    assert not ch.PARTAGE.contient(ch.cle_de(TOUT, 2026, 1))
+    monkeypatch.undo()
+    db.rollback()
+    ch.charger_periode(db, TOUT, 2026, 1)
+    assert ch.PARTAGE.contient(ch.cle_de(TOUT, 2026, 1))
+
+
+def test_prechauffage_memoire_pleine_garde_les_mois_recents(charge, monkeypatch, lectures):  # noqa: F811
+    assert prechauffage.passe() == 2
+    poids = dict(ch.PARTAGE._poids_mois)
+    jan, fev = ch.cle_de(TOUT, 2026, 1), ch.cle_de(TOUT, 2026, 2)
+    ch.PARTAGE.vider()
+    monkeypatch.setattr(ch, "_plafond", lambda: poids[fev] + poids[jan] - 1)
+    lectures.clear()
+    assert prechauffage.passe() == 2  # février puis janvier, qui ne tient pas : arrêt
+    assert lectures == [(2026, 2), (2026, 1)]
+    assert ch.PARTAGE.contient(fev) and not ch.PARTAGE.contient(jan)
+    assert prechauffage.passe() == 0
+
+
+def test_prechauffage_mois_plus_gros_que_le_plafond_une_fois(charge, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(ch, "_plafond", lambda: 1)
+    assert prechauffage.passe() == 1
+    assert ch.PARTAGE.vide()
+    assert prechauffage.passe() == 0  # même version : pas de relecture à chaque tour
+
+
+def test_prechauffage_zero_coupe(charge, monkeypatch, lectures):  # noqa: F811
+    monkeypatch.setattr(settings, "RAPPORTS_PRECHAUFFAGE_MOIS", 0)
+    assert prechauffage.passe() == 0 and lectures == []
+
+
+def test_prechauffage_apres_changement_global_borne(charge, db, monkeypatch, lectures):  # noqa: F811
+    ch.charger_periode(db, TOUT, 2026, 2)
+    ch.charger_periode(db, TOUT, 2026, 1)
+    db.rollback()
+    site = db.scalar(select(Site).limit(1))
+    site.libelle = site.libelle + " 2"
+    db.commit()
+    monkeypatch.setattr(settings, "RAPPORTS_PRECHAUFFAGE_MOIS", 1)
+    lectures.clear()
+    assert prechauffage.passe() == 1
+    assert lectures == [(2026, 1)]  # le plus récemment demandé
+
+
+def test_perimes_seulement_les_demandes_recentes():
+    ligne_ = moteur.Ligne(1, "S", "T", "A", "CDI", {"x": D(1)})
+    x, y = (moteur.PeriodeData((ligne_,)) for _ in range(2))
+    p = ch.PARTAGE
+    a, b = (2026, 1, True, ("a",)), (2026, 1, True, ("b",))
+    p.retenir(("j", 1), 0, a, x)
+    p.retenir(("j", 1), 0, b, y)
+    p.prendre(("j", 1), 0, a)
+    assert p.perimes(("j", 2), {}, 3600) == [a, b]  # changement global : toutes, a d'abord
+    assert p.perimes(("j", 1), {(2026, 1): 1}, 3600) == [a, b]
+    assert p.perimes(("j", 1), {(2026, 1): 0}, 3600) == []
+    p._vu[b] -= 7200
+    assert p.perimes(("j", 2), {}, 3600) == [a]  # b n'est plus demandé : oublié

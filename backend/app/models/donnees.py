@@ -124,9 +124,9 @@ class VersionDonnees(Base):
 
 
 class VersionMois(Base):
-    """Compteur d'un mois : augmenté par toute transaction qui n'écrit que des lignes de ce mois
-    (`app.db.version`). Pas de ligne = 0 ; gardé si la période est supprimée (le compteur ne
-    revient jamais en arrière pour un même mois)."""
+    """Compteur d'un mois : augmenté par toute transaction qui n'écrit que des lignes de mois
+    connus, une fois pour chacun d'eux (`app.db.version`). Pas de ligne = 0 ; gardé si la
+    période est supprimée (le compteur ne revient jamais en arrière pour un même mois)."""
 
     __tablename__ = "version_mois"
 
