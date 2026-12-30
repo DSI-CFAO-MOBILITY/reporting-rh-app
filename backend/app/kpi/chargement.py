@@ -6,7 +6,7 @@ from collections.abc import Collection
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import event, select
 from sqlalchemy.orm import Session
 
 from app.core.montants import somme
@@ -155,7 +155,31 @@ def periodes_avec_lignes(db: Session, scope: Scope) -> list[tuple[int, int]]:
     return [tuple(r) for r in db.execute(q.distinct().order_by(Periode.annee, Periode.mois))]
 
 
+_RETENUES = "periodes_lues"
+
+
+@event.listens_for(Session, "after_flush")
+@event.listens_for(Session, "after_commit")
+@event.listens_for(Session, "after_rollback")
+def _oublier_periodes(session: Session, *_args) -> None:
+    """Toute écriture ou fin de transaction efface les mois retenus par `charger_periode`."""
+    session.info.pop(_RETENUES, None)
+
+
 def charger_periode(db: Session, scope: Scope, annee: int, mois: int) -> PeriodeData | None:
+    """Mois lu une fois par session : un rapport relit souvent les mêmes mois (cumul, comparaison,
+    série, axes). La retenue tombe à la première écriture, au commit ou à l'annulation."""
+    if db.new or db.dirty or db.deleted:  # écriture en attente : lecture directe
+        return _lire_periode(db, scope, annee, mois)
+    cle = (annee, mois, scope.unrestricted,
+           tuple(sorted((d, tuple(sorted(v))) for d, v in scope.rules.items())))
+    retenues = db.info.setdefault(_RETENUES, {})
+    if cle not in retenues:
+        retenues[cle] = _lire_periode(db, scope, annee, mois)
+    return retenues[cle]
+
+
+def _lire_periode(db: Session, scope: Scope, annee: int, mois: int) -> PeriodeData | None:
     periode = db.scalar(select(Periode).where(Periode.annee == annee, Periode.mois == mois))
     if periode is None:
         return None

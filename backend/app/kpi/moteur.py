@@ -104,8 +104,17 @@ class PeriodeData:
         avec = {s.indicateur for s in self.saisies}
         return frozenset(s.indicateur for s in self.vides if s.indicateur in avec)
 
+    # Les calculs ci-dessous sont repris des milliers de fois par rapport (cumuls, axes,
+    # séries) : retenus dans `__dict__` à la première demande. Lignes et montants ne changent
+    # pas une fois lus ; `replace` (filtres) crée une autre période, donc d'autres retenues.
+
     def total(self, ligne: Ligne) -> Decimal:
-        return total_ligne(ligne.montants, self.exclues)
+        retenu = ligne.__dict__.get("_total")
+        if retenu is not None and (retenu[0] is self.exclues or retenu[0] == self.exclues):
+            return retenu[1]
+        t = total_ligne(ligne.montants, self.exclues)
+        ligne.__dict__["_total"] = (self.exclues, t)
+        return t
 
     @property
     def ids(self) -> frozenset[int]:
@@ -113,10 +122,15 @@ class PeriodeData:
 
     @property
     def ms(self) -> Decimal:
-        return somme(self.total(L) for L in self.lignes)
+        if "_ms" not in self.__dict__:
+            self.__dict__["_ms"] = somme(self.total(L) for L in self.lignes)
+        return self.__dict__["_ms"]
 
     def rubrique(self, nom: str) -> Decimal:
-        return somme(L.montants.get(nom, ZERO) for L in self.lignes)
+        retenues = self.__dict__.setdefault("_rubriques", {})
+        if nom not in retenues:
+            retenues[nom] = somme(L.montants.get(nom, ZERO) for L in self.lignes)
+        return retenues[nom]
 
 
 @dataclass(frozen=True)
@@ -738,6 +752,11 @@ def avec_donnees(pds: dict[int, PeriodeData], jusqu_au: int | None = None) -> li
     return [m for m in sorted(pds) if (jusqu_au is None or m <= jusqu_au) and _ok(pds[m])]
 
 
+# Filtres des blocs annuels (attributs triés) : `cell_ms` et `cell_eff` n'en acceptent pas d'autre.
+_FILTRES_BLOCS = ((), ("service",), ("activite", "service"), ("contrat", "service"), ("site",),
+                  ("activite", "site"), ("contrat", "site"), ("contrat",), ("activite", "contrat"))
+
+
 def _blocs_annuels(n, ok, n1, ok1, refs: Refs, params: Params,
                    budgets: dict[int, Budgets]) -> dict:
     """Blocs A à D de l'onglet ANNUEL : cumul des mois saisis jusqu'au mois choisi (N contre N-1).
@@ -747,18 +766,43 @@ def _blocs_annuels(n, ok, n1, ok1, refs: Refs, params: Params,
     def cum(pds, mois_ok, mesure) -> Decimal | None:
         return somme(mesure(pds[m]) for m in mois_ok) if mois_ok else None
 
-    def moy_eff(pds, mois_ok, pred) -> Decimal | None:
+    # Lignes regroupées une fois par mois selon les filtres des blocs (service, site, contrat,
+    # activité) : masse salariale et salariés de chaque groupe. Un groupe absent compte zéro.
+    groupes: dict[int, tuple[dict, dict]] = {}
+
+    def groupe(pd: PeriodeData) -> tuple[dict, dict]:
+        if id(pd) not in groupes:
+            ms: dict[tuple, Decimal] = {}
+            ids: dict[tuple, set[int]] = {}
+            for L in pd.lignes:
+                t = pd.total(L)
+                for attrs in _FILTRES_BLOCS:
+                    k = tuple((x, getattr(L, x)) for x in attrs)
+                    ms[k] = ajouter(ms.get(k, ZERO), t)
+                    ids.setdefault(k, set()).add(L.salarie_id)
+            groupes[id(pd)] = (ms, ids)
+        return groupes[id(pd)]
+
+    def cle(filtre: dict[str, str]) -> tuple:
+        k = tuple(sorted(filtre.items()))
+        if tuple(x for x, _ in k) not in _FILTRES_BLOCS:
+            raise ValueError(f"filtre de bloc non prévu : {sorted(filtre)}")
+        return k
+
+    def moy_eff(pds, mois_ok, k) -> Decimal | None:
         if not mois_ok:
             return None
-        tot = sum(len({L.salarie_id for L in pds[m].lignes if pred(L)}) for m in mois_ok)
+        tot = sum(len(groupe(pds[m])[1].get(k, ())) for m in mois_ok)
         return Decimal(tot) / len(mois_ok)
 
-    def cell_ms(pred) -> dict:
-        return cell(cum(n, ok, lambda pd: somme(pd.total(L) for L in pd.lignes if pred(L))),
-                    cum(n1, ok1, lambda pd: somme(pd.total(L) for L in pd.lignes if pred(L))))
+    def cell_ms(**filtre: str) -> dict:
+        k = cle(filtre)
+        return cell(cum(n, ok, lambda pd: groupe(pd)[0].get(k, ZERO)),
+                    cum(n1, ok1, lambda pd: groupe(pd)[0].get(k, ZERO)))
 
-    def cell_eff(pred) -> dict:
-        return cell(moy_eff(n, ok, pred), moy_eff(n1, ok1, pred))
+    def cell_eff(**filtre: str) -> dict:
+        k = cle(filtre)
+        return cell(moy_eff(n, ok, k), moy_eff(n1, ok1, k))
 
     def bud(axe: str, cle: str, reel: Decimal | None) -> dict:
         vals = [getattr(budgets[m], axe).get(cle) for m in ok if m in budgets]
@@ -783,39 +827,38 @@ def _blocs_annuels(n, ok, n1, ok1, refs: Refs, params: Params,
     agg_t, agg_t1 = _agreger_contrats(pds, "site"), _agreger_contrats(pds1, "site")
     b_service = []
     for s in refs.services:
-        tot = cell_ms(lambda L, s=s: L.service == s)
+        tot = cell_ms(service=s)
         b_service.append({
             "service": s,
             "total": {**tot, **bud("service", s, tot["m"])},
-            "effectif": cell_eff(lambda L, s=s: L.service == s),
+            "effectif": cell_eff(service=s),
             "activites": [
-                {"activite": a, **cell_ms(lambda L, s=s, a=a: L.service == s and L.activite == a),
-                 "effectif": cell_eff(lambda L, s=s, a=a: L.service == s and L.activite == a),
+                {"activite": a, **cell_ms(service=s, activite=a),
+                 "effectif": cell_eff(service=s, activite=a),
                  "contrats": _contrats_activite(agg_s, agg_s1, s, a, refs.contrats)}
                 for a in refs.activites],
-            "ms_contrat": {c: cell_ms(lambda L, s=s, c=c: L.service == s and L.contrat == c)
+            "ms_contrat": {c: cell_ms(service=s, contrat=c)
                            for c in refs.contrats},
-            "effectif_contrat": {c: cell_eff(lambda L, s=s, c=c: L.service == s and L.contrat == c)
+            "effectif_contrat": {c: cell_eff(service=s, contrat=c)
                                  for c in refs.contrats},
         })
 
     c_site = []
     for s in refs.sites:
-        ms = cell_ms(lambda L, s=s: L.site == s)
-        e = cell_eff(lambda L, s=s: L.site == s)
-        par_contrat = {c: cell_eff(lambda L, s=s, c=c: L.site == s and L.contrat == c)
+        ms = cell_ms(site=s)
+        e = cell_eff(site=s)
+        par_contrat = {c: cell_eff(site=s, contrat=c)
                        for c in refs.contrats}
         c_site.append({"site": s, "ms": {**ms, **bud("site", s, ms["m"])},
                        "effectif": e,
                        "activites": [
                            {"activite": a,
-                            **cell_ms(lambda L, s=s, a=a: L.site == s and L.activite == a),
-                            "effectif": cell_eff(
-                                lambda L, s=s, a=a: L.site == s and L.activite == a),
+                            **cell_ms(site=s, activite=a),
+                            "effectif": cell_eff(site=s, activite=a),
                             "contrats": _contrats_activite(agg_t, agg_t1, s, a, refs.contrats)}
                            for a in refs.activites],
                        "effectif_contrat": par_contrat,
-                       "ms_contrat": {c: cell_ms(lambda L, s=s, c=c: L.site == s and L.contrat == c)
+                       "ms_contrat": {c: cell_ms(site=s, contrat=c)
                                       for c in refs.contrats}})
 
     def fin_an(pds, mois_ok, contrat) -> int | None:
@@ -847,11 +890,11 @@ def _blocs_annuels(n, ok, n1, ok1, refs: Refs, params: Params,
     d_indic = [indicateurs(c) for c in refs.contrats] + [indicateurs(None)]
     ventilation = [
         {"contrat": c, "activite": a,
-         "ms": cell_ms(lambda L, c=c, a=a: L.contrat == c and L.activite == a),
-         "effectif": cell_eff(lambda L, c=c, a=a: L.contrat == c and L.activite == a)}
+         "ms": cell_ms(contrat=c, activite=a),
+         "effectif": cell_eff(contrat=c, activite=a)}
         for c in refs.contrats for a in refs.activites]
-    global_m = cell_eff(lambda L: True)["m"]
-    effectifs = [{"contrat": c, **cell_eff(lambda L, c=c: L.contrat == c)} for c in refs.contrats]
+    global_m = cell_eff()["m"]
+    effectifs = [{"contrat": c, **cell_eff(contrat=c)} for c in refs.contrats]
     return {
         "a_type_charge": a_type,
         "b_service_activite": _avec_parts(b_service, global_m),
@@ -861,8 +904,8 @@ def _blocs_annuels(n, ok, n1, ok1, refs: Refs, params: Params,
         "d_contrat": {"indicateurs": d_indic, "ventilation": ventilation,
                       "effectifs": effectifs,
                       "blocs": _blocs_contrat(ventilation, effectifs, global_m),
-                      "total": cell_eff(lambda L: True)},
-        "effectif_global": cell_eff(lambda L: True),
+                      "total": cell_eff()},
+        "effectif_global": cell_eff(),
         "nb_mois_absences": nb,
     }
 
