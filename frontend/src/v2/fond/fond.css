@@ -1,5 +1,5 @@
 /* Fond de page à thème (maquette docs/maquettes/fonds-de-page/themes.html, v3 validée le 29/12).
-   Seulement sur Budget réalisé, Graphes et Répartition des charges (.app.fond-theme) : le canvas fixe passe derrière
+   Sur Budget réalisé, Graphes, Répartition des charges, Individuel et Administration (.app.fond-theme) : le canvas fixe passe derrière
    l'appli, dont les surfaces deviennent translucides. */
 .fond-toile { position: fixed; inset: 0; z-index: 0; width: 100%; height: 100%; pointer-events: none; background: linear-gradient(180deg, #f6f6f8 0%, #eceef4 100%); }
 
@@ -19,7 +19,8 @@
 .fond-feuille { position: fixed; inset: 0; z-index: 0; pointer-events: none; background: var(--feuille, rgba(246, 246, 248, .5)); opacity: 0; transition: opacity .4s ease; }
 .fond-feuille.on { opacity: 1; }
 .app.fond-theme { --voile: rgba(255, 255, 255, .7); }
-.app.fond-theme :is(.entete, table.dense, .panneau, .kpi, .tuile, .etat) { -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.app.fond-theme :is(.comptes-invite, .comptes-vide, .fiche-compte, .panneau-ancien) { background: var(--voile); }
+.app.fond-theme :is(.entete, table.dense, .panneau, .kpi, .tuile, .etat, .comptes-invite, .comptes-vide, .fiche-compte, .panneau-ancien) { -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 .app.fond-theme :is(.champ, .btn:not(.principal), .tf-parent) { background: rgba(255, 255, 255, .92); }
 /* Textes posés à même le fond (titres de section, notes) : halo de la couleur du fond autour des lettres, les traits s'effacent près du texte. */
 .app.fond-theme .page { text-shadow: 0 0 1px #f1f2f6, 0 0 2px #f1f2f6, 0 0 3px #f1f2f6, 0 0 5px #f1f2f6, 0 0 8px #f1f2f6, 0 0 12px #f1f2f6; }

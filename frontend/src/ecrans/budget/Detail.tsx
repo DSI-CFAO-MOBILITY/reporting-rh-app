@@ -152,7 +152,7 @@ function Repartitions({ f, lib, cmpLib, debut, manque, neutre }: { f: Fiche; lib
       {f.reps.length > 0 && <div className="reps">{placerReps(f.reps).map(bloc)}</div>}
       {/* raisons toujours après les tableaux (sous le titre s'il n'y a aucun tableau) */}
       {f.absents.length > 0 && (
-        <ul className="rep-absents" aria-label="Répartitions indisponibles">
+        <ul className="rep-absents panneau" aria-label="Répartitions indisponibles">
           {f.absents.map((t) => <li key={t}>{t}</li>)}
         </ul>
       )}

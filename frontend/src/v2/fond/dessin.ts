@@ -9,8 +9,21 @@ const R = (x: number, y: number, w: number, h: number) => `M${x} ${y}h${w}v${h}h
 const C = (x: number, y: number, r: number) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`
 const E = (x: number, y: number, rx: number, ry: number) => `M${x - rx} ${y}a${rx} ${ry} 0 1 0 ${2 * rx} 0a${rx} ${ry} 0 1 0 ${-2 * rx} 0`
 const P = (...v: (number | string)[]) => 'M' + v.join(' ')
+/** Roue dentée : n dents entre les rayons ri et ro. */
+const roue = (x: number, y: number, ro: number, ri: number, n: number) => {
+  const pts: string[] = []
+  for (let k = 0; k < n; k++) {
+    const a = (k * 2 * Math.PI) / n, w1 = (Math.PI / n) * 0.62, w2 = (Math.PI / n) * 0.34
+    for (const [r, w] of [[ri, -w1], [ro, -w2], [ro, w2], [ri, w1]]) pts.push(`${(x + r * Math.cos(a + w)).toFixed(1)} ${(y + r * Math.sin(a + w)).toFixed(1)}`)
+  }
+  return 'M' + pts.join('L') + 'z'
+}
 
 const ILLUS: Record<string, Trace[]> = {
+  // Trois personnes reliées (thème « Effectifs » de la maquette) et roue dentée avec réglages (thème « Administration »).
+  individuel: [[C(200, 104, 40), 2], [P(126, 262, 'A74 74 0 0 1 274 262'), 2], [C(92, 140, 30), 2], [P(40, 262, 'A52 52 0 0 1 144 262'), 2], [C(308, 140, 30), 2], [P(256, 262, 'A52 52 0 0 1 360 262'), 2],
+    [P(92, 92, 'V60 H308 V92 M200 60 V40'), 1], [C(200, 30, 10), 1], [P(20, 280, 'H380'), 2]],
+  admin: [[roue(150, 150, 110, 88, 10), 2], [C(150, 150, 40), 2], [C(150, 150, 62), 2], [P(270, 70, 'H390 M270 150 H390 M270 230 H390'), 2], [C(300, 70, 13), 1], [C(360, 150, 13), 1], [C(318, 230, 13), 1]],
   budget: [[R(40, 190, 44, 90), 2], [R(104, 150, 44, 130), 2], [R(168, 110, 44, 170), 2], [P(30, 170, 'L100 118 L150 134 L238 52'), 1], [P(214, 50, 'H240 V76'), 1],
     [E(312, 262, 54, 15), 2], [P(258, 262, 'V200 M366 262 V200'), 2], [E(312, 200, 54, 15), 2], [P(258, 222, 'A54 15 0 0 0 366 222 M258 242 A54 15 0 0 0 366 242'), 2],
     [E(312, 168, 42, 12), 2], [P(270, 168, 'V140 M354 168 V140'), 2], [E(312, 140, 42, 12), 2], [P(20, 280, 'H380'), 2]],
@@ -28,6 +41,8 @@ export const THEMES: Record<string, Theme> = {
   budget: { id: 'budget', mot: 'Budget', illu: ILLUS.budget },
   graphes: { id: 'graphes', mot: 'Tendances', illu: ILLUS.graphes },
   repartition: { id: 'repartition', mot: 'Répartition', illu: ILLUS.repartition },
+  individuel: { id: 'individuel', mot: 'Salariés', illu: ILLUS.individuel },
+  admin: { id: 'admin', mot: 'Réglages', illu: ILLUS.admin },
 }
 
 /** Thème de la page d'après sa route (mêmes motifs que les onglets de la barre) ; null : pas de décor. */
@@ -35,6 +50,8 @@ export function themePour(chemin: string): Theme | null {
   if (/^\/(resume|budget-realise)(\/|$)/.test(chemin)) return THEMES.budget
   if (/^\/graphes(\/|$)/.test(chemin)) return THEMES.graphes
   if (/^\/charges(\/|$)/.test(chemin)) return THEMES.repartition
+  if (/^\/individuel(\/|$)/.test(chemin)) return THEMES.individuel
+  if (/^\/admin(\/|$)/.test(chemin)) return THEMES.admin
   return null
 }
 

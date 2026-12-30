@@ -34,7 +34,7 @@ table.mini td.fort { color: var(--navy); font-weight: 600; }
 .reps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
 /* Répartitions impossibles avec les données saisies : la raison, à la place du tableau. */
 .reps + .rep-absents { margin-top: 12px; }
-.rep-absents { margin: 0 0 12px; padding: 0; list-style: none; display: grid; gap: 4px; font-size: var(--fs-sm); color: var(--muted); }
+.rep-absents { margin: 0 0 12px; padding: 12px 16px; list-style: none; display: grid; gap: 4px; font-size: var(--fs-sm); color: var(--muted); }
 .rep-absents li { padding-left: 10px; border-left: 2px solid var(--rule-strong); }
 /* « Non réparti » : mois saisis sans le détail de l'axe, en dernière ligne. */
 .rep tbody tr.nr :is(th, td) { font-style: italic; color: var(--muted); }
