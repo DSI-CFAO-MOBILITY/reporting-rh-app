@@ -14,5 +14,6 @@ export default function FondTheme({ theme }: { theme: Theme | null }) {
     return () => { f.detruire(); fond.current = null }
   }, [])
   useEffect(() => { fond.current?.aller(theme) }, [theme])
-  return <canvas ref={toile} className="fond-toile" aria-hidden="true" />
+  // Feuille translucide entre le décor et le contenu (comme le voile des sections du portail cfaoacademy).
+  return <><canvas ref={toile} className="fond-toile" aria-hidden="true" /><div className={`fond-feuille${theme ? ' on' : ''}`} aria-hidden="true" /></>
 }
