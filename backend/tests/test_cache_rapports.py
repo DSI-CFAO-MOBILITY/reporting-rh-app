@@ -4,16 +4,19 @@ périmètre ni avec une écriture en attente."""
 from decimal import Decimal as D
 
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import delete, insert, select, update
 
 from app.core.config import settings
-from app.db.session import SessionLocal
+from app.db import version
+from app.db.session import Base, SessionLocal
 from app.kpi import chargement as ch
+from app.kpi import moteur
 from app.models.auth import AuditEvent, ReglageGlobal
 from app.models.donnees import Montant, Periode, Salarie, SituationMensuelle, VersionDonnees
 from app.models.referentiel import Rubrique
 from app.repos.scope import Scope
-from tests.test_rapports_api import BR, EQUIP, VN, charge, get  # noqa: F401 (fixture)
+from tests.test_import_regles import xlsx
+from tests.test_rapports_api import ADMIN, API, BR, EQUIP, VN, XLSX, charge, donnees, get  # noqa: F401 (fixture)
 
 TOUT = Scope(True, {})
 
@@ -110,7 +113,9 @@ def test_ecriture_en_attente_lue_sans_etre_retenue(charge, db):  # noqa: F811
     db.rollback()
     brut(db, "E1", 2).valeur = D("1")
     db.flush()  # écrit mais non validé
+    ch.PARTAGE.vider()
     assert ch.charger_periode(db, TOUT, 2026, 2).ms == avant - 1099
+    assert not ch.PARTAGE._mois  # ni retenu ni servi aux autres requêtes
     db.rollback()
     assert ch.charger_periode(db, TOUT, 2026, 2).ms == avant
 
@@ -174,3 +179,52 @@ def test_sql_textuel_d_ecriture_change_la_version(db):
     db.execute(text("UPDATE reglage_global SET cle = cle WHERE 1 = 0"))
     db.commit()
     assert version_validee() == v0 + 1
+
+
+def test_calculs_retenus_pesent_et_font_partir_les_mois(monkeypatch):
+    """Les calculs retenus après coup comptent dans le plafond : un mois qui grossit fait
+    partir le moins récemment demandé."""
+    ligne = moteur.Ligne(1, "S", "T", "A", "CDI", {"x": D(1)})
+    a, b = moteur.PeriodeData((ligne,)), moteur.PeriodeData((ligne,))
+    p = ch.PARTAGE
+    p.retenir(("j", 1), ("a",), a)
+    p.retenir(("j", 1), ("b",), b)
+    poids = p._poids
+    monkeypatch.setattr(ch, "_OCTETS_PAR_VALEUR", 1_000_000 // (poids + 10))  # plafond : poids + 10
+    monkeypatch.setattr(settings, "RAPPORTS_CACHE_MO", 1)
+    b.rubrique("x")
+    assert p._poids == poids + 1 and ("a",) in p._mois
+    moteur.retenir(b, "_essai", (), lambda: list(range(10)), len)
+    assert p.prendre(("j", 1), ("a",)) is ch._ABSENT  # parti : le poids dépassait le plafond
+    assert p.prendre(("j", 1), ("b",)) is b and p._poids == p._poids_mois[("b",)]
+    moteur.retenir(moteur.PeriodeData((ligne,)), "_essai", (), lambda: [0] * 99, len)
+    assert p._poids == p._poids_mois[("b",)]  # période non partagée : pas de poids suivi
+
+
+def test_valider_un_import_change_la_version(make_client):
+    c = make_client(ADMIN)
+    lot = c.post(f"{API}/imports", files={"fichier": ("d.xlsx", xlsx(donnees()), XLSX)}).json()
+    v0 = version_validee()
+    assert c.post(f"{API}/imports/{lot['id']}/valider").status_code == 200
+    assert version_validee() > (v0 or 0)
+
+
+def test_insertion_et_suppression_en_liste_changent_la_version(charge, db):  # noqa: F811
+    m = brut(db, "E1", 2)
+    sid, rid = m.situation_id, m.rubrique_id
+    db.rollback()
+    v0 = version_validee()
+    db.execute(delete(Montant).where(Montant.situation_id == sid, Montant.rubrique_id == rid))
+    db.commit()
+    assert version_validee() == v0 + 1
+    db.execute(insert(Montant), [{"situation_id": sid, "rubrique_id": rid, "valeur": D(7)}])
+    db.commit()
+    assert version_validee() == v0 + 2
+
+
+def test_tables_lues_par_les_rapports_jamais_sans_effet():
+    lues = {"periode", "situation_mensuelle", "salarie", "service", "site", "activite",
+            "type_contrat", "poste", "montant", "rubrique", "rubrique_regle", "valeur_saisie",
+            "date_employes"}
+    assert lues <= set(Base.metadata.tables)
+    assert not lues & version.SANS_EFFET

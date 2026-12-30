@@ -17,7 +17,7 @@ from decimal import Decimal
 from itertools import zip_longest
 
 from app.core.montants import ajouter, somme
-from app.kpi.moteur import ABSENCES, ZERO, Budgets, Ligne, PeriodeData, cell
+from app.kpi.moteur import ABSENCES, ZERO, Budgets, Ligne, PeriodeData, cell, retenir
 
 # Rubriques de la famille « Primes » (QUESTIONS_CLIENT F5) : sur un mois seul comparé au mois
 # d'avant, elles se comparent au même mois un an plus tôt (étude §7, « Période »).
@@ -168,9 +168,7 @@ def _cumuls_mois(pd: PeriodeData, valeur: Valeur,
                  attrs: tuple[str, ...]) -> dict[tuple[str, ...], dict[int, Decimal]]:
     """Cumuls d'un mois, en un passage sur ses lignes, retenus dans la période : un mois repris
     entre requêtes (`chargement.PARTAGE`) n'est plus recompté."""
-    retenus = pd.__dict__.setdefault("_cumuls", {})
-    k = (valeur.cle, attrs)  # type: ignore[attr-defined]
-    if k not in retenus:
+    def compter() -> dict[tuple[str, ...], dict[int, Decimal]]:
         out: dict[tuple[str, ...], dict[int, Decimal]] = {}
         for L in pd.lignes:
             v, s = valeur(pd, L), L.salarie_id
@@ -178,8 +176,13 @@ def _cumuls_mois(pd: PeriodeData, valeur: Valeur,
             for i in range(len(cle) + 1):
                 d = out.setdefault(cle[:i], {})
                 d[s] = ajouter(d.get(s, ZERO), v)
-        retenus[k] = out
-    return retenus[k]
+        return out
+
+    cle_valeur = getattr(valeur, "cle", None)
+    if cle_valeur is None:  # mesure sans clé : rien ne permet de la reconnaître, pas de retenue
+        return compter()
+    return retenir(pd, "_cumuls", (cle_valeur, attrs), compter,
+                   lambda out: sum(len(d) for d in out.values()))
 
 
 def _sous_cles(cumuls: list[dict[tuple[str, ...], dict]], prefixe: tuple[str, ...]) -> list[str]:

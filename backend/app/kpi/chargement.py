@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.montants import somme
 from app.db import version
+from app.kpi import moteur
 from app.kpi import niveaux as nv
 from app.kpi.moteur import (
     CA_INDIVIDUEL,
@@ -207,55 +208,88 @@ def charger_periode(db: Session, scope: Scope, annee: int, mois: int) -> Periode
 
 
 _ABSENT = object()
-_OCTETS_PAR_VALEUR = 800  # mesuré : ~700 o par valeur, cumuls et regroupements retenus compris
+_OCTETS_PAR_VALEUR = 250  # mesuré : ~172 o par valeur, calculs retenus compris (marge ~45 %)
 
 
 class _Partage:
     """Mois lus, communs aux requêtes d'un processus, rattachés à une version des données. Une
     version plus récente efface tout ; une plus ancienne (requête commencée avant une écriture)
-    n'est ni servie ni retenue. Au-delà du plafond, les mois les moins demandés partent."""
+    n'est ni servie ni retenue. Au-delà du plafond, les mois demandés le moins récemment partent.
+    Le poids d'un mois suit ses calculs retenus après coup (`peser`, via `moteur.retenir`).
+    Lectures et écritures sous verrou ; les calculs retenus s'appuient sur le verrou global de
+    Python (une clé posée dans un dictionnaire l'est d'un seul coup)."""
 
     def __init__(self) -> None:
         self._verrou = threading.Lock()
-        self._mois: OrderedDict[tuple, tuple[PeriodeData | None, int]] = OrderedDict()
+        self._mois: OrderedDict[tuple, PeriodeData | None] = OrderedDict()
+        self._poids_mois: dict[tuple, int] = {}
+        self._cles: dict[int, tuple] = {}  # id(période retenue) -> clé
         self._version: tuple[str, int] | None = None
         self._poids = 0
 
     def vider(self) -> None:
         with self._verrou:
-            self._mois.clear()
-            self._version, self._poids = None, 0
+            self._effacer()
+
+    def _effacer(self) -> None:
+        self._mois.clear()
+        self._poids_mois.clear()
+        self._cles.clear()
+        self._version, self._poids = None, 0
 
     def prendre(self, v: tuple[str, int] | None, cle: tuple):
         with self._verrou:
             if v is None or v != self._version or cle not in self._mois:
                 return _ABSENT
             self._mois.move_to_end(cle)
-            return self._mois[cle][0]
+            return self._mois[cle]
 
     def retenir(self, v: tuple[str, int] | None, cle: tuple, pd: PeriodeData | None) -> None:
-        plafond = settings.RAPPORTS_CACHE_MO * 1_000_000 // _OCTETS_PAR_VALEUR
-        if v is None or plafond <= 0:
+        if v is None or _plafond() <= 0:
             return
         poids = 1 if pd is None else (
             len(pd.saisies) + len(pd.vides)
-            + sum(1 + len(L.montants) + len(L.indicateurs) for L in pd.lignes))
+            + sum(2 + len(L.montants) + len(L.indicateurs) for L in pd.lignes))
         with self._verrou:
             if v != self._version:
                 if (self._version is not None and v[0] == self._version[0]
                         and v[1] < self._version[1]):
                     return  # version dépassée
-                self._mois.clear()
-                self._version, self._poids = v, 0
+                self._effacer()
+                self._version = v
             if cle in self._mois:
                 return
-            self._mois[cle] = (pd, poids)
-            self._poids += poids
-            while self._poids > plafond and self._mois:
-                self._poids -= self._mois.popitem(last=False)[1][1]
+            self._mois[cle] = pd
+            self._poids_mois[cle] = 0
+            if pd is not None:
+                self._cles[id(pd)] = cle
+            self._ajouter(cle, poids)
+
+    def peser(self, pd: PeriodeData, n: int) -> None:
+        """Ajoute `n` valeurs au poids de `pd` s'il est retenu ici ; une période lue sans être
+        partagée (écriture en attente, filtre) n'a pas de poids à suivre."""
+        with self._verrou:
+            cle = self._cles.get(id(pd))
+            if cle is not None and self._mois.get(cle) is pd:
+                self._ajouter(cle, n)
+
+    def _ajouter(self, cle: tuple, n: int) -> None:
+        self._poids_mois[cle] += n
+        self._poids += n
+        plafond = _plafond()
+        while self._poids > plafond and self._mois:
+            k, pd = self._mois.popitem(last=False)
+            self._poids -= self._poids_mois.pop(k)
+            if pd is not None:
+                self._cles.pop(id(pd), None)
+
+
+def _plafond() -> int:
+    return settings.RAPPORTS_CACHE_MO * 1_000_000 // _OCTETS_PAR_VALEUR
 
 
 PARTAGE = _Partage()
+moteur.PESEE = PARTAGE.peser
 
 
 def _lire_periode(db: Session, scope: Scope, annee: int, mois: int) -> PeriodeData | None:
