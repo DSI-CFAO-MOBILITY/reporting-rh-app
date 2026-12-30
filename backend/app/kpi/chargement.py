@@ -1,15 +1,19 @@
 """Lecture des données (toujours filtrées par périmètre) vers les structures du moteur."""
 
 import calendar
-from collections import defaultdict
+import threading
+from collections import OrderedDict, defaultdict
 from collections.abc import Collection
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import event, select
+from sqlalchemy import event, select, tuple_
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.montants import somme
+from app.db import version
+from app.kpi import moteur
 from app.kpi import niveaux as nv
 from app.kpi.moteur import (
     CA_INDIVIDUEL,
@@ -155,6 +159,24 @@ def periodes_avec_lignes(db: Session, scope: Scope) -> list[tuple[int, int]]:
     return [tuple(r) for r in db.execute(q.distinct().order_by(Periode.annee, Periode.mois))]
 
 
+def salaries_payes(db: Session, scope: Scope, mois: Collection[tuple[int, int]]) -> set[int]:
+    """Salariés ayant une ligne de paie sur l'un des `mois` (année, mois) dans le périmètre :
+    mêmes jointures et même filtre que `charger_periode`, en une requête."""
+    if not mois:
+        return set()
+    q = apply_scope(
+        select(SituationMensuelle.salarie_id)
+        .join(Periode, Periode.id == SituationMensuelle.periode_id)
+        .join(Salarie, Salarie.id == SituationMensuelle.salarie_id)
+        .join(Service, Service.id == SituationMensuelle.service_id)
+        .join(Site, Site.id == SituationMensuelle.site_id)
+        .join(Activite, Activite.id == SituationMensuelle.activite_id)
+        .join(TypeContrat, TypeContrat.id == SituationMensuelle.type_contrat_id)
+        .where(tuple_(Periode.annee, Periode.mois).in_(sorted(set(mois)))),
+        scope, service=Service.libelle, site=Site.libelle)
+    return set(db.scalars(q.distinct()))
+
+
 _RETENUES = "periodes_lues"
 
 
@@ -168,15 +190,106 @@ def _oublier_periodes(session: Session, *_args) -> None:
 
 def charger_periode(db: Session, scope: Scope, annee: int, mois: int) -> PeriodeData | None:
     """Mois lu une fois par session : un rapport relit souvent les mêmes mois (cumul, comparaison,
-    série, axes). La retenue tombe à la première écriture, au commit ou à l'annulation."""
-    if db.new or db.dirty or db.deleted:  # écriture en attente : lecture directe
+    série, axes). La retenue tombe à la première écriture, au commit ou à l'annulation. Entre les
+    requêtes, le mois est repris de `_Partage` tant que la version des données n'a pas changé."""
+    if version.a_ecrit(db):  # écriture en attente ou non validée : lecture directe
         return _lire_periode(db, scope, annee, mois)
     cle = (annee, mois, scope.unrestricted,
            tuple(sorted((d, tuple(sorted(v))) for d, v in scope.rules.items())))
     retenues = db.info.setdefault(_RETENUES, {})
     if cle not in retenues:
-        retenues[cle] = _lire_periode(db, scope, annee, mois)
+        v = version.lue(db)
+        pd = PARTAGE.prendre(v, cle)
+        if pd is _ABSENT:
+            pd = _lire_periode(db, scope, annee, mois)
+            PARTAGE.retenir(v, cle, pd)
+        retenues[cle] = pd
     return retenues[cle]
+
+
+_ABSENT = object()
+_OCTETS_PAR_VALEUR = 250  # mesuré : ~172 o par valeur, calculs retenus compris (marge ~45 %)
+
+
+class _Partage:
+    """Mois lus, communs aux requêtes d'un processus, rattachés à une version des données. Une
+    version plus récente efface tout ; une plus ancienne (requête commencée avant une écriture)
+    n'est ni servie ni retenue. Au-delà du plafond, les mois demandés le moins récemment partent.
+    Le poids d'un mois suit ses calculs retenus après coup (`peser`, via `moteur.retenir`).
+    Lectures et écritures sous verrou ; les calculs retenus s'appuient sur le verrou global de
+    Python (une clé posée dans un dictionnaire l'est d'un seul coup)."""
+
+    def __init__(self) -> None:
+        self._verrou = threading.Lock()
+        self._mois: OrderedDict[tuple, PeriodeData | None] = OrderedDict()
+        self._poids_mois: dict[tuple, int] = {}
+        self._cles: dict[int, tuple] = {}  # id(période retenue) -> clé
+        self._version: tuple[str, int] | None = None
+        self._poids = 0
+
+    def vider(self) -> None:
+        with self._verrou:
+            self._effacer()
+
+    def _effacer(self) -> None:
+        self._mois.clear()
+        self._poids_mois.clear()
+        self._cles.clear()
+        self._version, self._poids = None, 0
+
+    def prendre(self, v: tuple[str, int] | None, cle: tuple):
+        with self._verrou:
+            if v is None or v != self._version or cle not in self._mois:
+                return _ABSENT
+            self._mois.move_to_end(cle)
+            return self._mois[cle]
+
+    def retenir(self, v: tuple[str, int] | None, cle: tuple, pd: PeriodeData | None) -> None:
+        if v is None or _plafond() <= 0:
+            return
+        poids = 1 if pd is None else (
+            len(pd.saisies) + len(pd.vides)
+            + sum(2 + len(L.montants) + len(L.indicateurs) for L in pd.lignes))
+        with self._verrou:
+            if v != self._version:
+                if (self._version is not None and v[0] == self._version[0]
+                        and v[1] < self._version[1]):
+                    return  # version dépassée
+                self._effacer()
+                self._version = v
+            if cle in self._mois:
+                return
+            self._mois[cle] = pd
+            self._poids_mois[cle] = 0
+            if pd is not None:
+                self._cles[id(pd)] = cle
+            self._ajouter(cle, poids)
+
+    def peser(self, pd: PeriodeData, n: int) -> None:
+        """Ajoute `n` valeurs au poids de `pd` s'il est retenu ici ; une période lue sans être
+        partagée (écriture en attente, filtre) n'a pas de poids à suivre."""
+        with self._verrou:
+            cle = self._cles.get(id(pd))
+            if cle is not None and self._mois.get(cle) is pd:
+                self._ajouter(cle, n)
+
+    def _ajouter(self, cle: tuple, n: int) -> None:
+        self._poids_mois[cle] += n
+        self._poids += n
+        plafond = _plafond()
+        while self._poids > plafond and self._mois:
+            k, pd = self._mois.popitem(last=False)
+            self._poids -= self._poids_mois.pop(k)
+            if pd is not None:
+                self._cles.pop(id(pd), None)
+
+
+def _plafond() -> int:
+    return settings.RAPPORTS_CACHE_MO * 1_000_000 // _OCTETS_PAR_VALEUR
+
+
+PARTAGE = _Partage()
+moteur.PESEE = PARTAGE.peser
 
 
 def _lire_periode(db: Session, scope: Scope, annee: int, mois: int) -> PeriodeData | None:
@@ -363,6 +476,9 @@ def filtrer(pd: PeriodeData | None, service: Choix, site: Choix, *,
     service, site, type_site = ens(service), ens(site), ens(type_site)
     poste, activite, type_contrat = ens(poste), ens(activite), ens(type_contrat)
     sexe, age, anciennete = ens(sexe), ens(age), ens(anciennete)
+    if salarie_id is None and not any((service, site, type_site, poste, activite, type_contrat,
+                                       sexe, age, anciennete)):
+        return pd  # sans filtre : la même période, avec ses calculs déjà retenus
 
     def profil_garde(L: Ligne) -> bool:
         # âge et ancienneté au dernier jour du mois chargé ; « nr » : valeur non renseignée

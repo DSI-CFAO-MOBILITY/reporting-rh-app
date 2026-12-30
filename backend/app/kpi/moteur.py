@@ -4,6 +4,7 @@ Aucune dépendance base de données : l'entrée est une liste de `Ligne` par pé
 """
 
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
@@ -105,8 +106,9 @@ class PeriodeData:
         return frozenset(s.indicateur for s in self.vides if s.indicateur in avec)
 
     # Les calculs ci-dessous sont repris des milliers de fois par rapport (cumuls, axes,
-    # séries) : retenus dans `__dict__` à la première demande. Lignes et montants ne changent
+    # séries) : retenus à la première demande (`retenir`). Lignes et montants ne changent
     # pas une fois lus ; `replace` (filtres) crée une autre période, donc d'autres retenues.
+    # Le total de chaque ligne est compté dans le poids de la période dès sa lecture.
 
     def total(self, ligne: Ligne) -> Decimal:
         retenu = ligne.__dict__.get("_total")
@@ -122,15 +124,30 @@ class PeriodeData:
 
     @property
     def ms(self) -> Decimal:
-        if "_ms" not in self.__dict__:
-            self.__dict__["_ms"] = somme(self.total(L) for L in self.lignes)
-        return self.__dict__["_ms"]
+        return retenir(self, "_ms", (), lambda: somme(self.total(L) for L in self.lignes))
 
     def rubrique(self, nom: str) -> Decimal:
-        retenues = self.__dict__.setdefault("_rubriques", {})
-        if nom not in retenues:
-            retenues[nom] = somme(L.montants.get(nom, ZERO) for L in self.lignes)
-        return retenues[nom]
+        return retenir(self, "_rubriques", nom,
+                       lambda: somme(L.montants.get(nom, ZERO) for L in self.lignes))
+
+
+PESEE: Callable[[PeriodeData, int], None] | None = None
+"""Posé par `chargement` : signale le poids (en valeurs) d'un calcul retenu dans une période."""
+
+
+def retenir[T](pd: PeriodeData, nom: str, cle: object, calcul: Callable[[], T],
+               poids: Callable[[T], int] = lambda _: 1) -> T:
+    """Seul point de pose des calculs retenus dans une période : le résultat de `calcul` est gardé
+    sous `nom`/`cle`, et son poids signalé (`PESEE`) pour tenir le plafond mémoire des mois
+    partagés entre requêtes. Deux requêtes qui calculent la même valeur en même temps comptent
+    son poids deux fois : l'estimation reste au-dessus du réel."""
+    retenus = pd.__dict__.setdefault(nom, {})
+    if cle not in retenus:
+        valeur = calcul()
+        retenus[cle] = valeur
+        if PESEE is not None:
+            PESEE(pd, poids(valeur))
+    return retenus[cle]
 
 
 @dataclass(frozen=True)
@@ -768,20 +785,21 @@ def _blocs_annuels(n, ok, n1, ok1, refs: Refs, params: Params,
 
     # Lignes regroupées une fois par mois selon les filtres des blocs (service, site, contrat,
     # activité) : masse salariale et salariés de chaque groupe. Un groupe absent compte zéro.
-    groupes: dict[int, tuple[dict, dict]] = {}
+    # Retenus dans la période : un mois repris entre requêtes n'est pas regroupé de nouveau.
+    def regrouper(pd: PeriodeData) -> tuple[dict, dict]:
+        ms: dict[tuple, Decimal] = {}
+        ids: dict[tuple, set[int]] = {}
+        for L in pd.lignes:
+            t = pd.total(L)
+            for attrs in _FILTRES_BLOCS:
+                k = tuple((x, getattr(L, x)) for x in attrs)
+                ms[k] = ajouter(ms.get(k, ZERO), t)
+                ids.setdefault(k, set()).add(L.salarie_id)
+        return ms, ids
 
     def groupe(pd: PeriodeData) -> tuple[dict, dict]:
-        if id(pd) not in groupes:
-            ms: dict[tuple, Decimal] = {}
-            ids: dict[tuple, set[int]] = {}
-            for L in pd.lignes:
-                t = pd.total(L)
-                for attrs in _FILTRES_BLOCS:
-                    k = tuple((x, getattr(L, x)) for x in attrs)
-                    ms[k] = ajouter(ms.get(k, ZERO), t)
-                    ids.setdefault(k, set()).add(L.salarie_id)
-            groupes[id(pd)] = (ms, ids)
-        return groupes[id(pd)]
+        return retenir(pd, "_groupes_blocs", (), lambda: regrouper(pd),
+                       lambda g: len(g[0]) + sum(len(x) for x in g[1].values()))
 
     def cle(filtre: dict[str, str]) -> tuple:
         k = tuple(sorted(filtre.items()))

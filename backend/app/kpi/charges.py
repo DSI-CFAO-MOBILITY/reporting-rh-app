@@ -17,7 +17,7 @@ from decimal import Decimal
 from itertools import zip_longest
 
 from app.core.montants import ajouter, somme
-from app.kpi.moteur import ABSENCES, ZERO, Budgets, Ligne, PeriodeData, cell
+from app.kpi.moteur import ABSENCES, ZERO, Budgets, Ligne, PeriodeData, cell, retenir
 
 # Rubriques de la famille « Primes » (QUESTIONS_CLIENT F5) : sur un mois seul comparé au mois
 # d'avant, elles se comparent au même mois un an plus tôt (étude §7, « Période »).
@@ -129,9 +129,13 @@ def _valeur_total(pd: PeriodeData, L: Ligne) -> Decimal:
     return pd.total(L)
 
 
+_valeur_total.cle = ("total",)  # type: ignore[attr-defined]  (cumuls retenus par mois)
+
+
 def _valeur_rubrique(rubrique: str) -> Valeur:
     def valeur(pd: PeriodeData, L: Ligne) -> Decimal:
         return ZERO if rubrique in pd.exclues else L.montants.get(rubrique, ZERO)
+    valeur.cle = ("rubrique", rubrique)  # type: ignore[attr-defined]
     return valeur
 
 
@@ -147,19 +151,38 @@ def _par_personne(pds: list[PeriodeData], valeur: Valeur, garde: Garde) -> dict[
 
 def _cumuls(pds: list[PeriodeData], valeur: Valeur,
             attrs: tuple[str, ...]) -> dict[tuple[str, ...], dict[int, Decimal]]:
-    """Montant compté de chaque salarié sur les mois, en un seul passage : pour toutes les lignes
-    (clé `()`), puis par valeur de `attrs[0]` (clé `(v,)`), puis de `attrs[1]` dans celle-ci
-    (clé `(v, w)`). Même résultat que `_par_personne` avec la garde correspondante ; les clés
-    suivent l'ordre de première vue."""
+    """Montant compté de chaque salarié sur les mois : pour toutes les lignes (clé `()`), puis
+    par valeur de `attrs[0]` (clé `(v,)`), puis de `attrs[1]` dans celle-ci (clé `(v, w)`). Même
+    résultat que `_par_personne` avec la garde correspondante (additions exactes) ; les clés
+    suivent l'ordre de première vue. Chaque mois est compté une fois (`_cumuls_mois`)."""
     out: dict[tuple[str, ...], dict[int, Decimal]] = {}
     for pd in pds:
+        for cle, montants in _cumuls_mois(pd, valeur, attrs).items():
+            d = out.setdefault(cle, {})
+            for s, v in montants.items():
+                d[s] = ajouter(d.get(s, ZERO), v)
+    return out
+
+
+def _cumuls_mois(pd: PeriodeData, valeur: Valeur,
+                 attrs: tuple[str, ...]) -> dict[tuple[str, ...], dict[int, Decimal]]:
+    """Cumuls d'un mois, en un passage sur ses lignes, retenus dans la période : un mois repris
+    entre requêtes (`chargement.PARTAGE`) n'est plus recompté."""
+    def compter() -> dict[tuple[str, ...], dict[int, Decimal]]:
+        out: dict[tuple[str, ...], dict[int, Decimal]] = {}
         for L in pd.lignes:
             v, s = valeur(pd, L), L.salarie_id
             cle = tuple(getattr(L, a) for a in attrs)
             for i in range(len(cle) + 1):
                 d = out.setdefault(cle[:i], {})
                 d[s] = ajouter(d.get(s, ZERO), v)
-    return out
+        return out
+
+    cle_valeur = getattr(valeur, "cle", None)
+    if cle_valeur is None:  # mesure sans clé : rien ne permet de la reconnaître, pas de retenue
+        return compter()
+    return retenir(pd, "_cumuls", (cle_valeur, attrs), compter,
+                   lambda out: sum(len(d) for d in out.values()))
 
 
 def _sous_cles(cumuls: list[dict[tuple[str, ...], dict]], prefixe: tuple[str, ...]) -> list[str]:

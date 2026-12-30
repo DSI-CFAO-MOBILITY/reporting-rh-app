@@ -272,14 +272,12 @@ def salaries(
     authorize(p, "nominatif:read")
     if du is not None or au is not None:
         _, _, a, b, _, _, _ = _plage(du, au, None, None)
-        scope = scope_for(db, p)
-        ids = {L.salarie_id for i in range(a, b + 1)
-               if (pd := ch.charger_periode(db, scope, i // 12, i % 12 + 1)) is not None
-               for L in pd.lignes}
+        mois = [(i // 12, i % 12 + 1) for i in range(a, b + 1)]
     elif annee is None:
         raise HTTPException(422, "L'année ou la période (du, au) est obligatoire")
     else:
-        ids = {L.salarie_id for L in _lignes_annee(db, p, annee, calendrier)}
+        mois = list(ex.mois_exercice(annee, calendrier))
+    ids = ch.salaries_payes(db, scope_for(db, p), mois)
     rows = db.scalars(select(Salarie).where(Salarie.id.in_(ids))) if ids else []
     return sorted(({"matricule": r.matricule, "nom": r.nom} for r in rows),
                   key=lambda x: x["matricule"])

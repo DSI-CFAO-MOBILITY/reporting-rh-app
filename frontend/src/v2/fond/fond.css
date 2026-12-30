@@ -24,7 +24,7 @@
 .app.fond-theme :is(.champ, .btn:not(.principal), .tf-parent) { background: rgba(255, 255, 255, .92); }
 /* Textes posés à même le fond (titres de section, notes) : halo de la couleur du fond autour des lettres, les traits s'effacent près du texte. */
 .app.fond-theme .page { text-shadow: 0 0 1px #f1f2f6, 0 0 2px #f1f2f6, 0 0 3px #f1f2f6, 0 0 5px #f1f2f6, 0 0 8px #f1f2f6, 0 0 12px #f1f2f6; }
-.app.fond-theme :is(.entete, table.dense, .panneau, .kpi, .tuile, .etat, .champ, .btn, .tf-parent, .bulle) { text-shadow: none; }
+.app.fond-theme :is(.entete, table.dense, .panneau, .panneau-ancien, .fiche-bandeau, .kpi, .tuile, .etat, .champ, .btn, .tf-parent, .bulle) { text-shadow: none; }
 .app.fond-theme :is(.rep tbody th, .rep .defile) { background: transparent; }
 .app.fond-theme :is(.btn:not(.principal), .champ, .tf-parent):hover, .app.fond-theme .rep tbody tr:hover th { background: var(--surface-hover); }
 /* Pavés du squelette : teinte translucide (un gris opaque paraîtrait plus blanc que la carte voilée). */

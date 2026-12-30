@@ -109,3 +109,15 @@ class Montant(Base):
     )
     rubrique_id: Mapped[int] = mapped_column(ForeignKey("rubrique.id"), primary_key=True)
     valeur: Mapped[Decimal] = mapped_column(MontantExact())
+
+
+class VersionDonnees(Base):
+    """Version des données, une seule ligne : augmentée par toute transaction qui écrit une table
+    utile aux rapports (`app.db.version`). Les mois retenus entre requêtes y sont rattachés ;
+    `jeton` change si la ligne est recréée (base vidée, restaurée sans elle)."""
+
+    __tablename__ = "version_donnees"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    jeton: Mapped[str] = mapped_column(String(32))
+    valeur: Mapped[int] = mapped_column(BigInteger)
