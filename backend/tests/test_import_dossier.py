@@ -190,9 +190,9 @@ def test_lien_sortant_du_dossier_refuse(paie, db, tmp_path):
     except OSError:
         pytest.skip("liens symboliques non autorisés ici")
     assert dossier.lister(db) == []
-    with pytest.raises(HTTPException) as e:
-        dossier.traiter(db, "lien.csv")
-    assert e.value.status_code == 404
+    # Lien jamais reçu : rien n'est lu hors du dossier, aucun lot créé.
+    assert dossier.traiter(db, "lien.csv") is None
+    assert dossier.lister(db) == []
 
 
 # ---- API ----
