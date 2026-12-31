@@ -232,9 +232,11 @@ def test_noms_de_feuille_remplaces_et_lignes_gardees_au_resume():
         titre="DUPONT Jean"), G)
     assert load_workbook(io.BytesIO(sortie)).sheetnames == ["Feuille 1"]
     texte = rapport.texte()
-    assert "DUPONT Jean" not in texte and "Feuille 1" in texte
-    # Lignes gardées telles quelles : montrées pour la vérification avant l'envoi.
-    assert "« PAIE DUPONT »" in texte and "« Matricule | Nom | Montant »" in texte
+    assert "DUPONT Jean" not in texte and "Feuille 1" in texte and "PAIE DUPONT" not in texte
+    # Lignes gardées telles quelles : à part, pour la vérification avant l'envoi.
+    assert rapport.gardees() == [
+        {"feuille": "Feuille 1", "ligne": 1, "entete": False, "cellules": ["PAIE DUPONT"]},
+        {"feuille": "Feuille 1", "ligne": 2, "entete": True, "cellules": ["Matricule", "Nom", "Montant"]}]
 
 
 @pytest.mark.parametrize("entete", [
@@ -296,7 +298,7 @@ def test_classeur_trop_grand_au_total_refuse(monkeypatch):
 def test_ligne_gardee_citee_en_entier():
     long = "Libellé " + "x" * 200
     rapport = anonymiser("a.xlsx", _xlsx([(long, "Montant"), ("a", 1), ("b", 2)]), G)[1]
-    assert long in rapport.texte()
+    assert rapport.gardees()[0]["cellules"] == [long, "Montant"]
 
 
 def test_csv_bom_et_octets_invalides_ou_champ_geant():

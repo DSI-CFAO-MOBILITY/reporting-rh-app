@@ -5,8 +5,8 @@ ne comprend pas le fichier. Par feuille : la ligne d'en-tête et ce qui la préc
 (structure), à condition que l'en-tête soit sûr (que des libellés, et une colonne de nombres
 dessous) ; sinon aucune ligne n'est gardée. Une colonne d'identité, ou de texte libre, voit chaque
 valeur remplacée en gardant son format ; partout ailleurs, les valeurs sont mélangées dans leur
-colonne, et un texte qui n'y paraît qu'une fois est remplacé. Les lignes gardées sont citées au
-résumé, pour la vérification avant l'envoi. Noms de feuille remplacés (« Feuille 1… »).
+colonne, et un texte qui n'y paraît qu'une fois est remplacé. Le résumé reste court (chiffres,
+en-tête, colonnes remplacées) ; la copie se vérifie en la téléchargeant. Noms de feuille remplacés (« Feuille 1… »).
 La graine (hasard du mélange et des remplaçants) n'est jamais conservée : sans elle, la personne
 qui reçoit la copie ne peut pas revenir aux valeurs d'origine (RGPD considérant 26,
 ISO/IEC 20889).
@@ -84,7 +84,8 @@ class Rapport:
 
     def texte(self) -> str:
         """Total en tête, puis par feuille (« Feuille 1 : … » pour un classeur, rien pour un csv) :
-        en-tête, colonnes remplacées, et le contenu des lignes gardées telles quelles."""
+        en-tête et colonnes remplacées. Résumé court, sans citer les lignes gardées (décision du
+        31/12) ; `gardees` les liste pour les tests et le journal."""
         def nb(n: int, un: str, plus: str) -> str:
             return f"{n:,}".replace(",", " ") + " " + (plus if n > 1 else un)
         lignes = [f"{nb(self.remplacees, 'cellule remplacée', 'cellules remplacées')}, "
@@ -96,15 +97,18 @@ class Rapport:
             ligne = f"{entete} ; colonnes remplacées : {cols}."
             lignes.append(ligne[0].upper() + ligne[1:] if f["feuille"] == "csv"
                           else f"{f['feuille']} : {ligne}")
-            if f["lignes_gardees"]:
-                lignes.append("Lignes gardées telles quelles : " + " ; ".join(
-                    f"{g['ligne']} « {g['contenu']} »" for g in f["lignes_gardees"]) + ".")
             if f["entetes_repetes"]:
                 lignes.append(f"En-tête répété : {nb(f['entetes_repetes'], 'fois', 'fois')}.")
             if f["totaux"]:
                 lignes.append(nb(f["totaux"], "ligne de total", "lignes de total")
                               + " : montants gardés, libellés remplacés.")
         return "\n".join(lignes)
+
+    def gardees(self) -> list[dict]:
+        """Lignes recopiées telles quelles, citées en entier pour la vérification avant l'envoi :
+        {feuille (None pour un csv), ligne, entete, cellules (textes des cellules non vides)}."""
+        return [{"feuille": None if f["feuille"] == "csv" else f["feuille"], **g}
+                for f in self.feuilles for g in f["lignes_gardees"]]
 
 
 def est_nombre(v) -> bool:
@@ -259,9 +263,9 @@ def _colonnes_identite(grille: list[list], entete: int | None, donnees: list[int
     return out
 
 
-def _apercu(ligne: list) -> str:
+def _apercu(ligne: list) -> list[str]:
     """Ligne gardée citée en entier : c'est ce qui part tel quel."""
-    return " | ".join(str(v).strip() for v in ligne if not _vide(v))
+    return [str(v).strip() for v in ligne if not _vide(v)]
 
 
 def _total(ligne: list, cle: bytes) -> int:
@@ -340,7 +344,7 @@ def _traiter(grille: list[list], formats: list[list] | None, nom: str, cle: byte
         rapport.melangees += len(a_melanger)
     rapport.feuilles.append({
         "feuille": nom, "ligne_entete": entete + 1 if entete is not None else None,
-        "lignes_gardees": [{"ligne": i + 1, "contenu": _apercu(grille[i])}
+        "lignes_gardees": [{"ligne": i + 1, "entete": i == entete, "cellules": _apercu(grille[i])}
                            for i in range(entete + 1) if not all(_vide(v) for v in grille[i])]
                           if entete is not None else [],
         "entetes_repetes": repetes, "totaux": len(totaux), "lignes_traitees": len(donnees),
