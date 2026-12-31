@@ -265,6 +265,8 @@ def main() -> None:
         notes += _demo(c, api, cibles, args.fin)
         # CA et marge saisis par site (septembre) et par case site x service (octobre) : répartitions
         # du détail d'un indicateur (ligne « Non réparti », raisons quand un axe est impossible).
+        # Liste d'arguments sans shell, outil de recette local : aucune injection possible.
+        # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args
         subprocess.run([sys.executable, str(ICI / "saisies_par_niveau.py"), args.base], cwd=BACKEND,
                        check=True, capture_output=True)
         notes.append("CA et marge de septembre saisis par site, d'octobre par site et service "
