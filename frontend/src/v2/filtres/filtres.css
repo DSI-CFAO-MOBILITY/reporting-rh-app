@@ -1,0 +1,88 @@
+/* Filtres v2 : enveloppe des puces et contenu des menus.
+   La barre elle-même (.fz, .fz-tete, .ch, grille, repli) est dans socle.css, copiée de la maquette (l.161-210).
+   La maquette ne dessine pas les menus : aspect de ses déroulants (.deroulant), contenu repris de l'appli. */
+
+/* Enveloppe d'une puce : la puce garde la place et la taille que lui donne la maquette. */
+.fz-puce { position: relative; display: flex; min-width: 0; }
+.fz-puce > .ch { flex: 1 1 auto; }
+.fz-tete .fz-puce { flex: none; }
+.fz-tete .fz-puce.donnee { flex: 0 1 220px; min-width: 0; }
+.fz .ch:disabled { cursor: default; border-color: var(--rule-strong); }
+.fz .ch:disabled::after { visibility: hidden; }
+.fz .ch[aria-expanded="true"] { border-color: var(--navy); }
+.mobile .fz-tete .fz-puce.donnee { flex: 1 1 100%; }
+.mobile .fz-grille .fz-puce { grid-column: auto !important; }
+
+/* Menu d'une puce */
+.fz-menu { position: absolute; top: calc(100% + 4px); left: 0; z-index: 40; display: grid; gap: 6px; width: max(100%, 260px); padding: 8px;
+  background: var(--paper); border: 1px solid var(--rule-strong); box-shadow: var(--ombre-menu); color: var(--ink); font-size: 13px; text-align: left; white-space: normal;
+  animation: pop-entre var(--duree-courte) var(--courbe-entree); }
+.fz-menu.a-droite { left: auto; right: 0; }
+.fz-menu.cal { display: block; width: 280px; }
+@media (prefers-reduced-motion: reduce) { .fz-menu { animation: none; } }
+
+.fm-compte, .fm-aide { margin: 0; color: var(--muted); font-size: var(--fs-xs); }
+.fm-pied { margin: 0; padding-top: 6px; border-top: 1px solid var(--rule); }
+.fm-pied .btn.lien { min-height: 28px; font-size: 13px; }
+.fm-recherche { width: 100%; height: 30px; padding: 0 8px; border: 1px solid var(--rule-strong); background: var(--paper); color: var(--ink); font: inherit; }
+.fm-recherche:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
+.fm-liste { max-height: 280px; margin: 0; padding: 0; overflow-y: auto; overscroll-behavior: contain; list-style: none; }
+.fm-affiches { max-height: 440px; }
+.fm-liste label { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 4px; color: var(--ink); cursor: pointer; }
+.fm-liste label:hover { background: var(--surface-hover); }
+.fm-liste label.fm-tout { border-bottom: 1px solid var(--rule); font-weight: 600; color: var(--navy); }
+.fm-liste label:has(input:disabled) { color: var(--muted); cursor: not-allowed; }
+.fm-liste input[type="checkbox"] { flex: none; width: 15px; height: 15px; margin: 0; accent-color: var(--navy); }
+.fm-groupe { margin: 8px 0 2px; padding: 0 4px; color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
+.fm-groupe:first-child { margin-top: 0; }
+.fm-vide { margin: 0; padding: 5px 4px; color: var(--muted); }
+.fm-rep { margin-left: auto; padding: 0 6px; font-size: 11px; font-weight: 700; }
+.fm-rep.a { background: var(--navy); color: #fff; }
+.fm-rep.b { border: 1px dashed var(--muted); color: var(--muted); }
+.fm-mode { display: flex; }
+.fm-mode button { flex: 1; height: 28px; border: 1px solid var(--rule-strong); background: var(--paper); color: var(--navy); font: inherit; cursor: pointer; }
+.fm-mode button:first-child { border-radius: 8px 0 0 8px; }
+.fm-mode button:last-child { border-left: 0; border-radius: 0 8px 8px 0; }
+.fm-mode button[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: #fff; font-weight: 600; }
+.fm-employes li { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 4px; cursor: pointer; }
+.fm-employes li.actif { background: var(--surface-hover); }
+.fm-employes li[aria-selected="true"] { font-weight: 600; color: var(--navy); }
+.fm-mat { margin-left: auto; color: var(--muted); font-size: var(--fs-xs); }
+
+/* Calendrier */
+.cal-raccourcis { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--rule); }
+.cal-raccourcis button { height: 28px; padding: 0 6px; white-space: nowrap; border: 1px solid var(--rule-strong); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
+.cal-raccourcis button:hover { border-color: var(--navy); }
+.cal-raccourcis button.sel { background: var(--navy); border-color: var(--navy); color: #fff; }
+.cal-tete { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
+.cal-fl { flex: none; width: 28px; height: 28px; padding: 0; border: 1px solid var(--rule-strong); border-radius: 8px; background: var(--paper); color: var(--navy); font-size: var(--fs-xs); cursor: pointer; }
+.cal-fl:hover:not(:disabled) { background: var(--surface-hover); }
+.cal-fl:disabled { opacity: .4; cursor: not-allowed; }
+.cal-annee { flex: 1; height: 28px; border: 1px solid var(--rule); background: var(--paper); font: inherit; font-weight: 700; color: var(--navy); text-align: center; line-height: 26px; cursor: pointer; }
+.cal-annee:hover { border-color: var(--navy); }
+.cal-annee.sel { background: var(--navy); color: #fff; }
+.cal-annee.statique, .cal-annee.statique:hover { border-color: var(--rule); cursor: default; }
+.cal-grille { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; }
+.cal-grille button { height: 30px; padding: 0 6px; border: 1px solid var(--rule); background: var(--paper); font: inherit; color: var(--navy); cursor: pointer; }
+.cal-grille button:hover:not(:disabled) { border-color: var(--navy); }
+.cal-grille button.dans, .cal-grille button.apercu { background: var(--surface-hover); }
+.cal-grille button.apercu { border-style: dashed; }
+.cal-grille button.sel { background: var(--navy); color: #fff; font-weight: 700; }
+.cal-grille button:disabled { color: var(--muted); opacity: .45; cursor: default; }
+.cal-pied { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.cal-choix { flex: 1; min-height: 2.7em; margin: 0; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; color: var(--muted); font-size: var(--fs-xs); line-height: 1.35; }
+.cal-choix strong { color: var(--navy); white-space: nowrap; }
+.fz-menu :is(button, input):focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+/* Recherche d'une liste dans la barre des filtres : hauteur et bordure des puces (.ch), angles droits (champ de saisie). */
+.fz-rech { display: flex; flex: 0 1 280px; min-width: 0; }
+.fz-rech input { width: 100%; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid #8b8fa3; border-radius: 0; background: #fff; color: var(--navy); font: inherit; }
+.fz-rech input:hover { border-color: var(--navy-3); }
+.fz-rech input:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+.mobile .fz-rech { flex: 1 1 100%; }
+/* Barre réduite (une recherche ou un seul filtre) : toujours visible sur mobile, sans bouton « Filtres ». */
+.mobile .fz.fz-simple { display: block; }
+/* Mobile, filtres repliés derrière le bouton « Filtres » : la recherche reste visible seule. */
+.mobile .fz.avec-rech:not(.ouvert) { display: block; }
+.mobile .fz.avec-rech:not(.ouvert) > :not(.fz-tete), .mobile .fz.avec-rech:not(.ouvert) .fz-tete > :not(.fz-rech) { display: none; }
+
+.fz-tete > .lib { white-space: nowrap; } /* « Filtres : » jamais coupé sur deux lignes */

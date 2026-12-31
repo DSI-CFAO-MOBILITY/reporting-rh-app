@@ -28,7 +28,7 @@ from app.security.deps import to_principal
 from app.security.passwords import check_password, hash_password
 from app.security.policy import MODELES, is_allowed
 
-# Mêmes valeurs que les migrations 0011 et 0025 (la base de test est créée sans migrations).
+# Mêmes valeurs que la migration de départ 0001 (la base de test est créée sans migrations).
 PERIMETRES = {
     "dps": ("DPS", ["Commerce Pièces", "SAV PL", "SAV Engins", "SAV Chariot", "Sites Déportés"]),
     "equipment": ("Equipment", ["Commerce Pièces", "SAV PL", "SAV Engins", "SAV Chariot",
@@ -44,7 +44,7 @@ PERIMETRES = {
 
 def _user(db: Session, email: str, nom: str, pw: str, modele: str, pid=None, nominatif=False,
           provisoire=True, autres: tuple[int, ...] = ()):
-    """Compte créé d'après un modèle (mêmes droits que la conversion de la migration 0014)."""
+    """Compte créé d'après un modèle de droits."""
     if db.scalar(select(Utilisateur).where(Utilisateur.email == email)):
         return
     fonction, tout, perms = MODELES[modele]
@@ -99,6 +99,8 @@ def run(db: Session, admin_email: str, admin_password: str, demo_password: str |
         _user(db, f"drh@{demo_domaine}", "DRH", demo_password, "global", None, True,
               provisoire=mdp_provisoire)
         _user(db, f"dop@{demo_domaine}", "DOP", demo_password, "global", None, True,
+              provisoire=mdp_provisoire)
+        _user(db, f"super@{demo_domaine}", "Super administrateur", demo_password, "super",
               provisoire=mdp_provisoire)
         _user(db, f"dop.equipment@{demo_domaine}", "DOP Equipment", demo_password,
               "perimetre", ids["equipment"], provisoire=mdp_provisoire,

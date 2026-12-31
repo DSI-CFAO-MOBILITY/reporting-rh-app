@@ -22,7 +22,7 @@ def test_preference_lue_ecrite_effacee(make_client, db):
 
 def test_preference_propre_a_chaque_utilisateur(make_client, db):
     admin = make_client(ADMIN)
-    r = admin.post("/api/v1/users", json={"email": courriel("x"), "nom": "X", "password": PW,
+    r = admin.post("/api/v1/users", json={"mot_de_passe_actuel": PW, "email": courriel("x"), "nom": "X", "password": PW,
                                           "permissions": [], "portee": {"tout": True}})
     assert r.status_code in (200, 201), r.text
     admin.put(f"{API}/graphes.evolution", json={"valeur": ["ca"]})
@@ -79,4 +79,28 @@ def test_groupes_refuses(make_client):
     assert c.put(f"{API}/groupes.evolution", json={"valeur": en_trop}).status_code == 422
     assert c.put(f"{API}/groupes.evolution", json={"valeur": ["ca"]}).status_code == 422
     assert c.put(f"{API}/graphes.evolution", json={"valeur": CONFIG}).status_code == 422
+    assert c.put(f"{API}/filtres.employes", json={"valeur": CONFIG}).status_code == 422
     assert c.get(f"{API}/groupes.evolution").json() == {"valeur": None}
+
+
+def test_filtres_affiches_d_une_page(make_client):
+    c = make_client(ADMIN)
+    r = c.put(f"{API}/filtres.employes", json={"valeur": ["site", "service"]})
+    assert r.status_code == 200 and r.json() == {"valeur": ["site", "service"]}
+    assert c.get(f"{API}/filtres.employes").json() == {"valeur": ["site", "service"]}
+
+
+def test_etat_du_guide(make_client):
+    c = make_client(ADMIN)
+    assert c.get(f"{API}/guide.visite").json() == {"valeur": None}
+    r = c.put(f"{API}/guide.visite", json={"valeur": {"etat": "reporte", "v": 1}})
+    assert r.status_code == 200 and r.json() == {"valeur": {"etat": "reporte", "v": 1}}
+    fait = {"etat": "fait", "date": "15 déc. 2026", "v": 1}
+    assert c.put(f"{API}/guide.visite", json={"valeur": fait}).json() == {"valeur": fait}
+    assert c.get(f"{API}/guide.visite").json() == {"valeur": fait}
+    # forme refusée : autre état, champ en trop, liste, réglage des groupes ; état du guide sur une clé de graphes
+    assert c.put(f"{API}/guide.visite", json={"valeur": {"etat": "vu", "v": 1}}).status_code == 422
+    assert c.put(f"{API}/guide.visite", json={"valeur": {**fait, "x": 1}}).status_code == 422
+    assert c.put(f"{API}/guide.visite", json={"valeur": ["fait"]}).status_code == 422
+    assert c.put(f"{API}/guide.visite", json={"valeur": CONFIG}).status_code == 422
+    assert c.put(f"{API}/graphes.evolution", json={"valeur": fait}).status_code == 422

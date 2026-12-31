@@ -298,7 +298,8 @@ conteneur pourrait le retrouver (B-037).
 | Sensible | Agrégats de masse salariale, marge, budgets | Droits et périmètre, petits effectifs masqués |
 | Interne | Listes de valeurs, guide | Compte connecté |
 
-Conservation : sauvegardes 30 jours ; journal d'audit selon `AUDIT_CONSERVATION_JOURS` (D-S5). Le disque du serveur
+Conservation : sauvegardes 30 jours ; journal d'audit selon `AUDIT_CONSERVATION_JOURS` (D-S5) ; fichiers de paie
+reçus et journal des lots selon `ORIGINAUX_CONSERVATION_JOURS` (plancher 365 jours, purge `purger-originaux`). Le disque du serveur
 doit être chiffré par l'hébergeur.
 
 ### 3.6 Fonctions coûteuses (V15.1)
@@ -311,6 +312,7 @@ plafond réel va jusqu'au double.
 | Journal | Contenu | Lieu | Accès | Durée |
 |---|---|---|---|---|
 | `audit_event` | Connexions, comptes, droits, lectures nominatives, exports, écritures ; adresse et navigateur | PostgreSQL | Gestionnaires des comptes (API), exploitant (console) | `AUDIT_CONSERVATION_JOURS` |
+| `fichier_source`, `import_modification` | Fichiers de paie reçus (noms, salaires) ; modifications des lots | PostgreSQL, immuables hors purge | Import, consultation avec les noms (API) | `ORIGINAUX_CONSERVATION_JOURS` |
 | API | Accès HTTP, refus, erreurs | Sortie du conteneur `api` | Exploitant | Rotation Docker, ou serveur syslog |
 | nginx | Accès HTTP, limites de débit | Sortie du conteneur `web` | Exploitant | Idem |
 | PostgreSQL | Erreurs de la base | Sortie du conteneur `db` | Exploitant | Idem |

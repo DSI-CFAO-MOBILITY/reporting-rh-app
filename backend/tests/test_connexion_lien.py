@@ -100,3 +100,32 @@ def test_console_cree_et_revoque(db, capsys):
     assert _entrer(jeton)[1].status_code == 401
     assert comptes.main(["lien", DRH, "--envoyer"], db=db) == 0
     assert "Mail" in capsys.readouterr().out
+
+
+def test_invite_par_lien_choisit_son_mot_de_passe_sans_l_actuel(db):
+    from tests.identites import mot_de_passe
+    c, r = _entrer(_jeton(db))
+    assert r.json()["via_lien"] is True
+    assert c.post(f"{API}/auth/refresh").status_code == 200
+    assert c.get(f"{API}/auth/me").json()["via_lien"] is True  # gardé au rafraîchissement
+    nouveau = mot_de_passe()
+    r = c.post(f"{API}/auth/changer-mot-de-passe", json={"nouveau": nouveau})
+    assert r.status_code == 200, r.text
+    assert r.json()["doit_changer_mdp"] is False and r.json()["via_lien"] is False
+    # Dispense terminée : un nouveau changement exige l'actuel.
+    assert c.post(f"{API}/auth/changer-mot-de-passe", json={"nouveau": mot_de_passe()}).status_code == 400
+    assert c.post(f"{API}/auth/login", json={"email": DRH, "password": nouveau}).status_code == 200
+
+
+def test_sans_lien_le_mot_de_passe_actuel_reste_exige(db):
+    from tests.identites import mot_de_passe
+    u = _user(db)
+    mdp = mot_de_passe()
+    from app.security.passwords import hash_password
+    u.password_hash = hash_password(mdp)
+    u.doit_changer_mdp = True
+    db.commit()
+    c = TestClient(app)
+    r = c.post(f"{API}/auth/login", json={"email": DRH, "password": mdp})
+    assert r.status_code == 200 and r.json()["via_lien"] is False
+    assert c.post(f"{API}/auth/changer-mot-de-passe", json={"nouveau": mot_de_passe()}).status_code == 400

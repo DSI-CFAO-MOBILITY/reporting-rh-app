@@ -1,7 +1,7 @@
 """Accès base des valeurs saisies du mois (CA, marge, OR, devis, factures) et leur résolution.
 
-Un seul niveau de saisie par mois et par groupe (CA et marge ; OR, devis et factures) : global,
-site, service ou case site x service. La résolution elle-même est pure (`app.kpi.niveaux`).
+Chaque chiffre reste au niveau où il a été saisi (Total, site, case site x service) ; la
+résolution en arbre elle-même est pure (`app.kpi.niveaux`).
 """
 
 from collections import defaultdict
@@ -134,38 +134,15 @@ def noter_employes(db: Session, avant: dict[CleSomme, Decimal], pids: set[int]) 
                                 modifie_le=maintenant))
 
 
-def niveau_groupe(ctx: Contexte, groupe: str) -> tuple[str, bool]:
-    """Niveau en vigueur du groupe (celui des lignes existantes) et s'il est pris par défaut."""
-    inds = nv.GROUPES[groupe]
-    existant = nv.niveau_des_lignes([(si, se) for (ind, si, se) in ctx.lignes if ind in inds])
-    if existant is not None:
-        return existant, False
-    return nv.niveau_par_defaut(groupe, ctx.employes), True
-
-
-def niveau_precedent(db: Session, annee: int, mois: int, groupe: str) -> str | None:
-    """Niveau du dernier mois antérieur qui a des lignes saisies du groupe ; None si aucun."""
-    inds = nv.GROUPES[groupe]
-    pid = db.scalar(
-        select(Periode.id).join(ValeurSaisie, ValeurSaisie.periode_id == Periode.id)
-        .where(ValeurSaisie.indicateur.in_(inds),
-               Periode.annee * 12 + Periode.mois < annee * 12 + mois)
-        .order_by(Periode.annee.desc(), Periode.mois.desc()).limit(1))
-    if pid is None:
-        return None
-    rows = db.execute(select(ValeurSaisie.site_id, ValeurSaisie.service_id)
-                      .where(ValeurSaisie.periode_id == pid, ValeurSaisie.indicateur.in_(inds)))
-    return nv.niveau_des_lignes([(si, se) for si, se in rows])
-
-
-def resolution(ctx: Contexte, groupe: str, niveau: str | None = None) -> nv.Resolution:
-    niveau = niveau or niveau_groupe(ctx, groupe)[0]
-    return nv.resoudre(
-        groupe, niveau,
-        sites=[i for i, r in ctx.sites.items() if r.actif],
-        services=[i for i, r in ctx.services.items() if r.actif],
-        saisies=ctx.lignes, employes=ctx.employes, dates_saisies=ctx.dates_saisies,
-        dates_employes=ctx.dates_employes, tranches=ctx.tranches)
+def arbre(ctx: Contexte, groupe: str,
+          lignes: dict[tuple[str, int | None, int | None], Decimal] | None = None) -> nv.Arbre:
+    """Arbre du groupe ; `lignes` : saisies à résoudre à la place de celles en base (contrôle
+    avant écriture)."""
+    return nv.resoudre_arbre(
+        groupe, sites=[i for i, r in ctx.sites.items() if r.actif],
+        saisies=ctx.lignes if lignes is None else lignes, employes=ctx.employes,
+        dates_saisies=ctx.dates_saisies, dates_employes=ctx.dates_employes,
+        tranches=ctx.tranches)
 
 
 def dans_perimetre(scope: Scope, site: str | None, service: str | None) -> bool:
@@ -184,13 +161,56 @@ def case_visible(ctx: Contexte, scope: Scope, site_id: int | None, service_id: i
                           service.libelle if service else None)
 
 
+def visibles(ctx: Contexte, scope: Scope, a: nv.Arbre) -> list[nv.Cle]:
+    """Lignes de l'arbre dans le périmètre, dans l'ordre de l'arbre."""
+    out: list[nv.Cle] = []
+
+    def go(k: nv.Cle) -> None:
+        if case_visible(ctx, scope, *k):
+            out.append(k)
+        for c in a.enfants[k]:
+            go(c)
+    go(nv.RACINE)
+    return out
+
+
+@dataclass(frozen=True)
+class Total:
+    valeur: Decimal | None
+    partiel: bool
+    renseignes: int
+    attendus: int
+
+
+def totaux(a: nv.Arbre, vues: list[nv.Cle]) -> dict[str, Total]:
+    """Total de chaque indicateur sur les lignes vues les plus hautes (le Total, ou les sites et
+    cases d'un périmètre restreint) : valeur, incomplet, lignes renseignées sur attendues."""
+    vu = set(vues)
+    hautes = [k for k in vues if not any(p in vu for p in nv.ancetres(k))]
+    out = {}
+    for ind in nv.GROUPES[a.groupe]:
+        vals = [a.noeuds[k].valeurs[ind] for k in hautes]
+        avec = [v.valeur for v in vals if v.valeur is not None]
+        if ind in nv.MOYENNE:  # moyenne simple des lignes retenues sous la vue, comme les rapports
+            hs = set(hautes)
+            avec = [x for c, x in nv.repartition(a, ind) if x is not None
+                    and (c in hs or any(p in hs for p in nv.ancetres(c)))]
+        # une ligne vide sous une ligne saisie hors de vue n'est pas attendue (comme `repartition`)
+        couvertes = [any(a.noeuds[p].valeurs[ind].saisi is not None for p in nv.ancetres(k))
+                     for k in hautes]
+        out[ind] = Total(nv._agreger(ind, avec),
+                         not all(v.complet or c for v, c in zip(vals, couvertes, strict=True)),
+                         len(avec), len(vals))
+    return out
+
+
 def totaux_ca_marge(db: Session, pid: int | None) -> tuple[Decimal | None, Decimal | None]:
-    """CA et marge du mois, totaux résolus du groupe (la plus récente de la saisie et de la somme
-    des employés)."""
+    """CA et marge du mois : valeurs résolues du Total (la plus récente de la saisie et de la
+    somme des employés, ou la somme des lignes du dessous)."""
     if pid is None:
         return None, None
-    t = resolution(contexte(db, pid), "ca_marge").totaux
-    return t["ca"].valeur, t["marge"].valeur
+    racine = arbre(contexte(db, pid), "ca_marge").noeuds[nv.RACINE].valeurs
+    return racine["ca"].valeur, racine["marge"].valeur
 
 
 def _instantane(db: Session, pid: int, groupe: str) -> dict[str, Decimal]:
@@ -222,23 +242,16 @@ def trancher(db: Session, user_id: int | None, pid: int, ind: str, site_id: int 
     return True
 
 
-def ecrire(db: Session, user_id: int | None, pid: int, groupe: str, niveau: str,
+def ecrire(db: Session, user_id: int | None, pid: int, groupe: str,
            valeurs: dict[nv.Cle, dict[str, Decimal | None]]) -> None:
-    """Écrit les cases d'un groupe à un niveau (None = case effacée). Les lignes du groupe d'un
-    autre niveau sont supprimées (un seul niveau par mois et par groupe). Trace d'audit si
-    quelque chose change. Pas de commit."""
+    """Écrit des lignes d'un groupe, à n'importe quel niveau de l'arbre (None = ligne effacée) ;
+    les autres lignes restent. Trace d'audit si quelque chose change. Pas de commit."""
     verrouiller_periodes(db, {pid})
     inds = nv.GROUPES[groupe]
     avant = _instantane(db, pid, groupe)
     existantes = {(r.indicateur, r.site_id, r.service_id): r for r in db.scalars(
         select(ValeurSaisie).where(ValeurSaisie.periode_id == pid,
                                    ValeurSaisie.indicateur.in_(inds)))}
-    niveau_avant = nv.niveau_des_lignes([(si, se) for _i, si, se in existantes])
-    for (ind, si, se), ligne in list(existantes.items()):
-        if nv.niveau_de(si, se) != niveau:
-            db.delete(ligne)
-            del existantes[(ind, si, se)]
-    db.flush()
     for (si, se), vals in valeurs.items():
         for ind, v in vals.items():
             ligne = existantes.get((ind, si, se))
@@ -263,5 +276,5 @@ def ecrire(db: Session, user_id: int | None, pid: int, groupe: str, niveau: str,
                 return format(v, "f")
             return {k: t(v) for k, v in d.items()}
         audit.record(db, user_id, "saisie_pilotage", "periode", pid,
-                     {"groupe": groupe, "niveau": niveau_avant, "valeurs": txt(avant)},
-                     {"groupe": groupe, "niveau": niveau, "valeurs": txt(apres)})
+                     {"groupe": groupe, "valeurs": txt(avant)},
+                     {"groupe": groupe, "valeurs": txt(apres)})

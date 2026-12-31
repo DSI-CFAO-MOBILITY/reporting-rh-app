@@ -14,7 +14,8 @@ _opts: dict = {"pool_pre_ping": True, "hide_parameters": True}
 if settings.db_url.startswith("postgresql"):
     _opts.update(pool_size=5, max_overflow=5)
 else:  # SQLite (tests, recette e2e)
-    _opts.update(connect_args={"check_same_thread": False})
+    # Base de recette sur fichier : un import du dossier écrit longtemps ; on attend le verrou.
+    _opts.update(connect_args={"check_same_thread": False, "timeout": 60})
     if ":memory:" in settings.db_url:  # mémoire partagée entre les threads (connexion unique)
         _opts.update(poolclass=StaticPool)
 engine = create_engine(settings.db_url, **_opts)

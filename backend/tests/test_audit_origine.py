@@ -118,14 +118,14 @@ def test_alerte_gestion_des_comptes_accordee(db, make_client):
     assert _alertes(db, "alerte_comptes") == 0
     perms = c.get(f"{API}/users").json()
     actuelles = next(u for u in perms if u["id"] == uid)["permissions"]
-    r = c.put(f"{API}/users/{uid}", json={"permissions": sorted({*actuelles, "comptes"})})
+    r = c.put(f"{API}/users/{uid}", json={"mot_de_passe_actuel": PW, "permissions": sorted({*actuelles, "comptes"})})
     assert r.status_code == 200, r.text
     assert _alertes(db, "alerte_comptes") == 1
 
 
 def test_alerte_creation_avec_toutes_les_donnees(db, make_client):
     c = make_client(ADMIN)
-    r = c.post(f"{API}/users", json={"email": courriel("nouveau"), "nom": "N", "password": PW,
+    r = c.post(f"{API}/users", json={"mot_de_passe_actuel": PW, "email": courriel("nouveau"), "nom": "N", "password": PW,
                                      "permissions": [], "portee": {"tout": True}})
     assert r.status_code == 201, r.text
     assert _alertes(db, "alerte_tout") == 1

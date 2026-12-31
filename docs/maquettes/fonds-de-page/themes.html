@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thèmes de page : exemple</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root {
+  --red: #e3001b; --navy: #1a1f3c; --navy-2: #2a3157; --navy-3: #3d4470; --ink: #0e1126;
+  --paper: #fff; --paper-2: #fafafa; --paper-3: #f5f5f5; --rule: #e7e7ea; --rule-strong: #cfd0d8; --muted: #6b6f82;
+  --fs-xs: 12px; --fs-sm: 13px; --fs-md: 14px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body { background: linear-gradient(180deg, #f6f6f8 0%, #eceef4 100%) fixed; color: var(--ink); font: 400 var(--fs-md)/1.45 'DM Sans', system-ui, sans-serif; }
+button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+
+/* Fond de page : calque fixe derrière tout le contenu (aucun redessin au défilement) */
+.fond { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+.fond svg.courbes { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 16%; }
+.fond canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.app { position: relative; z-index: 1; }
+
+.demo { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 8px 24px; background: var(--navy); color: #fff; font-size: var(--fs-sm); }
+.demo .btn { font: inherit; font-weight: 600; border: 0; border-radius: 8px; padding: 6px 14px; background: #fff; color: var(--navy); cursor: pointer; }
+.demo label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.demo .aide { opacity: .85; }
+
+.barre { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 22px; height: 56px; padding: 0 24px; background: rgba(255,255,255,.96); border-bottom: 1px solid var(--rule); }
+.marque { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--navy); white-space: nowrap; }
+.logo { width: 28px; height: 28px; background: linear-gradient(135deg, var(--navy) 0 55%, var(--red) 55%); }
+.barre nav { display: flex; height: 100%; }
+.barre nav a { position: relative; display: flex; align-items: center; padding: 0 12px; color: var(--navy); font-weight: 500; text-decoration: none; white-space: nowrap; }
+.barre nav a[aria-current=page] { font-weight: 600; }
+.barre nav a[aria-current=page]::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 0; height: 3px; background: var(--red); }
+.avatar { margin-left: auto; display: grid; place-items: center; width: 32px; height: 32px; background: var(--navy); color: #fff; font-size: var(--fs-xs); font-weight: 600; }
+
+.entete { background: rgba(255,255,255,.80); border-bottom: 1px solid var(--rule); }
+.entete .in, .corps { max-width: 1240px; margin: 0 auto; padding-left: 24px; padding-right: 24px; }
+.entete .in { padding-top: 18px; padding-bottom: 16px; }
+.entete h1 { margin: 0; font-size: 26px; font-weight: 700; color: var(--navy); }
+.entete p { margin: 2px 0 0; color: var(--muted); }
+.corps { padding-top: 16px; padding-bottom: 40px; }
+.page { transition: opacity .21s; }
+.page.sortie { opacity: 0; transition-duration: .09s; }
+.filtres { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: rgba(255,255,255,.82); border: 1px solid var(--rule); margin-bottom: 12px; }
+.champ { display: inline-flex; gap: 6px; align-items: center; height: 34px; padding: 0 12px; border: 1px solid var(--rule-strong); border-radius: 8px; background: var(--paper); font-size: var(--fs-sm); }
+.champ i { font-style: normal; color: var(--muted); }
+.champ b { color: var(--navy); }
+table.dense { width: 100%; border-collapse: collapse; background: rgba(255,255,255,.88); border: 1px solid var(--rule); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+table.dense th { height: 35px; padding: 0 12px; text-align: left; font-size: 13px; font-weight: 600; background: var(--navy); color: #fff; }
+table.dense td { height: 35px; padding: 0 12px; border-bottom: 1px solid var(--rule); }
+table.dense .n { text-align: right; }
+table.dense tbody tr:nth-child(even) td { background: rgba(26,31,60,.025); }
+</style>
+</head>
+<body>
+<div class="fond" aria-hidden="true">
+  <canvas id="toile"></canvas>
+</div>
+
+<div class="app">
+  <div class="demo" role="group" aria-label="Commandes de démonstration">
+    <b>Exemple : thème par page</b>
+    <button type="button" class="btn" id="recharger">Recharger la page</button>
+    <label><input type="checkbox" id="rm"> Simuler « réduire les animations »</label>
+    <span class="aide">Changez d'onglet : le décor se défait en particules et se reforme derrière le contenu.</span>
+  </div>
+  <header class="barre">
+    <span class="marque"><span class="logo"></span>Reporting RH</span>
+    <nav id="nav" aria-label="Menu principal"></nav>
+    <span class="avatar">RH</span>
+  </header>
+  <section class="entete"><div class="in"><h1 id="titre"></h1><p id="sous"></p></div></section>
+  <div class="corps page" id="page">
+    <div class="filtres">
+      <span class="champ"><i>Année</i><b>2026</b></span>
+      <span class="champ"><i>Mois</i><b>Novembre</b></span>
+      <span class="champ"><i>Entité</i><b>Toutes</b></span>
+    </div>
+    <table class="dense">
+      <thead><tr><th>Entité</th><th class="n">Effectif</th><th class="n">Masse salariale</th><th class="n">Budget</th><th class="n">Écart</th></tr></thead>
+      <tbody>
+        <tr><td>Siège</td><td class="n">184</td><td class="n">212 400 000</td><td class="n">218 000 000</td><td class="n">−5 600 000</td></tr>
+        <tr><td>Atelier Nord</td><td class="n">96</td><td class="n">88 150 000</td><td class="n">86 000 000</td><td class="n">+2 150 000</td></tr>
+        <tr><td>Agences</td><td class="n">143</td><td class="n">131 700 000</td><td class="n">134 500 000</td><td class="n">−2 800 000</td></tr>
+        <tr><td>Logistique</td><td class="n">71</td><td class="n">58 900 000</td><td class="n">59 200 000</td><td class="n">−300 000</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const R = (x, y, w, h) => `M${x} ${y}h${w}v${h}h${-w}z`;
+const C = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
+const E = (x, y, rx, ry) => `M${x - rx} ${y}a${rx} ${ry} 0 1 0 ${2 * rx} 0a${rx} ${ry} 0 1 0 ${-2 * rx} 0`;
+const P = (...v) => 'M' + v.join(' ');
+const roue = (x, y, ro, ri, n) => { const pts = []; for (let k = 0; k < n; k++) { const a = k * 2 * Math.PI / n, w1 = Math.PI / n * .62, w2 = Math.PI / n * .34;
+  [[ri, -w1], [ro, -w2], [ro, w2], [ri, w1]].forEach(([r, w]) => pts.push(`${(x + r * Math.cos(a + w)).toFixed(1)} ${(y + r * Math.sin(a + w)).toFixed(1)}`)); } return 'M' + pts.join('L') + 'z'; };
+const ILLUS = {
+  accueil: [[P(70, 250, 'A130 130 0 0 1 330 250'), 2], [P(105, 250, 'A95 95 0 0 1 295 250'), 2], [P(200, 120, 'V140'), 2], [P(108, 158, 'L122 172'), 2], [P(292, 158, 'L278 172'), 2], [P(75, 215, 'L95 220'), 2], [P(325, 215, 'L305 220'), 2],
+    [P(200, 250, 'L268 168'), 1], [C(200, 250, 12), 1], [R(20, 40, 90, 50), 2], [P(32, 75, 'L50 62 L66 70 L96 52'), 2], [R(290, 40, 90, 50), 2], [P(302, 78, 'H368'), 2], [P(302, 62, 'H340'), 2], [P(20, 280, 'H380'), 2]],
+  budget: [[R(40, 190, 44, 90), 2], [R(104, 150, 44, 130), 2], [R(168, 110, 44, 170), 2], [P(30, 170, 'L100 118 L150 134 L238 52'), 1], [P(214, 50, 'H240 V76'), 1],
+    [E(312, 262, 54, 15), 2], [P(258, 262, 'V200 M366 262 V200'), 2], [E(312, 200, 54, 15), 2], [P(258, 222, 'A54 15 0 0 0 366 222 M258 242 A54 15 0 0 0 366 242'), 2],
+    [E(312, 168, 42, 12), 2], [P(270, 168, 'V140 M354 168 V140'), 2], [E(312, 140, 42, 12), 2], [P(20, 280, 'H380'), 2]],
+  paie: [[P(70, 30, 'H210 L250 70 V270 H70 Z'), 2], [P(210, 30, 'V70 H250'), 2], [P(100, 90, 'H200 M100 120 H220 M100 150 H180 M100 180 H220 M100 210 H150 M100 240 H200'), 2],
+    [C(278, 196, 56), 2], [C(278, 196, 44), 2], [P(318, 236, 'L362 280'), 2], [P(256, 196, 'L272 212 L304 178'), 1]],
+  effectifs: [[C(200, 104, 40), 2], [P(126, 262, 'A74 74 0 0 1 274 262'), 2], [C(92, 140, 30), 2], [P(40, 262, 'A52 52 0 0 1 144 262'), 2], [C(308, 140, 30), 2], [P(256, 262, 'A52 52 0 0 1 360 262'), 2],
+    [P(92, 92, 'V60 H308 V92 M200 60 V40'), 1], [C(200, 30, 10), 1], [P(20, 280, 'H380'), 2]],
+  graphes: [[P(40, 24, 'V270 H384'), 2], [P(40, 200, 'H380 M40 130 H380 M40 60 H380'), 2], [P(50, 236, 'C90 210 110 196 140 200 S190 150 230 150 S300 120 360 64'), 1],
+    [P(50, 256, 'C100 246 140 240 180 228 S270 212 360 176'), 2], [C(140, 200, 6), 1], [C(230, 150, 6), 1], [C(360, 64, 6), 1], [C(180, 228, 5), 2], [C(360, 176, 5), 2]],
+  admin: [[roue(150, 150, 110, 88, 10), 2], [C(150, 150, 40), 2], [C(150, 150, 62), 2], [P(270, 70, 'H390 M270 150 H390 M270 230 H390'), 2], [C(300, 70, 13), 1], [C(360, 150, 13), 1], [C(318, 230, 13), 1]],
+};
+const PAGES = [
+  { id: 'accueil', onglet: 'Accueil', mot: 'Pilotage', titre: 'Accueil', sous: 'Où en est le mois : paie reçue, contrôles et écarts à regarder.' },
+  { id: 'budget', onglet: 'Budget réalisé', mot: 'Budget', titre: 'Budget réalisé', sous: 'Écarts entre le budget et la paie réelle, poste par poste.' },
+  { id: 'paie', onglet: 'Contrôle de la paie', mot: 'Contrôle', titre: 'Contrôle de la paie', sous: 'Les anomalies du fichier de paie, avant de valider le mois.' },
+  { id: 'effectifs', onglet: 'Effectifs', mot: 'Effectifs', titre: 'Effectifs', sous: 'Entrées, sorties et répartition par entité, mois après mois.' },
+  { id: 'graphes', onglet: 'Graphes', mot: 'Tendances', titre: 'Graphes', sous: 'L’évolution de la masse salariale et des effectifs dans le temps.' },
+  { id: 'admin', onglet: 'Administration', mot: 'Réglages', titre: 'Administration', sous: 'Comptes, structure des entités et paramètres de l’outil.' },
+].map(p => ({ ...p, illu: ILLUS[p.id] }));
+
+/* ---------- Réglages ---------- */
+const N = 5200;                       /* nombre de particules, identique pour tous les thèmes */
+const COUL = [[26, 31, 60], [227, 0, 27], [26, 31, 60]];  /* 0 : mot, 1 : accent rouge, 2 : illustration marine */
+const ALPHA_NET = [0.30, 0.78, 0.40];
+const ALPHA_PART = [0.5, 0.8, 0.55];        /* tracé final net */
+const POLICE = 'DM Sans';
+const DUREE = 1500, VOL = 1050, ETALE = 260;  /* ms : total, trajet d'une particule, décalage max entre particules */
+
+const toile = document.getElementById('toile'), ctx = toile.getContext('2d');
+const hors = document.createElement('canvas'), hctx = hors.getContext('2d', { willReadFrequently: true });
+let W = 0, H = 0, dpr = 1, courante = null, actuel = null, boucle = 0;
+const reduit = () => document.getElementById('rm').checked || matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* Disposition : grand mot en bas à droite, icône à sa droite, sur la zone libre sous le contenu */
+function disposition(p) {
+  const m = Math.max(28, H * 0.06), bord = Math.max(24, W * 0.04);
+  let iw = Math.min(W * 0.42, 680), ih = iw * 0.75;
+  if (ih > H * 0.62) { ih = H * 0.62; iw = ih / 0.75; }
+  const ix = W - bord - iw, iy = H - m - ih;
+  let fs = Math.min(W * 0.15, 250);
+  hctx.font = `700 ${fs}px "${POLICE}"`; hctx.letterSpacing = '2px';
+  let lw = hctx.measureText(p.mot).width;
+  const dispo = ix - bord - W * 0.02;
+  if (lw > dispo) { fs *= dispo / lw; lw = dispo; }
+  return { fs, lw, wx: bord, base: H - m - fs * 0.22, ix, iy, iw, ih };
+}
+
+/* Tracés nets : la vraie police et les vrais chemins vectoriels */
+function tracerMot(c, p, L, a) {
+  c.save(); c.font = `700 ${L.fs}px "${POLICE}"`; c.letterSpacing = '2px'; c.lineJoin = 'round';
+  c.lineWidth = 3; c.strokeStyle = `rgba(${COUL[0]},${a})`; c.strokeText(p.mot, L.wx, L.base);
+  c.globalCompositeOperation = 'destination-out'; c.fillStyle = '#000'; c.fillText(p.mot, L.wx, L.base);  /* retire les traits intérieurs des glyphes */
+  c.restore();
+}
+function tracerIllu(c, p, L, alphas, seule) {
+  const k = L.iw / 400; c.save(); c.translate(L.ix, L.iy); c.scale(k, k); c.lineWidth = 2.2 / k; c.lineCap = c.lineJoin = 'round';
+  p.illu.forEach(([d, col]) => { if (seule && seule !== col) return; c.strokeStyle = `rgba(${COUL[col]},${alphas[col]})`; c.stroke(new Path2D(d)); });
+  c.restore();
+}
+function fabriquerNet(p, L) {
+  const n = document.createElement('canvas'); n.width = W * dpr; n.height = H * dpr;
+  const c = n.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  tracerMot(c, p, L, ALPHA_NET[0]); tracerIllu(c, p, L, ALPHA_NET);
+  return n;
+}
+function tracerNet(p, L, a) { ctx.globalAlpha = a; ctx.drawImage(L.net, 0, 0, W, H); ctx.globalAlpha = 1; }
+
+/* Échantillonnage : points pris sur le contour réellement dessiné */
+function echantillon(p, L) {
+  hors.width = W; hors.height = H;
+  const prendre = trace => {
+    hctx.clearRect(0, 0, W, H); trace(hctx, p, L, 1);
+    const d = hctx.getImageData(0, 0, W, H).data, pts = [];
+    for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) if (d[(y * W + x) * 4 + 3] > 110) pts.push(x, y);
+    return pts;
+  };
+  const un = [1, 1, 1];
+  const sources = [prendre(tracerMot), prendre((c) => tracerIllu(c, p, L, un, 1)), prendre((c) => tracerIllu(c, p, L, un, 2))];
+  const total = sources.reduce((t, s) => t + s.length / 2, 0);
+  const cibles = [];
+  const tirer = (src, n, c) => { const m = src.length / 2; for (let i = 0; i < n; i++) { const j = n >= m ? i % m : Math.floor(i * m / n); cibles.push([src[j * 2], src[j * 2 + 1], c]); } };
+  const n1 = Math.round(N * sources[1].length / 2 / total), n2 = Math.round(N * sources[2].length / 2 / total);
+  tirer(sources[0], N - n1 - n2, 0); tirer(sources[1], n1, 1); tirer(sources[2], n2, 2);
+  cibles.sort((a, b) => a[0] - b[0]);   /* de gauche à droite : l'icône va vers l'icône, le mot vers le mot */
+  L.net = fabriquerNet(p, L);
+  return cibles;
+}
+
+function dimensionner() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  toile.width = W * dpr; toile.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+const lisse = t => t < .5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+const borne = t => Math.max(0, Math.min(1, t));
+
+/* Animation : chaque particule part d'un point de départ, se disperse (désintégration) puis se pose sur le nouveau contour */
+function animer(departs, p, L, cibles, ancien) {
+  cancelAnimationFrame(boucle);
+  const parts = cibles.map(([x, y, c], i) => {
+    const [sx, sy, sc] = departs[i];
+    const ang = Math.random() * Math.PI * 2, r = 30 + Math.random() * 90;
+    return { sx, sy, sc, x, y, c, mx: (sx + x) / 2 + Math.cos(ang) * r, my: (sy + y) / 2 + Math.sin(ang) * r, d: Math.random() * ETALE };
+  });
+  const t0 = performance.now();
+  const image = now => {
+    const t = now - t0;
+    ctx.clearRect(0, 0, W, H);
+    if (ancien?.p) { const a = 1 - borne(t / 160); if (a > 0) tracerNet(ancien.p, ancien.L, a); }
+    if (ancien?.lignes) dessinerLignes(ancien.lignes, t + ancien.decale);
+    const aPart = 1 - borne((t - DUREE + 200) / 260);
+    for (const q of parts) {
+      const u = lisse(borne((t - q.d) / VOL)), v = 1 - u;
+      const x = v * v * q.sx + 2 * v * u * q.mx + u * u * q.x, y = v * v * q.sy + 2 * v * u * q.my + u * u * q.y;
+      const col = q.sc === q.c ? COUL[q.c] : COUL[q.sc].map((s, k) => s + (COUL[q.c][k] - s) * u);
+      ctx.fillStyle = `rgba(${col[0] | 0},${col[1] | 0},${col[2] | 0},${ALPHA_PART[q.c] * aPart})`;
+      ctx.fillRect(x - .8, y - .8, 1.6, 1.6);
+    }
+    const aNet = borne((t - DUREE + 320) / 320);
+    if (aNet > 0) tracerNet(p, L, aNet);
+    if (t < DUREE + 120) boucle = requestAnimationFrame(image);
+    else { ctx.clearRect(0, 0, W, H); tracerNet(p, L, 1); }   /* état final immobile : plus aucun calcul */
+  };
+  boucle = requestAnimationFrame(image);
+}
+
+/* Ouverture : deux traits s'étirent depuis leur centre, puis leurs points montent former le mot et l'icône */
+function dessinerLignes(lg, t) {
+  const e = lisse(borne(t / 380)), a = 1 - borne((t - 380) / 300);
+  if (a <= 0) return;
+  lg.forEach(([x1, x2, y, c]) => { const m = (x1 + x2) / 2, h = (x2 - x1) / 2 * e; ctx.fillStyle = `rgba(${COUL[c ? 2 : 0]},${.6 * a})`; ctx.fillRect(m - h, y - 1, h * 2, 2); });
+}
+function ouverture(p) {
+  cancelAnimationFrame(boucle);
+  const L = disposition(p), cibles = echantillon(p, L);
+  ctx.clearRect(0, 0, W, H);
+  actuel = { p, L, cibles };
+  if (reduit()) { tracerNet(p, L, 1); return; }
+  const y = L.base + L.fs * 0.12;
+  const yI = L.iy + L.ih;
+  const lignes = [[L.wx, L.wx + L.lw, y, 0], [L.ix, L.ix + L.iw, yI, 1]];
+  const departs = cibles.map(([cx, , c]) => { const [x1, x2, yy] = c ? [L.ix, L.ix + L.iw, yI] : [L.wx, L.wx + L.lw, y]; return [Math.max(x1, Math.min(x2, cx)), yy, c]; });
+  animerAvecAttente(departs, p, L, cibles, { lignes });
+}
+function animerAvecAttente(departs, p, L, cibles, ancien) {
+  /* les particules restent sur les traits le temps qu'ils s'étirent */
+  const decal = departs.map(d => d);
+  const t0 = performance.now();
+  const attente = now => {
+    const t = now - t0; ctx.clearRect(0, 0, W, H); dessinerLignes(ancien.lignes, t);
+    if (t < 380) boucle = requestAnimationFrame(attente);
+    else animer(decal, p, L, cibles, { lignes: ancien.lignes.map(l => l), decale: 380 });
+  };
+  boucle = requestAnimationFrame(attente);
+}
+
+/* Passage d'une page à l'autre : le contour actuel se défait en particules et se reforme en nouveau thème */
+function passage(p) {
+  const L = disposition(p), cibles = echantillon(p, L);
+  const ancien = actuel;
+  actuel = { p, L, cibles };
+  if (reduit() || !ancien) { cancelAnimationFrame(boucle); ctx.clearRect(0, 0, W, H); tracerNet(p, L, 1); return; }
+  animer(ancien.cibles, p, L, cibles, { p: ancien.p, L: ancien.L });
+}
+
+function aller(id, premiere) {
+  const p = PAGES.find(x => x.id === id);
+  if (p === courante) return;
+  courante = p;
+  document.querySelectorAll('#nav a').forEach(a => a.removeAttribute('aria-current'));
+  document.querySelector(`#nav a[data-id="${id}"]`).setAttribute('aria-current', 'page');
+  const page = document.getElementById('page');
+  page.classList.add('sortie');
+  setTimeout(() => { document.getElementById('titre').textContent = p.titre; document.getElementById('sous').textContent = p.sous; document.title = p.titre + ' – Reporting RH'; page.classList.remove('sortie'); }, premiere ? 0 : 90);
+  premiere ? ouverture(p) : passage(p);
+}
+
+document.getElementById('nav').innerHTML = PAGES.map(p => `<a href="#${p.id}" data-id="${p.id}">${p.onglet}</a>`).join('');
+document.getElementById('nav').addEventListener('click', e => { const a = e.target.closest('a'); if (!a) return; e.preventDefault(); aller(a.dataset.id); });
+document.getElementById('recharger').onclick = () => ouverture(courante);
+let attenteRedim = 0;
+addEventListener('resize', () => { clearTimeout(attenteRedim); attenteRedim = setTimeout(() => {
+  cancelAnimationFrame(boucle); dimensionner(); const L = disposition(courante); actuel = { p: courante, L, cibles: echantillon(courante, L) }; ctx.clearRect(0, 0, W, H); tracerNet(courante, L, 1);
+}, 150); });
+
+dimensionner();
+document.fonts.load(`800 200px "${POLICE}"`).then(() => aller('budget', true));
+</script>
+</body>
+</html>

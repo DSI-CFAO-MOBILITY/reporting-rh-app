@@ -113,6 +113,7 @@ def test_correction_sur_place_relance_les_controles(make_client, db):
     vue = c.get(u).json()
     assert vue["brut"]["Service"] == "Inconnu" and vue["brut"]["Formation"] == "100"
     assert "SAV PL" in vue["choix"]["Service"]
+    assert "Poste" in vue["choix"]  # « Rattacher à » un emploi connu
     assert c.put(u, json={"valeurs": {"Inexistante": "x"}}).status_code == 422
     r = c.put(u, json={"valeurs": {"Service": "sav pl", "Formation": "250"}})
     assert r.status_code == 200 and r.json()["statut"] == "pret" and r.json()["nb_bloquants"] == 0

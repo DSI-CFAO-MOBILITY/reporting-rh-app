@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 
 import sqlalchemy as sa
@@ -5,6 +6,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     ForeignKey,
     Index,
     Integer,
@@ -72,6 +74,10 @@ class Salarie(Base):
         ForeignKey("type_contrat.id"), nullable=True
     )
     actif: Mapped[bool] = mapped_column(Boolean, default=True, server_default=sa.true())
+    # Profil (facultatif, lu à l'import) : sexe « H » ou « F », dates de naissance et d'embauche.
+    sexe: Mapped[str | None] = mapped_column(String(1), nullable=True)
+    date_naissance: Mapped[date | None] = mapped_column(Date, nullable=True)
+    date_embauche: Mapped[date | None] = mapped_column(Date, nullable=True)
 
 
 class SituationMensuelle(Base):
@@ -103,3 +109,27 @@ class Montant(Base):
     )
     rubrique_id: Mapped[int] = mapped_column(ForeignKey("rubrique.id"), primary_key=True)
     valeur: Mapped[Decimal] = mapped_column(MontantExact())
+
+
+class VersionDonnees(Base):
+    """Version des données, une seule ligne : augmentée par toute transaction qui écrit une table
+    utile aux rapports (`app.db.version`). Les mois retenus entre requêtes y sont rattachés ;
+    `jeton` change si la ligne est recréée (base vidée, restaurée sans elle)."""
+
+    __tablename__ = "version_donnees"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    jeton: Mapped[str] = mapped_column(String(32))
+    valeur: Mapped[int] = mapped_column(BigInteger)
+
+
+class VersionMois(Base):
+    """Compteur d'un mois : augmenté par toute transaction qui n'écrit que des lignes de mois
+    connus, une fois pour chacun d'eux (`app.db.version`). Pas de ligne = 0 ; gardé si la
+    période est supprimée (le compteur ne revient jamais en arrière pour un même mois)."""
+
+    __tablename__ = "version_mois"
+
+    annee: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    mois: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    valeur: Mapped[int] = mapped_column(BigInteger)

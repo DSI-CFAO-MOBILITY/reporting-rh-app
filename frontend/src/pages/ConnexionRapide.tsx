@@ -4,9 +4,11 @@ import { ApiError } from '../api/client'
 import { useAuth } from '../auth/AuthContext'
 import PageConnexion from '../components/PageConnexion'
 import { messagePanne } from '../lib/connexion'
+import { useTitreOnglet } from '../lib/titreOnglet'
 
 /** Connexion par lien (démo, invitation) : le jeton est dans le fragment (#), qui ne part jamais vers le serveur. */
 export default function ConnexionRapide() {
+  useTitreOnglet('Connexion rapide')
   const { hash } = useLocation()
   const navigate = useNavigate()
   const { connexionLien } = useAuth()

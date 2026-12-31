@@ -33,6 +33,8 @@ def test_compte_sans_privilege_mais_utilisable(api):
 
 @pytest.mark.parametrize("ordre", [
     "UPDATE audit_event SET action = 'z'", "DELETE FROM audit_event", "TRUNCATE audit_event",
+    "UPDATE fichier_source SET nom = 'x'", "DELETE FROM fichier_source", "TRUNCATE fichier_source",
+    "UPDATE import_modification SET type = 'x'", "DELETE FROM import_modification",
     "ALTER TABLE audit_event DISABLE TRIGGER ALL", "DROP TABLE utilisateur",
     "CREATE TABLE intrus (id int)", "UPDATE alembic_version SET version_num = '0'",
     "CREATE ROLE intrus", "COPY utilisateur TO PROGRAM 'cat'",

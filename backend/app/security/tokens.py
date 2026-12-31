@@ -27,16 +27,6 @@ def read_claims(token: str, kind: str) -> dict | None:
     return data if data.get("typ") == kind else None
 
 
-def read_token(token: str, kind: str) -> int | None:
-    data = read_claims(token, kind)
-    if data is None:
-        return None
-    try:
-        return int(data["sub"])
-    except (KeyError, ValueError):
-        return None
-
-
 def empreinte(password_hash: str) -> str:
     """Lie un jeton au mot de passe courant : invalide dès que celui-ci change."""
     return hashlib.sha256(password_hash.encode()).hexdigest()[:16]

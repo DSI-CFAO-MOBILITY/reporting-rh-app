@@ -11,6 +11,10 @@ export class ApiError extends Error {
   }
 }
 
+/** Rapport refusé parce que la sélection compte trop peu de salariés (secret statistique) : la raison du serveur. */
+export const raisonSecret = (e: unknown): string | undefined =>
+  e instanceof ApiError && e.info?.code === 'secret_statistique' ? e.message : undefined
+
 /** Le serveur est injoignable : réseau coupé, passerelle sans réponse ou lecture trop longue. */
 export class ErreurReseau extends Error {
   constructor() {
@@ -24,7 +28,7 @@ export const BASE = `${import.meta.env.BASE_URL}api/v1`
 // envois courts ci-dessous : sans réponse, ils bloqueraient la déconnexion ou la saisie.
 const DELAI_LECTURE = 30_000
 const DELAI_ENVOI_COURT = 15_000
-const ENVOIS_COURTS = ['/auth/login', '/auth/refresh', '/auth/logout', '/donnees/verifier']
+const ENVOIS_COURTS = ['/auth/login', '/auth/refresh', '/auth/logout']
 // Réseau muet (sans événement `offline`) : la sonde part tôt pour annoncer la panne sans attendre le délai.
 const ATTENTE_AVANT_SONDE = 8_000
 

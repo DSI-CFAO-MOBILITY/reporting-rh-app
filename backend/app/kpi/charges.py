@@ -16,7 +16,8 @@ from dataclasses import dataclass
 from decimal import Decimal
 from itertools import zip_longest
 
-from app.kpi.moteur import ABSENCES, ZERO, Budgets, Ligne, PeriodeData, cell
+from app.core.montants import ajouter, somme
+from app.kpi.moteur import ABSENCES, ZERO, Budgets, Ligne, PeriodeData, cell, retenir
 
 # Rubriques de la famille « Primes » (QUESTIONS_CLIENT F5) : sur un mois seul comparé au mois
 # d'avant, elles se comparent au même mois un an plus tôt (étude §7, « Période »).
@@ -29,6 +30,8 @@ AXES: dict[str, str | None] = {"type": None, "site": "site", "service": "service
                                "activite": "activite", "contrat": "contrat"}
 # Axes dont chaque ligne se détaille par activité (Front office / Back office).
 AXES_AVEC_ENFANTS = ("type", "site", "service", "contrat")
+# Détail d'une ligne d'axe : par service pour un site, par activité ailleurs.
+SOUS_AXE: dict[str, str] = {"site": "service"}
 
 # Le budget n'est saisi qu'à partir de janvier 2025 (indice de mois : année * 12 + mois - 1).
 BUD_DEBUT = 2025 * 12
@@ -39,7 +42,8 @@ class Contexte:
     """Ce qui décide de l'affichage du budget : début de la période (indice de mois) et filtres
     actifs. `perimetre` : compte à périmètre restreint ; `perim_service` et `perim_site` : le
     périmètre du compte restreint les services ou les sites ; `departement` : filtre Département
-    choisi dans la barre (distinct du périmètre du compte)."""
+    choisi dans la barre (distinct du périmètre du compte) ; `profil` : filtre Sexe, Âge ou
+    Ancienneté."""
 
     debut: int
     service: bool = False
@@ -50,6 +54,7 @@ class Contexte:
     perimetre: bool = False
     perim_service: bool = False
     perim_site: bool = False
+    profil: bool = False
     departement: bool = False
 
 
@@ -66,6 +71,8 @@ def raison_budget(ctx: Contexte | None, axe: str) -> str | None:
         return "Budget non suivi par nature de contrat."
     if ctx.poste:
         return "Budget non suivi par poste ni par personne."
+    if ctx.profil:
+        return "Budget non suivi par sexe, âge ni ancienneté."
     ac = ctx.activite or ctx.contrat
     if axe == "type" and (ctx.departement or ctx.service or ctx.site or ctx.perimetre or ac):
         dep = "Département, " if ctx.departement else ""
@@ -110,7 +117,7 @@ def _appaires(n: Sequence[PeriodeData | None], n1: Sequence[PeriodeData | None]
 
 def _somme(pds: list[PeriodeData], mesure: Callable[[PeriodeData], Decimal]) -> Decimal | None:
     """Cumul d'une mesure sur les mois qui ont des données ; None sans aucun mois."""
-    return sum((mesure(pd) for pd in pds), ZERO) if pds else None
+    return somme(mesure(pd) for pd in pds) if pds else None
 
 
 # Montant d'une ligne de paie sur un mois, et filtre de lignes : de quoi découper le total.
@@ -122,9 +129,13 @@ def _valeur_total(pd: PeriodeData, L: Ligne) -> Decimal:
     return pd.total(L)
 
 
+_valeur_total.cle = ("total",)  # type: ignore[attr-defined]  (cumuls retenus par mois)
+
+
 def _valeur_rubrique(rubrique: str) -> Valeur:
     def valeur(pd: PeriodeData, L: Ligne) -> Decimal:
         return ZERO if rubrique in pd.exclues else L.montants.get(rubrique, ZERO)
+    valeur.cle = ("rubrique", rubrique)  # type: ignore[attr-defined]
     return valeur
 
 
@@ -134,8 +145,51 @@ def _par_personne(pds: list[PeriodeData], valeur: Valeur, garde: Garde) -> dict[
     for pd in pds:
         for L in pd.lignes:
             if garde(L):
-                out[L.salarie_id] += valeur(pd, L)
+                out[L.salarie_id] = ajouter(out[L.salarie_id], valeur(pd, L))
     return out
+
+
+def _cumuls(pds: list[PeriodeData], valeur: Valeur,
+            attrs: tuple[str, ...]) -> dict[tuple[str, ...], dict[int, Decimal]]:
+    """Montant compté de chaque salarié sur les mois : pour toutes les lignes (clé `()`), puis
+    par valeur de `attrs[0]` (clé `(v,)`), puis de `attrs[1]` dans celle-ci (clé `(v, w)`). Même
+    résultat que `_par_personne` avec la garde correspondante (additions exactes) ; les clés
+    suivent l'ordre de première vue. Chaque mois est compté une fois (`_cumuls_mois`)."""
+    out: dict[tuple[str, ...], dict[int, Decimal]] = {}
+    for pd in pds:
+        for cle, montants in _cumuls_mois(pd, valeur, attrs).items():
+            d = out.setdefault(cle, {})
+            for s, v in montants.items():
+                d[s] = ajouter(d.get(s, ZERO), v)
+    return out
+
+
+def _cumuls_mois(pd: PeriodeData, valeur: Valeur,
+                 attrs: tuple[str, ...]) -> dict[tuple[str, ...], dict[int, Decimal]]:
+    """Cumuls d'un mois, en un passage sur ses lignes, retenus dans la période : un mois repris
+    entre requêtes (`chargement.PARTAGE`) n'est plus recompté."""
+    def compter() -> dict[tuple[str, ...], dict[int, Decimal]]:
+        out: dict[tuple[str, ...], dict[int, Decimal]] = {}
+        for L in pd.lignes:
+            v, s = valeur(pd, L), L.salarie_id
+            cle = tuple(getattr(L, a) for a in attrs)
+            for i in range(len(cle) + 1):
+                d = out.setdefault(cle[:i], {})
+                d[s] = ajouter(d.get(s, ZERO), v)
+        return out
+
+    cle_valeur = getattr(valeur, "cle", None)
+    if cle_valeur is None:  # mesure sans clé : rien ne permet de la reconnaître, pas de retenue
+        return compter()
+    return retenir(pd, "_cumuls", (cle_valeur, attrs), compter,
+                   lambda out: sum(len(d) for d in out.values()))
+
+
+def _sous_cles(cumuls: list[dict[tuple[str, ...], dict]], prefixe: tuple[str, ...]) -> list[str]:
+    """Valeurs vues juste sous `prefixe`, dans l'ordre de première vue (mois N puis comparés)."""
+    n = len(prefixe) + 1
+    return list(dict.fromkeys(k[-1] for c in cumuls for k in c
+                              if len(k) == n and k[:-1] == prefixe))
 
 
 def _payes(montants: dict[int, Decimal]) -> set[int]:
@@ -151,17 +205,9 @@ def _somme_budget(bud: list[Budgets], lire: Callable[[Budgets], Decimal | None])
     """Budget cumulé sur les mois de la période (un mois sans budget saisi ne compte pas) ;
     None si aucun mois n'en a."""
     vals = [v for b in bud if (v := lire(b)) is not None]
-    return sum(vals, ZERO) if vals else None
+    return somme(vals) if vals else None
 
 
-def _valeurs(pds: list[PeriodeData], attr: str, garde: Garde) -> list[str]:
-    """Valeurs de l'attribut présentes dans les lignes retenues, dans l'ordre de première vue."""
-    vues: dict[str, None] = {}
-    for pd in pds:
-        for L in pd.lignes:
-            if garde(L):
-                vues.setdefault(getattr(L, attr), None)
-    return list(vues)
 
 
 def _var_effectif(eff: int, eff1: int | None) -> tuple[int | None, Decimal | str | None]:
@@ -171,22 +217,21 @@ def _var_effectif(eff: int, eff1: int | None) -> tuple[int | None, Decimal | str
     return eff - eff1, cell(Decimal(eff), Decimal(eff1))["var_pct"]
 
 
-def _ligne(libelle: str, mois_n: list[PeriodeData], mois_n1: list[PeriodeData], valeur: Valeur,
-           garde: Garde, base: Decimal | None, budget: Decimal | None = None) -> dict:
-    """Ligne d'un axe : montants N et N-1, part de `base`, effectif payé (N, N-1) avec son écart,
-    entrées (payées en N, pas en N-1), sorties (l'inverse), budget et réalisation du budget."""
-    a = _par_personne(mois_n, valeur, garde)
-    b = _par_personne(mois_n1, valeur, garde)
-    m = sum(a.values(), ZERO)
-    m1 = sum(b.values(), ZERO) if mois_n1 else None
+def _ligne_cumuls(libelle: str, a: dict[int, Decimal], b: dict[int, Decimal], avec_n1: bool,
+                  base: Decimal | None, budget: Decimal | None = None) -> dict:
+    """Ligne d'un axe à partir des montants par salarié déjà comptés (N : `a`, comparés : `b`) :
+    montants N et N-1, part de `base`, effectif payé (N, N-1) avec son écart, entrées (payées en
+    N, pas en N-1), sorties (l'inverse), budget et réalisation du budget."""
+    m = somme(a.values())
+    m1 = somme(b.values()) if avec_n1 else None
     payes, payes1 = _payes(a), _payes(b)
-    eff1 = len(payes1) if mois_n1 else None
+    eff1 = len(payes1) if avec_n1 else None
     ecart, ecart_pct = _var_effectif(len(payes), eff1)
     return {"libelle": libelle, **cell(m, m1), "part": m / base if base else None,
             "effectif": len(payes), "effectif1": eff1,
             "effectif_var": ecart, "effectif_var_pct": ecart_pct,
-            "entrees": len(payes - payes1) if mois_n1 else None,
-            "sorties": len(payes1 - payes) if mois_n1 else None, "budget": budget,
+            "entrees": len(payes - payes1) if avec_n1 else None,
+            "sorties": len(payes1 - payes) if avec_n1 else None, "budget": budget,
             "ecart_budget": m - budget if budget else None,
             "realisation": m / budget if budget else None}
 
@@ -196,9 +241,17 @@ def _budget_total(lignes: list[dict], total: Decimal | None) -> dict | None:
     n'a pas de budget."""
     if total is None or not lignes or any(x["budget"] is None for x in lignes):
         return None
-    budget = sum((x["budget"] for x in lignes), ZERO)
+    budget = somme(x["budget"] for x in lignes)
     return {"budget": budget, "ecart_budget": total - budget if budget else None,
             "realisation": total / budget if budget else None}
+
+
+def _parts_effectif(lignes: list[dict], base: int) -> None:
+    """Part de l'effectif de chaque ligne dans `base` (effectif total, ou celui de la ligne parente
+    pour le détail) ; None si `base` est nul."""
+    for x in lignes:
+        x["part_effectif"] = Decimal(x["effectif"]) / base if base else None
+        _parts_effectif(x.get("enfants", []), x["effectif"])
 
 
 def _tri(lignes: list[dict]) -> list[dict]:
@@ -207,12 +260,13 @@ def _tri(lignes: list[dict]) -> list[dict]:
                   key=lambda x: (-x["m"], x["libelle"]))
 
 
-def _enfants(mois_n: list[PeriodeData], mois_n1: list[PeriodeData], valeur: Valeur,
-             garde: Garde, parent: Decimal) -> list[dict]:
-    """Détail d'une ligne par activité, part calculée sur la ligne parente."""
-    acts = _valeurs([*mois_n, *mois_n1], "activite", garde)
-    return _tri([_ligne(a, mois_n, mois_n1, valeur,
-                        lambda L, a=a: garde(L) and L.activite == a, parent) for a in acts])
+def _enfants_cumuls(cn: dict, cc: dict, prefixe: tuple[str, ...], avec_n1: bool,
+                    parent: Decimal) -> list[dict]:
+    """`_enfants` à partir des cumuls d'un axe (`_cumuls` des mois N et comparés)."""
+    return _tri([_ligne_cumuls(w, cn.get((*prefixe, w), {}), cc.get((*prefixe, w), {}), avec_n1,
+                               parent) for w in _sous_cles([cn, cc], prefixe)])
+
+
 
 
 def _axe(cle: str, mois_n: list[PeriodeData], mois_n1: list[PeriodeData], rubriques: list[str],
@@ -223,29 +277,38 @@ def _axe(cle: str, mois_n: list[PeriodeData], mois_n1: list[PeriodeData], rubriq
     rubriques de primes (axe type), quand ils diffèrent de la comparaison du reste."""
     attr = AXES[cle]
     tous = [*mois_n, *mois_n1]
+    sous = (SOUS_AXE.get(cle, "activite"),) if cle in AXES_AVEC_ENFANTS else ()
+    # (libellé, préfixe des cumuls, cumuls N, cumuls comparés, budget, mois comparés)
     if attr is None:
-        entrees = [(r, _valeur_rubrique(r), _tout,
-                    _somme_budget(bud, lambda b, r=r: b.rubrique.get(r)) if bud_ok else None,
-                    mois_n1_primes if mois_n1_primes is not None and r in RUBRIQUES_PRIMES
-                    else mois_n1)
-                   for r in rubriques]
+        entrees = []
+        for r in rubriques:
+            comparees = (mois_n1_primes if mois_n1_primes is not None and r in RUBRIQUES_PRIMES
+                         else mois_n1)
+            valeur = _valeur_rubrique(r)
+            entrees.append((r, (), _cumuls(mois_n, valeur, sous), _cumuls(comparees, valeur, sous),
+                            _somme_budget(bud, lambda b, r=r: b.rubrique.get(r)) if bud_ok
+                            else None, comparees))
     else:
         lire = {"site": lambda b: b.site, "service": lambda b: b.service}.get(cle)
-        entrees = [(v, _valeur_total, lambda L, v=v, attr=attr: getattr(L, attr) == v,
+        cn, cc = _cumuls(mois_n, _valeur_total, (attr, *sous)), _cumuls(mois_n1, _valeur_total,
+                                                                         (attr, *sous))
+        entrees = [(v, (v,), cn, cc,
                     _somme_budget(bud, lambda b, v=v: lire(b).get(v)) if bud_ok and lire else None,
                     mois_n1)
-                   for v in _valeurs(tous, attr, _tout)]
+                   for v in _sous_cles([cn, cc], ())]
     lignes = []
-    for libelle, valeur, garde, budget, comparees in entrees:
-        x = _ligne(libelle, mois_n, comparees, valeur, garde, total, budget)
+    for libelle, prefixe, cn, cc, budget, comparees in entrees:
+        x = _ligne_cumuls(libelle, cn.get(prefixe, {}), cc.get(prefixe, {}), bool(comparees),
+                          total, budget)
         if x["m"] == 0 and not x["m1"]:
             continue
         if comparees is not mois_n1:
             x["cmp_primes"] = True
         if cle == "site":
-            x["type_site"] = next(L.type_site for pd in tous for L in pd.lignes if garde(L))
-        if cle in AXES_AVEC_ENFANTS:
-            x["enfants"] = _enfants(mois_n, comparees, valeur, garde, x["m"])
+            x["type_site"] = next(L.type_site for pd in tous for L in pd.lignes
+                                  if L.site == libelle)
+        if sous:
+            x["enfants"] = _enfants_cumuls(cn, cc, prefixe, bool(comparees), x["m"])
         lignes.append(x)
     ordre = {r: i for i, r in enumerate(rubriques)}
     if attr is None:
@@ -278,6 +341,7 @@ def rapport(n: Sequence[PeriodeData | None], n1: Sequence[PeriodeData | None],
     axes = {}
     for cle in AXES:
         lignes = _axe(cle, mois_n, mois_n1, rubriques, total["m"], bud, bud_ok, mois_n1_primes)
+        _parts_effectif(lignes, len(payes))
         axes[cle] = {"lignes": lignes, "budget_raison": raison_budget(ctx, cle),
                      "budget_total": _budget_total(lignes, total["m"])}
     return {
@@ -286,8 +350,8 @@ def rapport(n: Sequence[PeriodeData | None], n1: Sequence[PeriodeData | None],
         "effectif": {"n": len(payes), "n1": eff1, "var": ecart, "var_pct": ecart_pct},
         "entrees": len(payes - payes1) if mois_n1 else None,
         "sorties": len(payes1 - payes) if mois_n1 else None,
-        "hors_total": {"montant": sum((pd.rubrique(r) for pd in mois_n for r in rubriques
-                                       if r in pd.exclues), ZERO),
+        "hors_total": {"montant": somme(pd.rubrique(r) for pd in mois_n for r in rubriques
+                                       if r in pd.exclues),
                        "nb_rubriques": len(hors)},
         "axes": axes,
         "effectifs_contrat": [
@@ -299,6 +363,17 @@ def rapport(n: Sequence[PeriodeData | None], n1: Sequence[PeriodeData | None],
             for x in sorted(axes["contrat"]["lignes"], key=lambda x: (-x["effectif"], x["libelle"]))
             if x["effectif"] or x["effectif1"]],
     }
+
+
+def sans_mouvements(x):
+    """Retire entrées et sorties (R9) : entre deux sélections sur la même période, elles n'ont
+    pas de sens. Compteurs à None, étiquettes de personne à False, à toute profondeur."""
+    if isinstance(x, list):
+        return [sans_mouvements(v) for v in x]
+    if isinstance(x, dict):
+        return {k: (None if k in ("entrees", "sorties") else False if k in ("entree", "sortie")
+                    else sans_mouvements(v)) for k, v in x.items()}
+    return x
 
 
 def personnes(n: Sequence[PeriodeData | None], n1: Sequence[PeriodeData | None],
@@ -315,6 +390,7 @@ def personnes(n: Sequence[PeriodeData | None], n1: Sequence[PeriodeData | None],
     mois_n, mois_n1, _ = _appaires(n, n1)
     primes = None if n1_primes is None else _appaires(n, n1_primes)[1]
     attr = AXES[axe]
+    sous = SOUS_AXE.get(axe, "activite")  # `activite` : sous-ligne (service pour un site)
     if attr is None:
         if valeur not in rubriques_connues(paie, (*mois_n, *mois_n1, *(primes or ()))):
             return None
@@ -329,11 +405,11 @@ def personnes(n: Sequence[PeriodeData | None], n1: Sequence[PeriodeData | None],
             return getattr(L, attr) == valeur
 
     def garde(L: Ligne) -> bool:
-        return base(L) and (activite is None or L.activite == activite)
+        return base(L) and (activite is None or getattr(L, sous) == activite)
 
     a = _par_personne(mois_n, mesure, garde)
     b = _par_personne(mois_n1, mesure, garde)
-    ligne = sum(a.values(), ZERO)
+    ligne = somme(a.values())
     fiche: dict[int, Ligne] = {}
     for pd in (*mois_n1, *mois_n):  # les mois de N écrasent ceux de N-1
         for L in pd.lignes:

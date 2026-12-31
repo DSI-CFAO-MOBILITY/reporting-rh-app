@@ -21,6 +21,9 @@ if (!existsSync(resolve('../tools/recette/comptes.local.csv'))) {
 export default defineConfig({
   testDir: './e2e-recette',
   workers: 1,
+  // Base de recette de deux ans et demi : le rapport annuel prend 2 à 3 s côté serveur, plus la
+  // compilation de Vite au premier affichage ; 5 s ne suffisent pas toujours.
+  expect: { timeout: 15_000 },
   reporter: 'list',
   use: {
     baseURL: `http://localhost:${WEB_PORT}/`,
@@ -33,7 +36,7 @@ export default defineConfig({
       cwd: '../backend',
       env: ENV_API,
       url: `http://localhost:${API_PORT}/health`,
-      reuseExistingServer: false,
+      reuseExistingServer: !!process.env.E2E_REUSE,
       timeout: 300_000,
     },
     {
@@ -41,7 +44,7 @@ export default defineConfig({
       command: `npx vite ${process.env.E2E_PREVIEW ? 'preview ' : ''}--port ${WEB_PORT} --strictPort`,
       env: { API_PORT },
       url: `http://localhost:${WEB_PORT}/`,
-      reuseExistingServer: false,
+      reuseExistingServer: !!process.env.E2E_REUSE,
       timeout: 60_000,
     },
   ],

@@ -3,14 +3,18 @@
 Fonction pure : aucune lecture en base, aucun float dans les montants.
 """
 
+import calendar
 import re
 from collections import Counter, defaultdict
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from itertools import combinations
 
 from openpyxl.utils import get_column_letter
 
+from app.core.montants import somme
 from app.imports.lecture import (
     MAX_LIGNES_VIDES,
     Feuille,
@@ -23,6 +27,7 @@ from app.imports.lecture import (
 from app.imports.similarite import SEUIL_NOM_PROCHE, SEUIL_NOUVEAU_PROCHE, plus_proche, similarite
 
 BLOQUANT, AVERT = "bloquant", "avertissement"
+AVIS_A_VERIFIER = ("COLONNE_EN_DOUBLE",)
 MOIS = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet",
         "Août", "Septembre", "Octobre", "Novembre", "Décembre"]
 ATTRIBUTS = ["ANNÉE", "MOIS", "MATRICULE", "Noms", "Poste", "Type Contrat", "Activité", "Site",
@@ -30,6 +35,21 @@ ATTRIBUTS = ["ANNÉE", "MOIS", "MATRICULE", "Noms", "Poste", "Type Contrat", "Ac
 # Colonne texte facultative : référence vers le reporting d'activité (lue comme le Poste).
 REFERENCE_COLONNE = "Référence reporting"
 REFERENCE_ALIAS = ("Référence Annick",)
+# Colonnes facultatives du profil du salarié : civilité (donne le sexe), dates de naissance et d'embauche.
+CIVILITE_COLONNE = "Civilité"
+CIVILITE_ALIAS = ("Sexe",)
+NAISSANCE_COLONNE = "Date de naissance"
+NAISSANCE_ALIAS = ("Date naissance",)
+EMBAUCHE_COLONNE = "Date d'embauche"
+EMBAUCHE_ALIAS = ("Date d’embauche", "Date d'entrée", "Date d’entrée", "Date entrée")
+COLONNES_TEXTE = (REFERENCE_COLONNE, CIVILITE_COLONNE, NAISSANCE_COLONNE, EMBAUCHE_COLONNE)
+# Civilité normalisée (sans accents, casse ni points) -> sexe.
+CIVILITES = {"m": "H", "mr": "H", "monsieur": "H", "h": "H", "homme": "H",
+             "mme": "F", "madame": "F", "mlle": "F", "mademoiselle": "F", "f": "F", "femme": "F"}
+ANNEE_NAISSANCE_MIN = 1900
+RE_DATE_JMA = re.compile(r"^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$")
+RE_DATE_AMJ = re.compile(r"^(\d{4})-(\d{1,2})-(\d{1,2})$")
+RE_HEURE = re.compile(r"[ T]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?$")
 ANNEE_MIN, ANNEE_MAX = 2000, 2100
 ABSENCES_MAX = 31
 BORNE = Decimal(10) ** 15  # 15 chiffres avant la virgule ; décimales gardées telles quelles
@@ -69,10 +89,13 @@ class Refs:
     postes_activite: dict[str, str | None] = field(default_factory=dict)
     noms_connus: dict[str, str] = field(default_factory=dict)  # matricule casefold -> nom norm
     annuaire: dict[str, tuple[str, str]] = field(default_factory=dict)  # matricule casefold -> (matricule, nom)
+    matricules: dict[str, str] = field(default_factory=dict)  # matricule casefold -> matricule, salariés sans nom compris
     # matricule casefold -> mois enregistrés (année, mois, {colonne: libellé}), du plus ancien au plus récent
     historique: dict[str, list[tuple[int, int, dict[str, str]]]] = field(default_factory=dict)
     # (matricule casefold, année, mois) -> montants enregistrés {rubrique: valeur}
     montants: dict[tuple[str, int, int], dict[str, Decimal]] = field(default_factory=dict)
+    # Lecture à la demande des montants enregistrés pour les seuls mois demandés (évite de tout charger).
+    lire_montants: Callable[[Iterable[tuple[str, int, int]]], dict[tuple[str, int, int], dict[str, Decimal]]] | None = None
 
 
 @dataclass
@@ -100,9 +123,15 @@ class Ligne:
     montants: dict[str, Decimal] = field(default_factory=dict)
     indicateurs: dict[str, Decimal] = field(default_factory=dict)  # rubriques d'activité
     reference: str | None = None
-    # colonnes d'activité et de référence présentes dans le fichier (absente = valeurs conservées)
+    sexe: str | None = None  # « H » ou « F », déduit de la civilité
+    date_naissance: date | None = None
+    date_embauche: date | None = None
+    # colonnes d'activité, de référence et de profil présentes dans le fichier (absente = valeurs conservées)
     colonnes_activite: tuple[str, ...] = ()
     reference_presente: bool = False
+    civilite_presente: bool = False
+    naissance_presente: bool = False
+    embauche_presente: bool = False
     bloquant: bool = False
 
 
@@ -199,6 +228,8 @@ def nombre(v) -> tuple[Decimal, bool] | None:
         if isinstance(v, int):
             return Decimal(v), False
         if isinstance(v, float):
+            # Nombre d'un xlsx : Excel ne stocke que des doubles (15 à 17 chiffres) ; repr() rend la
+            # valeur exacte du fichier, sans perte par rapport à ce qu'Excel contient.
             d = Decimal(repr(v))
             return (d, False) if d.is_finite() else None
         if isinstance(v, Decimal):
@@ -265,7 +296,34 @@ def _rubriques_canon(refs: Refs) -> dict[str, str]:
 
 def _texte_canon() -> dict[str, str]:
     """Colonnes texte facultatives hors attributs : en-tête normalisé -> libellé canonique."""
-    return {norm(x): REFERENCE_COLONNE for x in (REFERENCE_COLONNE, *REFERENCE_ALIAS)}
+    return {norm(x): canon for canon, alias in (
+        (REFERENCE_COLONNE, REFERENCE_ALIAS), (CIVILITE_COLONNE, CIVILITE_ALIAS),
+        (NAISSANCE_COLONNE, NAISSANCE_ALIAS), (EMBAUCHE_COLONNE, EMBAUCHE_ALIAS)
+    ) for x in (canon, *alias)}
+
+
+def sexe_de(civilite: str) -> str | None:
+    """« H » ou « F » d'après une civilité (M., Mme, Mlle, Homme…) ; None si elle n'est pas reconnue."""
+    return CIVILITES.get(norm(civilite).replace(".", ""))
+
+
+def lire_date(v) -> date | None:
+    """Date d'une cellule date ou d'un texte JJ/MM/AAAA, AAAA-MM-JJ ou JJ-MM-AAAA ; None si illisible."""
+    if isinstance(v, datetime):
+        return v.date()
+    if isinstance(v, date):
+        return v
+    t = RE_HEURE.sub("", texte(v) or "")
+    if (m := RE_DATE_JMA.match(t)) is not None:
+        j, mo, a = int(m[1]), int(m[2]), int(m[3])
+    elif (m := RE_DATE_AMJ.match(t)) is not None:
+        a, mo, j = int(m[1]), int(m[2]), int(m[3])
+    else:
+        return None
+    try:
+        return date(a, mo, j)
+    except ValueError:
+        return None
 
 
 def entetes_reconnus(refs: Refs) -> set[str]:
@@ -286,15 +344,23 @@ def colonnes(entetes: list, refs: Refs) -> dict[str, int]:
     return cols
 
 
+def _isolees(vues: Counter) -> set[tuple]:
+    """Périodes isolées : une ou deux lignes, au plus un dixième du mois le plus fréquent (fichier de 10 lignes ou plus)."""
+    if sum(vues.values()) < 10:
+        return set()
+    nb = vues.most_common(1)[0][1]
+    return {p for p, n in vues.items() if n <= 2 and n * 10 <= nb}
+
+
 def _periodes_isolees(lignes: list[Ligne], add) -> None:
     """Une ou deux lignes d'un autre mois que celui du reste du fichier : souvent une erreur de saisie."""
     vues = Counter((L.annee, L.mois) for L in lignes if L.annee and L.mois)
-    if sum(vues.values()) < 10:
+    isolees = _isolees(vues)
+    if not isolees:
         return
     (pa, pm), nb = vues.most_common(1)[0]
     for L in lignes:
-        p = (L.annee, L.mois)
-        if L.annee and L.mois and p != (pa, pm) and vues[p] <= 2 and vues[p] * 10 <= nb:
+        if (L.annee, L.mois) in isolees:
             col, val = ("ANNÉE", str(L.annee)) if L.annee != pa else ("MOIS", MOIS[L.mois - 1])
             add(L.num, col, "PERIODE_ISOLEE", AVERT, val,
                 f"Ligne en {_periode(L)} alors que les autres lignes du fichier sont en {MOIS[pm - 1].lower()} {pa} "
@@ -306,33 +372,75 @@ def _ecarts_mois_precedent(par_matricule, by_num: dict[int, Ligne], refs: Refs, 
     (dans le fichier, sinon le dernier mois enregistré). Un montant déjà signalé ne sert pas de base au mois
     suivant : on corrige d'abord le mois en cause, sans faux écart en cascade."""
     signales: set[tuple[int, str]] = set()
+    plan = []
     for mat, occ in par_matricule.items():
         suite = sorted((by_num[o[0]] for o in occ), key=lambda L: (L.annee, L.mois))
         for i, L in enumerate(suite):
             avant = next((P for P in reversed(suite[:i]) if (P.annee, P.mois) < (L.annee, L.mois)), None)
-            if avant is not None:
-                base, per = avant.montants, _periode(avant)
-            else:
-                h = next((h for h in reversed(refs.historique.get(mat, [])) if (h[0], h[1]) < (L.annee, L.mois)),
-                         None)
-                if h is None:
-                    continue
-                base, per = refs.montants.get((mat, h[0], h[1]), {}), f"{MOIS[h[1] - 1].lower()} {h[0]}"
-            for nom, unite in refs.rubriques:
-                v, p = L.montants.get(nom), base.get(nom)
-                if unite == "jours" or not v or not p or v <= 0 or p <= 0 or (
-                        avant is not None and (avant.num, nom) in signales):
-                    continue
-                r = v / p
-                for code, bas, haut, texte_ in ECARTS:
-                    if bas <= r <= haut:
-                        add(L.num, nom, code, AVERT, fr(v), f"{nom} : {fr(v)}, " + texte_.format(p=per, v=fr(p)))
-                        signales.add((L.num, nom))
-                        break
+            h = None if avant is not None else next(
+                (h for h in reversed(refs.historique.get(mat, [])) if (h[0], h[1]) < (L.annee, L.mois)), None)
+            plan.append((mat, L, avant, h))
+    if refs.lire_montants is not None:
+        manquants = {(m, h[0], h[1]) for m, _L, _a, h in plan if h is not None} - refs.montants.keys()
+        if manquants:
+            refs.montants.update(refs.lire_montants(manquants))
+    for mat, L, avant, h in plan:
+        if avant is not None:
+            base, per = avant.montants, _periode(avant)
+        elif h is None:
+            continue
+        else:
+            base, per = refs.montants.get((mat, h[0], h[1]), {}), f"{MOIS[h[1] - 1].lower()} {h[0]}"
+        for nom, unite in refs.rubriques:
+            v, p = L.montants.get(nom), base.get(nom)
+            if unite == "jours" or not v or not p or v <= 0 or p <= 0 or (
+                    avant is not None and (avant.num, nom) in signales):
+                continue
+            r = v / p
+            for code, bas, haut, texte_ in ECARTS:
+                if bas <= r <= haut:
+                    add(L.num, nom, code, AVERT, fr(v), f"{nom} : {fr(v)}, " + texte_.format(p=per, v=fr(p)))
+                    signales.add((L.num, nom))
+                    break
 
 
 def somme_brut(montants: dict[str, Decimal]) -> Decimal:
-    return sum((montants.get(c, Decimal(0)) for c in COMPOSANTES_BRUT), Decimal(0))
+    return somme(montants.get(c, Decimal(0)) for c in COMPOSANTES_BRUT)
+
+
+def _profil(L: Ligne, g, cols: dict[str, int], add) -> None:
+    """Sexe et dates de la ligne : une valeur illisible ou incohérente est signalée puis laissée vide."""
+    if CIVILITE_COLONNE in cols and (t := texte(g(CIVILITE_COLONNE))):
+        L.sexe = sexe_de(t)
+        if L.sexe is None:
+            add(L.num, CIVILITE_COLONNE, "CIVILITE_INCONNUE", AVERT, t,
+                "Civilité non reconnue, laissée vide (attendu : M., Mme, Mlle, Monsieur, Madame, H, F).")
+    # Dernier jour du mois de la ligne : une date plus tardive est incohérente.
+    fin = (date(L.annee, L.mois, calendar.monthrange(L.annee, L.mois)[1])
+           if L.annee and L.mois and 1 <= L.mois <= 12 and 1 <= L.annee <= 9999 else None)
+    for nom, attr in ((NAISSANCE_COLONNE, "date_naissance"), (EMBAUCHE_COLONNE, "date_embauche")):
+        v = g(nom) if nom in cols else None
+        if v is None or (isinstance(v, str) and not v.strip()):
+            continue
+        d = lire_date(v)
+        if d is None:
+            add(L.num, nom, "DATE_INVALIDE", AVERT, v,
+                "Date illisible, laissée vide (attendu : JJ/MM/AAAA).")
+            continue
+        incoherente = None
+        if attr == "date_naissance":
+            if d.year < ANNEE_NAISSANCE_MIN:
+                incoherente = f"Naissance avant {ANNEE_NAISSANCE_MIN}"
+            elif fin and d > fin:
+                incoherente = "Naissance après la fin du mois de la ligne"
+        elif fin and d > fin:
+            incoherente = "Embauche après la fin du mois de la ligne"
+        elif L.date_naissance and d < L.date_naissance:
+            incoherente = "Embauche avant la naissance"
+        if incoherente:
+            add(L.num, nom, "DATE_INCOHERENTE", AVERT, v, f"{incoherente} : date laissée vide.")
+        else:
+            setattr(L, attr, d)
 
 
 def _brut_reel(lignes: list[Ligne], refs: Refs, add) -> None:
@@ -351,7 +459,11 @@ def _brut_reel(lignes: list[Ligne], refs: Refs, add) -> None:
                 f"Primes sur ventes ({fr(s)}).")
 
 
-def valider(feuille: Feuille, refs: Refs) -> tuple[list[Ligne], list[Anomalie], dict]:
+def valider(feuille: Feuille, refs: Refs, mouvements: bool = False,
+            acceptes: frozenset[str] = frozenset()) -> tuple[list[Ligne], list[Anomalie], dict]:
+    """`mouvements` : fichier de paie complet, entrées et absents comparés au mois précédent (§14).
+    `acceptes` : points acceptés (« ligne|colonne ») ; une personne confirmée différente ne masque plus l'absent
+    qu'elle désignait."""
     anos: list[Anomalie] = []
     nb_bloq = 0
 
@@ -359,6 +471,12 @@ def valider(feuille: Feuille, refs: Refs) -> tuple[list[Ligne], list[Anomalie], 
         nonlocal nb_bloq
         nb_bloq += grav == BLOQUANT
         anos.append(Anomalie(num, None if col is None else str(col)[:100], code, grav, None if val is None else str(val)[:500], msg))
+
+    # ---- avis sur le fichier entier (export de paie) : la colonne en double est à vérifier ; l'encodage
+    # Latin-1 (cas normal de l'export) reste une information de la feuille, sans point d'attention.
+    for code, msg in feuille.avis:
+        if code in AVIS_A_VERIFIER:
+            add(feuille.entete_ligne, None, code, AVERT, None, msg)
 
     # ---- en-têtes
     rub_canon = _rubriques_canon(refs)
@@ -383,12 +501,13 @@ def valider(feuille: Feuille, refs: Refs) -> tuple[list[Ligne], list[Anomalie], 
                 "garder une seule de ces colonnes.")
             continue
         cols[canon] = j
-        if (canon in rub_canon.values() or canon == REFERENCE_COLONNE) and norm(canon) != n:
+        if (canon in rub_canon.values() or canon in COLONNES_TEXTE) and norm(canon) != n:
             add(feuille.entete_ligne, str(v), "ENTETE_ALIAS", AVERT, v, f"Renommée « {canon} ».")
     if feuille.ligne_ignoree:
+        trop = next((m for c, m in feuille.avis if c == "SUITE_TROP_LONGUE"), None)
         add(feuille.ligne_ignoree, None, "LIGNES_IGNOREES", BLOQUANT, None,
-            f"Données après {MAX_LIGNES_VIDES} lignes vides consécutives : elles ne seraient pas "
-            "importées. Supprimer les lignes vides au-dessus.")
+            trop or f"Données après {MAX_LIGNES_VIDES} lignes vides consécutives : elles ne seraient pas "
+            "importées. Les intégrer, ou les ignorer pour ce fichier.")
     # L'activité est facultative : absente ou vide, elle vient du poste (voir plus bas).
     requis = [a for a in ATTRIBUTS if a != "Activité"] + [r for r, _ in refs.rubriques]
     manquants = [e for e in requis if e not in cols]
@@ -431,13 +550,15 @@ def valider(feuille: Feuille, refs: Refs) -> tuple[list[Ligne], list[Anomalie], 
     inconnus: dict[tuple[str, str], tuple[str, list[int]]] = {}
     postes_nouveaux: dict[str, tuple[str, list[int]]] = {}
     postes_sans_activite: dict[str, tuple[str, list[int]]] = {}
+    ecartees = 0  # lignes de salarié illisibles (matricule, année ou mois) : leur salarié est peut-être absent à tort
 
     for num, row in feuille.lignes:
         if ligne_vide(row, utiles):
             continue  # seules des colonnes non lues (calculées, inconnues) sont remplies
 
         L = Ligne(num, colonnes_activite=tuple(n for n, _ in refs.rubriques_activite if n in cols),
-                  reference_presente=REFERENCE_COLONNE in cols)
+                  reference_presente=REFERENCE_COLONNE in cols, civilite_presente=CIVILITE_COLONNE in cols,
+                  naissance_presente=NAISSANCE_COLONNE in cols, embauche_presente=EMBAUCHE_COLONNE in cols)
         nb_avant = nb_bloq
         inconnu = False
 
@@ -541,12 +662,15 @@ def valider(feuille: Feuille, refs: Refs) -> tuple[list[Ligne], list[Anomalie], 
                 add(num, REFERENCE_COLONNE, "TEXTE_TROP_LONG", BLOQUANT, t, "200 caractères maximum.")
             elif t:
                 L.reference = t
+        _profil(L, g, cols, add)
 
         if L.annee and L.mois and mat and not re.search(r"\s", mat):
             cles[(L.annee, L.mois, mat.casefold())].append(num)
             par_matricule[mat.casefold()].append((num, norm(L.nom or ""), {
                 "Service": L.service, "Site": L.site, "Type Contrat": L.type_contrat,
                 "Activité": L.activite}, L.nom or "", mat))
+        else:
+            ecartees += 1
 
         for nom, unite, activite_ in ([(n, u, False) for n, u in refs.rubriques]
                                       + [(n, u, True) for n, u in refs.rubriques_activite]):
@@ -636,6 +760,7 @@ def valider(feuille: Feuille, refs: Refs) -> tuple[list[Ligne], list[Anomalie], 
     _ecarts_mois_precedent(par_matricule, by_num, refs, add)
     _brut_reel(lignes, refs, add)
     douteux: set[str] = set()  # matricules inconnus qui désignent sans doute un employé connu
+    cibles: set[str] = set()  # employés connus que ces matricules ou noms désignent sans doute : pas absents
     for (a, m, _mat), nums in cles.items():
         if len(nums) > 1:
             # Une seule erreur pour le groupe, ancrée sur la première ligne : les autres sont citées.
@@ -665,6 +790,8 @@ def valider(feuille: Feuille, refs: Refs) -> tuple[list[Ligne], list[Anomalie], 
         elif not connu and (probable := employe_probable(
                 occ[0][4], next((o[3] for o in occ if o[1]), ""), refs.annuaire)):
             douteux.add(mat)
+            if f"{occ[0][0]}|MATRICULE" not in acceptes:
+                cibles.add(probable[0].casefold())
             add(occ[0][0], "MATRICULE", "MATRICULE_DOUTEUX", AVERT, occ[0][4],
                 f"Le matricule « {occ[0][4]} » n’existe pas : c’est sans doute {probable[1]} ({probable[0]}).")
         elif not connu and noms:
@@ -672,6 +799,8 @@ def valider(feuille: Feuille, refs: Refs) -> tuple[list[Ligne], list[Anomalie], 
             trouve = plus_proche(next(o[3] for o in occ if o[1] == nom_norm), refs.annuaire, mat,
                                  SEUIL_NOUVEAU_PROCHE)
             if trouve:
+                if f"{occ[0][0]}|Noms" not in acceptes:
+                    cibles.add(trouve[0].casefold())
                 add(occ[0][0], "Noms", "NOM_SIMILAIRE", AVERT, occ[0][4],
                     f"Nouvel employé « {occ[0][3]} » ({_qui(occ[0][4])}) : nom très proche de « {trouve[1]} » "
                     f"({_qui(trouve[0])}). Même personne avec un matricule ou un nom mal saisi ?")
@@ -708,12 +837,262 @@ def valider(feuille: Feuille, refs: Refs) -> tuple[list[Ligne], list[Anomalie], 
         anos[:] = [a for a in anos if not (a.code == "MATRICULE_NUMERIQUE" and a.ligne in nums)]
     if not lignes:
         add(feuille.entete_ligne + 1, "DONNEES", "FICHIER_VIDE", BLOQUANT, None, "Aucune ligne de données.")
+    effectifs = _mouvements(cles, par_matricule, by_num, refs, anos, add, cibles, ecartees) if mouvements else {}
     periodes = Counter((k[0], k[1]) for k in cles)
+    # Mois de la paie : sans les périodes isolées (règle de PERIODE_ISOLEE, sur les lignes), pour le titre de l'écran.
+    vues = Counter((L.annee, L.mois) for L in lignes if L.annee and L.mois)
+    paie = sorted(set(vues) - _isolees(vues))
     stats = {
         "lignes": len(lignes),
         "periodes": len(periodes),
         "salaries": len(par_matricule),
         "plage": (f"{min(periodes)[0]}-{min(periodes)[1]:02d} → {max(periodes)[0]}-{max(periodes)[1]:02d}"
                   if periodes else "—"),
+        "paie": f"{min(paie)[0]}-{min(paie)[1]:02d} → {max(paie)[0]}-{max(paie)[1]:02d}" if paie else "—",
+        **({"mouvements": effectifs} if effectifs else {}),
     }
     return lignes, anos, stats
+
+
+SEUIL_FICHIER_INCOMPLET = 10  # % des salariés du mois précédent absents du fichier : il semble incomplet
+CODES_IDENTITE_DOUTEUSE = ("MATRICULE_DOUTEUX", "NOM_SIMILAIRE")
+
+
+def _mouvements(cles, par_matricule, by_num, refs: Refs, anos, add, cibles: set[str], ecartees: int) -> dict:
+    """Entrées (payés ce mois, pas le précédent) et absents (l'inverse), pour un mois du fichier qui n'est pas
+    encore enregistré et dont le mois précédent l'est. Un salarié dont l'identité est en doute (groupe 2) n'est
+    ni une entrée ni l'absent qu'il désigne sans doute (`cibles`) ; ces points sont calculés avant les
+    acceptations du groupe 2, qui a déjà tranché : un « nouveau salarié » confirmé n'est pas repris en entrée.
+    Un salarié présent dans un mois suivant du fichier n'est pas absent. Renvoie, par mois, absents et effectif
+    du mois précédent, et `incertain` si des lignes illisibles (`ecartees`) ont pu cacher un absent."""
+    payes: dict[tuple[int, int], set[str]] = defaultdict(set)
+    for mat, hist in refs.historique.items():
+        for a, m, _attrs in hist:
+            payes[(a, m)].add(mat)
+    fichier: dict[tuple[int, int], set[str]] = defaultdict(set)
+    for a, m, mat in cles:
+        fichier[(a, m)].add(mat)
+    en_doute = {by_num[x.ligne].matricule.casefold() for x in anos
+                if x.code in CODES_IDENTITE_DOUTEUSE and x.ligne in by_num and by_num[x.ligne].matricule}
+    deja: set[str] = set()
+    effectifs = {}
+    for p in sorted(fichier):
+        prec = (p[0], p[1] - 1) if p[1] > 1 else (p[0] - 1, 12)
+        if prec not in payes or p in payes:
+            continue
+        mois, mois_prec = f"{MOIS[p[1] - 1].lower()} {p[0]}", f"{MOIS[prec[1] - 1].lower()} {prec[0]}"
+        for mat in sorted(fichier[p] - payes[prec] - en_doute):
+            occ = [o for o in par_matricule[mat] if (by_num[o[0]].annee, by_num[o[0]].mois) == p]
+            if not occ or est_sans_matricule(occ[0][4]):
+                continue
+            qui = next((o[3] for o in occ if o[3]), "") or refs.annuaire.get(mat, ("", ""))[1]
+            retour = "revient dans la paie" if mat in refs.historique else "apparaît pour la première fois dans la paie"
+            add(min(o[0] for o in occ), "Mouvement", "ENTREE", AVERT, mois,
+                f"{qui + ' ' if qui else ''}({_qui(occ[0][4])}) {retour} : entrée en {mois}.")
+        plus_tard = set().union(*(fichier[q] for q in fichier if q > p))
+        absents = sorted(payes[prec] - fichier[p] - deja - cibles - plus_tard)
+        effectifs[mois] = {"absents": len(absents), "effectif": len(payes[prec]),
+                           **({"incertain": True} if ecartees else {})}
+        incomplet = len(absents) * 100 > SEUIL_FICHIER_INCOMPLET * len(payes[prec])
+        for mat in absents:
+            deja.add(mat)
+            matricule = refs.matricules.get(mat) or refs.annuaire.get(mat, (mat, ""))[0]
+            nom = refs.annuaire.get(mat, ("", ""))[1]
+            attrs = next((h[2] for h in refs.historique[mat] if (h[0], h[1]) == prec), {})
+            details = ", ".join(v for v in (attrs.get("Service"), attrs.get("Type Contrat")) if v)
+            msg = (f"{nom + ' ' if nom else ''}({_qui(matricule)}{', ' + details if details else ''}) figurait dans "
+                   f"la paie de {mois_prec} et ne figure pas dans ce fichier.")
+            if incomplet:
+                msg += (f" {len(absents)} salariés sur {len(payes[prec])} manquent (plus de {SEUIL_FICHIER_INCOMPLET} %) :"
+                        " le fichier semble incomplet.")
+            elif ecartees:
+                msg += " Des lignes illisibles du fichier le concernent peut-être : corrigez-les avant de confirmer."
+            add(None, matricule, "ABSENT", AVERT, mois, msg)
+    return effectifs
+
+
+# Groupes de « Contrôler la paie », dans l'ordre de correction (étude anomalies de la paie, §4-§5).
+GROUPES = (
+    ("erreurs", "Données manquantes ou illisibles"),
+    ("identite", "Identification des salariés"),
+    ("referentiels", "Valeurs inconnues de l’application"),
+    ("mouvements", "Mouvements du personnel"),
+    ("montants", "Contrôles de cohérence des montants"),
+    ("auto", "Corrections automatiques appliquées"),
+)
+NOM_GROUPE = dict(GROUPES)
+RANG_GROUPE = {g: i for i, (g, _) in enumerate(GROUPES)}
+_CODES_GROUPE = {
+    "erreurs": ("ENTETE_DOUBLON", "COLONNE_EN_DOUBLE", "LIGNES_IGNOREES", "LIGNE_TOTAL", "ANNEE_INVALIDE",
+                "VALEUR_MANQUANTE", "PERIODE_ISOLEE", "MATRICULE_ESPACE", "TEXTE_TROP_LONG", "SEPARATEUR_AMBIGU",
+                "NON_NUMERIQUE", "MONTANT_HORS_BORNES", "ABSENCES_HORS_BORNES", "CORRECTION_REFUSEE",
+                "LIAISON_EXTERNE", "DATE_INVALIDE", "DATE_INCOHERENTE", "CIVILITE_INCONNUE"),
+    "identite": ("DOUBLON", "MATRICULE_DOUTEUX", "NOM_SIMILAIRE", "NOM_PROCHE", "NOM_INCOHERENT",
+                 "MATRICULE_NUMERIQUE"),
+    "referentiels": ("REFERENTIEL_INCONNU", "POSTE_SANS_ACTIVITE", "POSTE_NOUVEAU"),
+    "mouvements": ("ABSENT", "OUBLI_SIGNALE", "ENTREE", "MUTATION"),
+    "montants": ("MONTANT_X10", "MONTANT_DIV10", "MONTANT_MILLIERS", "BRUT_REEL_ECART", "MONTANT_NEGATIF",
+                 "LIGNE_SANS_MONTANT"),
+    "auto": ("TEXTE_CONVERTI", "NORMALISE", "SANS_MONTANT", "ENTETE_ALIAS", "ENTETE_INCONNU"),
+}
+CODE_GROUPE = {c: g for g, codes in _CODES_GROUPE.items() for c in codes}
+# Points qui portent sur tout le fichier : tant qu'ils restent, tout point en aval attend.
+CODES_FICHIER = ("ENTETE_DOUBLON", "COLONNE_EN_DOUBLE", "LIGNES_IGNOREES")
+# Toujours regroupés en un seul point, quelles que soient les lignes.
+_UN_POINT = ("LIGNE_TOTAL", "MATRICULE_ESPACE", "LIAISON_EXTERNE", "MATRICULE_NUMERIQUE", "BRUT_REEL_ECART",
+             "LIGNE_SANS_MONTANT", "ENTREE", "ABSENT")
+# Regroupés par colonne (même valeur à remettre, même facteur, même signe).
+_PAR_COLONNE = ("ANNEE_INVALIDE", "ENTETE_DOUBLON", "COLONNE_EN_DOUBLE", "MONTANT_NEGATIF", "MONTANT_X10",
+                "MONTANT_DIV10", "MONTANT_MILLIERS")
+# Regroupés par colonne et valeur écrite.
+_PAR_VALEUR = ("REFERENTIEL_INCONNU", "CIVILITE_INCONNUE", "NON_NUMERIQUE", "DATE_INVALIDE", "PERIODE_ISOLEE",
+               "POSTE_NOUVEAU", "POSTE_SANS_ACTIVITE")
+RE_MUTATION = re.compile(r"passe de « (.*?) »")
+
+
+def groupe_de(code: str, colonne: str | None) -> str:
+    """Groupe d'un point ; un mois illisible est une donnée illisible, pas une valeur inconnue."""
+    if code == "REFERENTIEL_INCONNU" and colonne == "MOIS":
+        return "erreurs"
+    return CODE_GROUPE.get(code, "erreurs")
+
+
+def nature_de(code: str, colonne: str | None, message: str | None) -> str | None:
+    """Nature d'une correction automatique (une ligne du tableau par nature) ; None pour les autres points."""
+    msg = message or ""
+    if code == "TEXTE_CONVERTI":
+        if colonne == "ANNÉE":
+            return "Année écrite en texte"
+        return "Devise retirée" if "n'est pas gardé" in msg else "Montants écrits en texte"
+    if code == "NORMALISE":
+        if colonne == "MATRICULE":
+            return "Espaces retirés" if msg.startswith("Espaces") else "Matricules réécrits"
+        return "Valeurs de liste réécrites"
+    return {"SANS_MONTANT": "Tirets lus comme vides", "ENTETE_ALIAS": "Colonnes renommées",
+            "ENTETE_INCONNU": "Colonnes ignorées"}.get(code)
+
+
+def cle_de(ligne: int | None, colonne: str | None, code: str, valeur: str | None, message: str | None,
+           identiques: bool = False) -> str:
+    """Clé de regroupement : les points de même clé se règlent par une seule réponse (étude §4).
+    `identiques` : doublon dont les lignes sont identiques ; tous ces doublons forment un seul point."""
+    if code == "DOUBLON" and identiques:
+        return f"{code}|identiques"
+    if groupe_de(code, colonne) == "auto":
+        return f"{code}|{nature_de(code, colonne, message)}"
+    if code in _UN_POINT:
+        return code
+    if code in _PAR_COLONNE or (code == "VALEUR_MANQUANTE" and colonne != "MATRICULE"):
+        return f"{code}|{colonne}"
+    if code in _PAR_VALEUR:
+        return f"{code}|{colonne}|{norm(valeur or '')}"
+    if code == "SEPARATEUR_AMBIGU":
+        return f"{code}|{'point' if '.' in (valeur or '') else 'virgule'}"
+    if code == "MUTATION":
+        m = RE_MUTATION.search(message or "")
+        if m:
+            return f"{code}|{colonne}|{norm(m[1])}|{norm(valeur or '')}"
+    return f"{code}|{'' if ligne is None else ligne}|{colonne or ''}"
+
+
+def en_attente(points: list[tuple[int | None, str | None, str]], matricule_de: dict[int, str]) -> list[str | None]:
+    """Pour chaque point (ligne, colonne, code) : « Réglez d'abord : <groupe> (ligne N) » quand sa ligne, son
+    salarié ou le fichier a encore un point d'un groupe en amont ; None sinon. Les corrections automatiques ne
+    font jamais attendre. `matricule_de` : ligne -> matricule (casse ignorée) ; un absent a son matricule en
+    colonne."""
+    INFO = RANG_GROUPE["auto"]
+    rangs = [RANG_GROUPE[groupe_de(c, col)] for _, col, c in points]
+
+    def salarie(ligne, colonne, code):
+        if ligne is None:
+            return colonne.casefold() if code in ("ABSENT", "OUBLI_SIGNALE") and colonne else None
+        m = matricule_de.get(ligne)
+        return m.casefold() if m else None
+
+    par_ligne: dict[int, tuple[int, int]] = {}
+    par_salarie: dict[str, tuple[int, int | None]] = {}
+    fichier: tuple[int, int | None] | None = None
+    identite: tuple[int, int | None] | None = None  # amont d'un absent : matricules illisibles ou à identifier
+    for (ligne, col, code), r in zip(points, rangs, strict=True):
+        if r == INFO:
+            continue
+        if code in CODES_FICHIER:
+            fichier = min(fichier or (r, None), (r, None), key=lambda x: x[0])
+            continue
+        if ligne is not None and (ligne not in par_ligne or r < par_ligne[ligne][0]):
+            par_ligne[ligne] = (r, ligne)
+        s = salarie(ligne, col, code)
+        if s and (s not in par_salarie or r < par_salarie[s][0]):
+            par_salarie[s] = (r, ligne)
+        if (r == 0 and col == "MATRICULE") or r == RANG_GROUPE["identite"]:
+            identite = min(identite or (r, ligne), (r, ligne), key=lambda x: x[0])
+    out: list[str | None] = []
+    for (ligne, col, code), r in zip(points, rangs, strict=True):
+        amont = [fichier, par_ligne.get(ligne) if ligne is not None else None,
+                 par_salarie.get(salarie(ligne, col, code) or "")]
+        if code in ("ABSENT", "OUBLI_SIGNALE"):
+            amont.append(identite)
+        avant = [a for a in amont if a and a[0] < r and r != INFO]
+        if not avant:
+            out.append(None)
+            continue
+        rg, n = min(avant, key=lambda x: (x[0], x[1] is None, x[1] or 0))
+        out.append(f"Réglez d’abord : {GROUPES[rg][1]}" + ("" if n is None else f" (ligne {n})"))
+    return out
+
+
+# Propositions déduites de la seule valeur du point (étude anomalies paie §6).
+SEUIL_MOT_PROCHE = 0.75  # mois, civilité : mots courts, une lettre en trop ou en moins
+CONFUSIONS_CHIFFRES = str.maketrans({"l": "1", "I": "1", "O": "0", "o": "0", "S": "5"})
+CIVILITES_LONGUES = {"monsieur": "M.", "madame": "Mme", "mademoiselle": "Mlle", "homme": "M.", "femme": "Mme",
+                     "mme": "Mme", "mlle": "Mlle"}
+
+
+def _mot_proche(t: str, candidats: dict[str, str]) -> str | None:
+    """Candidat le plus ressemblant à `t` (clé normalisée -> valeur rendue), seulement s'il est seul en tête."""
+    scores = sorted(((similarite(t, k), v) for k, v in candidats.items()), reverse=True)
+    if not scores or scores[0][0] < SEUIL_MOT_PROCHE:
+        return None
+    if len(scores) > 1 and scores[1][0] == scores[0][0] and scores[1][1] != scores[0][1]:
+        return None  # deux lectures aussi probables : rien n'est proposé
+    return scores[0][1]
+
+
+def propositions_deduites(code: str, colonne: str | None, valeur) -> list[dict]:
+    """Corrections {valeur, libelle} qu'on peut tirer de la valeur seule ; liste vide sinon."""
+    t = texte(valeur) if valeur is not None else None
+    if not t:
+        return []
+    if code == "MATRICULE_ESPACE":
+        sans = re.sub(r"\s", "", t)
+        return [{"valeur": sans, "libelle": f"Matricule sans espace ({sans})"}] if sans else []
+    if code == "NON_NUMERIQUE" and isinstance(valeur, str):
+        lu = t.translate(CONFUSIONS_CHIFFRES)
+        r = nombre(lu) if lu != t else None
+        return [{"valeur": str(r[0]), "libelle": f"Lire {fr(r[0])}"}] if r else []
+    if code == "REFERENTIEL_INCONNU" and colonne == "MOIS":
+        m = _mot_proche(t, {norm(x): x for x in MOIS})
+        return [{"valeur": m, "libelle": m}] if m else []
+    if code == "CIVILITE_INCONNUE":
+        c = _mot_proche(norm(t).replace(".", ""), CIVILITES_LONGUES)
+        return [{"valeur": c, "libelle": c}] if c else []
+    if code == "DATE_INVALIDE":
+        s = RE_HEURE.sub("", t)
+        if (m := RE_DATE_JMA.match(s)) is not None:
+            a, x, y = int(m[3]), int(m[1]), int(m[2])  # x/y : jour/mois tels que saisis
+        elif (m := RE_DATE_AMJ.match(s)) is not None:
+            a, y, x = int(m[1]), int(m[2]), int(m[3])
+        else:
+            return []
+        try:
+            d = date(a, x, y)  # mois = x, jour = y : jour et mois inversés
+        except ValueError:
+            return []
+        v = d.strftime("%d/%m/%Y")
+        return [{"valeur": v, "libelle": f"Jour et mois inversés ({v})"}]
+    if code == "MONTANT_NEGATIF":
+        r = nombre(t) or next(((d, True) for d, _ in interpretations(t)), None)
+        if r is None or r[0] >= 0:
+            return []
+        return [{"valeur": str(-r[0]), "libelle": f"Valeur positive ({fr(-r[0])})"}]
+    return []

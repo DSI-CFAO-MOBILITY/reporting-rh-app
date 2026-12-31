@@ -219,7 +219,9 @@ def main() -> int:
             ok &= lancer("vitest ciblé", ["npx", "vitest", "related", "--run", "--reporter=dot", "--passWithNoTests", *front], FRONT)
     if a.recette and recette != []:
         specs = [] if recette is None else [f"e2e-recette/{s}.spec.ts" for s in recette]
-        ok &= lancer("recette", ["npx", "playwright", "test", "-c", "playwright.recette.config.ts", "--reporter=line", *specs], FRONT, {"E2E_BASE": "recette-e2e.db"})
+        ok &= lancer("recette", ["npx", "playwright", "test", "-c", "playwright.recette.config.ts", "--reporter=line", *specs], FRONT,
+                     # build juste fait : l'appli compilée (preview) charge les pages bien plus vite que le serveur de dev
+                     {"E2E_BASE": "recette-e2e.db", **({"E2E_PREVIEW": "1"} if build else {})})
     print("\nRÉSULTAT :", "tout est vert" if ok else "au moins un échec")
     return 0 if ok else 1
 

@@ -17,6 +17,14 @@ export const MOIS = [
 /** Employé sans matricule : le serveur lui attribue un identifiant technique (SM-…), jamais montré. */
 export const matriculeAffiche = (m: string | null | undefined) => (m && !m.startsWith('SM-') ? m : '')
 
+
+/** « de juillet », « d’octobre » : préposition élidée devant une voyelle ou un h. */
+export const de = (mot: string) => `${/^[aeiouyàâéèêh]/i.test(mot) ? 'd’' : 'de '}${mot}`
+/** Nom du mois en minuscules, dans une phrase (« de novembre »). */
+export const moisMin = (m: number) => MOIS[m - 1].toLowerCase()
+/** Date courte « 4 déc. 2026 » ; une date seule (AAAA-MM-JJ) est lue en heure locale. */
+export const dateCourte = (iso: string) =>
+  new Date(iso.length === 10 ? `${iso}T00:00:00` : iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })
 /** Mois abrégés, partout où la place compte (calendrier, filtres, en-têtes, axes). */
 export const MOIS_COURTS = ['Janv.', 'Févr.', 'Mars', 'Avr.', 'Mai', 'Juin', 'Juil.', 'Août', 'Sept.', 'Oct.', 'Nov.', 'Déc.']
 
@@ -89,10 +97,8 @@ export function pct(v: Val | undefined): string {
 
 export const entier = (v: number | null | undefined) => (v == null ? '—' : espacer(NF.format(v)))
 
-export const isNeg = (v: Val | undefined) => v != null && v !== 'n/a' && Number(v) < 0
+const isNeg = (v: Val | undefined) => v != null && v !== 'n/a' && Number(v) < 0
 export const cls = (v: Val | undefined) => (isNeg(v) ? 'num neg' : 'num')
-/** Écart à l'objectif d'un résultat (CA, marge, ventes, clients, factures, productivité) : le dépasser est bon (vert), rester en dessous est mauvais (rouge). */
-export const clsResultat = (v: Val | undefined) => (isNeg(v) ? 'num neg' : v != null && v !== 'n/a' && Number(v) > 0 ? 'num bon' : 'num')
 /** Écart d'une charge : au-dessus du budget (positif) en rouge, en dessous en vert. */
 export const clsCharge = (v: Val | undefined) => (isNeg(v) ? 'num bon' : v != null && v !== 'n/a' && Number(v) > 0 ? 'num neg' : 'num')
 
@@ -140,7 +146,7 @@ export function somme(valeurs: (Val | undefined)[]): string | null {
   return depuisEntier(n.reduce((s, x) => s + x, 0n), echelle)
 }
 
-/** Moyenne exacte, comme le serveur : null si elle ne tient pas en 12 décimales (division sans fin). */
+/** Moyenne exacte, comme le serveur ; arrondie à 12 décimales si la division ne tombe pas juste ; null sans valeur. */
 export function moyenne(valeurs: string[]): string | null {
   if (valeurs.length === 0) return null
   const { n, echelle } = aligner(valeurs)
@@ -150,7 +156,10 @@ export function moyenne(valeurs: string[]): string | null {
     const t = total * 10n ** BigInt(e - echelle)
     if (t % nb === 0n) return depuisEntier(t / nb, e)
   }
-  return null
+  // Division sans fin (1/3…) : arrondi au plus proche à 12 décimales, toujours en entiers exacts.
+  const e = Math.max(12, echelle), t = total * 10n ** BigInt(e - echelle), q = t / nb, r = t % nb
+  const sup = (r < 0n ? -r : r) * 2n >= nb
+  return depuisEntier(sup ? q + (t < 0n ? -1n : 1n) : q, e)
 }
 
 /** Écart absolu exact entre deux décimaux. */
@@ -178,12 +187,44 @@ export const sansEspaces = (v: string) => v.replace(/[\s  ]/g, '')
 /** Décimal du serveur sans zéros de fin, sans passer par un flottant ("1200.500" -> "1200.5"). */
 export const sansZerosFinaux = (v: string) => (v.includes('.') ? v.replace(/0+$/, '').replace(/\.$/, '') : v)
 
-/** Largeur d'un en-tête : deux lignes au plus, juste la place du plus long des deux segments, plus une légère marge. */
-export const largeurEntete = (t: string) => {
-  const mots = t.split(' ')
-  let meilleur = t.length
-  for (let i = 1; i < mots.length; i++) {
-    meilleur = Math.min(meilleur, Math.max(mots.slice(0, i).join(' ').length, mots.slice(i).join(' ').length))
-  }
-  return Math.round(meilleur * 9.6 + 14)
+
+/** Fuseau des heures affichées : celui du serveur (réglage FUSEAU, reçu avec le profil), quel que soit le poste. */
+let fuseau = 'Africa/Douala'
+export function reglerFuseau(f: string | undefined) {
+  if (f) fuseau = f
+}
+
+/** Parties d'une date dans le fuseau du serveur (jour, mois, année, heure, minute sur 2 ou 4 chiffres). */
+function parties(d: Date): Record<'day' | 'month' | 'year' | 'hour' | 'minute', string> {
+  const p = new Intl.DateTimeFormat('fr-FR', { timeZone: fuseau, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(d)
+  const v = (t: string) => p.find((x) => x.type === t)?.value ?? ''
+  return { day: v('day'), month: v('month'), year: v('year'), hour: v('hour'), minute: v('minute') }
+}
+
+/** Date et heure : « 04/09 07:55 », « 04/09/2026 07:55 » avec l'année, `sep` entre date et heure ; '' sans date. */
+export function dateHeure(iso: string | null | undefined, annee = false, sep = ' '): string {
+  const d = iso ? new Date(iso) : null
+  if (!d || Number.isNaN(d.getTime())) return ''
+  const p = parties(d)
+  return `${p.day}/${p.month}${annee ? `/${p.year}` : ''}${sep}${p.hour}:${p.minute}`
+}
+
+/** Réception d'un fichier : « 04/09 à 07:55 », ou « 04/09/2026 à 07:55 » avec l'année ; '' sans date. */
+export const recuLe = (iso: string | null | undefined, annee = false): string => dateHeure(iso, annee, ' à ')
+
+/** Ancienneté courte d'un événement (« Il y a 2 h », « Hier », « Il y a 1 sem. »), comme les notifications de la maquette. */
+export function ilYa(iso: string, maintenant: Date = new Date()): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const min = Math.max(0, Math.floor((maintenant.getTime() - d.getTime()) / 60000))
+  if (min < 1) return 'À l’instant'
+  if (min < 60) return `Il y a ${min} min`
+  const h = Math.floor(min / 60)
+  if (h < 24) return `Il y a ${h} h`
+  const j = Math.floor(h / 24)
+  if (j === 1) return 'Hier'
+  if (j < 7) return `Il y a ${j} j`
+  if (j < 30) return `Il y a ${Math.floor(j / 7)} sem.`
+  return `Il y a ${Math.max(1, Math.floor(j / 30))} mois`
 }

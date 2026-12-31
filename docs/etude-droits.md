@@ -32,7 +32,7 @@ Contraintes qui restent (P0 §2, QUESTIONS_CLIENT D1–D5, Q2–Q3) :
 - **Moindre privilège, refus par défaut** : un compte neuf ne voit aucune donnée tant qu'on ne lui en accorde pas.
 - **Deux axes indépendants** : *quoi faire* (permissions d'action) et *sur quoi* (portée des données, logique ABAC). Mélanger les deux crée l'explosion de rôles (« lecteur SAV avec noms », « lecteur SAV sans noms »…).
 - **Modèles plutôt que rôles rigides** : un modèle pré-remplit un compte (« comme un directeur de périmètre »), puis on ajuste. Le compte garde ses droits même si le modèle change.
-- **Garde-fous** : on ne peut pas se retirer à soi-même la gestion des comptes ; il reste toujours au moins un compte actif qui gère les comptes ; tout changement de droit est journalisé.
+- **Garde-fous** : personne ne modifie ses propres droits ni ses données visibles ; on n'accorde que des droits qu'on a soi-même ; un compte qui a plus de droits que soi ne se modifie ni ne se supprime ; il reste toujours au moins un compte actif qui a tous les droits ; tout changement de droit est journalisé.
 
 ## 4. Options
 | Option | Principe | Pour | Contre |

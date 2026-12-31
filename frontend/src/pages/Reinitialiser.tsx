@@ -4,9 +4,11 @@ import { ApiError } from '../api/client'
 import { reinitialiser } from '../api/rapports'
 import ChampMotDePasse from '../components/ChampMotDePasse'
 import PageConnexion from '../components/PageConnexion'
-import { MDP_MIN } from '../lib/connexion'
+import { MDP_MIN, erreurMdp, longueurMdp } from '../lib/connexion'
+import { useTitreOnglet } from '../lib/titreOnglet'
 
 export default function Reinitialiser() {
+  useTitreOnglet('Nouveau mot de passe')
   const { hash } = useLocation()
   const navigate = useNavigate()
   // Jeton dans le fragment (#), jamais envoyé au serveur ; lu une fois puis retiré de l'adresse.
@@ -25,8 +27,13 @@ export default function Reinitialiser() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     setError(null)
-    if (password.length < MDP_MIN) {
+    if (longueurMdp(password) < MDP_MIN) {
       setError(`Le mot de passe doit contenir au moins ${MDP_MIN} caractères.`)
+      return
+    }
+    const refus = erreurMdp(password)
+    if (refus) {
+      setError(`Mot de passe refusé. ${refus}`)
       return
     }
     if (password !== confirmation) {

@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mes sessions (maquette)</title>
+<link rel="stylesheet" href="app.css">
+<style>
+/* Seuls ajouts de la maquette : panneau d'états (hors appli) et colonne appareil. */
+.maq-etats{position:fixed;left:12px;bottom:12px;z-index:80;background:#fff;border:1px solid var(--rule-strong);padding:8px 10px;font-size:12px;box-shadow:0 4px 12px #0e112626}
+.maq-etats b{display:block;margin-bottom:4px;color:var(--muted)}
+.maq-etats label{display:block;cursor:pointer}
+.t-sessions .ip{display:block;color:var(--muted);font-size:var(--fs-xs);font-weight:400}
+</style>
+</head>
+<body>
+<div id="root"><div class="app">
+<header class="barre"><div class="barre-in">
+  <a class="marque" aria-label="Reporting RH, accueil" href="#"><img alt="CFAO Mobility" src="images/cfao_logo.png"><span class="marque-nom">Reporting RH</span></a>
+  <nav class="nav" aria-label="Rapports">
+    <a href="#">Budget réalisé</a><a href="#">Graphes</a><a href="#">Répartition des charges</a><a href="#">Individuel</a><a href="#">Administration</a>
+  </nav>
+  <div class="compte">
+    <span class="sep-v" aria-hidden="true"></span>
+    <div class="ancre">
+      <button type="button" class="compte-btn" id="btn-compte" aria-haspopup="menu" aria-expanded="false" aria-controls="pop-compte">
+        <span class="avatar" aria-hidden="true">AD</span><span class="nom-compte">Awa Diallo</span>
+        <svg class="chevron" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6"></path></svg>
+        <span class="sr-only">Mon compte</span>
+      </button>
+      <div class="deroulant" id="pop-compte" role="menu" aria-label="Mon compte" hidden>
+        <div class="dt" role="none"><b>Awa Diallo</b><small>awa.diallo@exemple.invalid</small></div>
+        <a role="menuitem" href="#">Changer le mot de passe</a>
+        <a role="menuitem" href="#" id="lien-sessions" aria-current="page">Mes sessions</a>
+        <button type="button" role="menuitem" class="sortir">Se déconnecter</button>
+      </div>
+    </div>
+  </div>
+</div></header>
+
+<div class="entete"><div class="entete-in entete-bas">
+  <div class="titre-ligne">
+    <div><h1>Mes sessions</h1></div>
+    <div class="actions"><button type="button" class="btn compact" id="btn-autres">Fermer les autres sessions</button></div>
+  </div>
+  <p class="sous-titre">Appareils où votre compte est connecté. Fermez ceux que vous ne reconnaissez pas.</p>
+</div></div>
+
+<main class="page">
+  <div class="admin-excel">
+    <div class="recherche"><span class="compte-lignes" aria-live="polite" id="compte"></span></div>
+    <div class="comptes-duo" id="duo">
+      <section class="panneau-ancien comptes-liste" aria-label="Sessions ouvertes">
+        <div class="zd zd-y"><div class="panneau-corps">
+          <table class="dense t-admin t-sessions">
+            <thead><tr>
+              <th scope="col">Appareil</th><th scope="col">Ouverte le</th><th scope="col">Dernière activité</th><th scope="col">Statut</th>
+              <th scope="col" class="act"><span class="sr-only">Actions</span></th>
+            </tr></thead>
+            <tbody id="corps"></tbody>
+          </table>
+        </div></div>
+      </section>
+      <aside class="panneau-ancien fiche-compte" aria-labelledby="fiche-titre" id="fiche" hidden>
+        <h3 id="fiche-titre" tabindex="-1"></h3>
+        <div class="zd zd-y"><div class="panneau-corps">
+          <form novalidate id="form">
+            <p class="avis info fiche-avis"><span id="fiche-avis"></span></p>
+            <fieldset><legend>Confirmation</legend>
+              <div class="admin-form">
+                <div class="champ-f" id="champ-mdp">
+                  <label for="mdp">Votre mot de passe <span class="req" aria-hidden="true">*</span></label>
+                  <input id="mdp" type="password" autocomplete="current-password" required aria-describedby="mdp-a">
+                  <span class="aide-champ" id="mdp-a">Demandé pour qu’une session laissée ouverte ne suffise pas à fermer les autres.</span>
+                </div>
+              </div>
+            </fieldset>
+          </form>
+        </div></div>
+        <div class="fiche-pied">
+          <span class="esp"></span>
+          <button type="button" class="btn compact" id="annuler">Annuler</button>
+          <button type="button" class="btn principal compact" id="confirmer"></button>
+        </div>
+      </aside>
+    </div>
+    <p class="note-bas" id="note">« Fermer » déconnecte l’appareil ; il devra se reconnecter. Les sessions inactives se ferment seules.</p>
+  </div>
+</main>
+<div role="status" aria-live="polite" class="sr-zone" id="toast-zone"></div>
+</div></div>
+
+<div class="maq-etats" role="group" aria-label="États de la maquette">
+  <b>Maquette : état</b>
+  <label><input type="radio" name="etat" value="normal" checked> Plusieurs sessions</label>
+  <label><input type="radio" name="etat" value="seule"> Seule cette session</label>
+  <label><input type="radio" name="etat" value="chargement"> Chargement</label>
+  <label><input type="radio" name="etat" value="erreur"> Erreur de chargement</label>
+  <span style="display:block;margin-top:4px;color:var(--muted)">Mot de passe accepté : <code>secret1234</code></span>
+</div>
+
+<script>
+const BASE = [
+  { id: 'a', app: 'Chrome sur Windows', ip: '10.12.4.31', ouverte: '28/12/2026 08:42', activite: 'À l’instant', courante: true },
+  { id: 'b', app: 'Edge sur Windows', ip: '10.12.7.18', ouverte: '27/12/2026 14:05', activite: '27/12/2026 18:20', courante: false },
+  { id: 'c', app: 'Safari sur iPhone ou iPad', ip: '41.202.219.66', ouverte: '22/12/2026 19:51', activite: '26/12/2026 09:12', courante: false },
+]
+let sessions = BASE.map((s) => ({ ...s }))
+let etat = 'normal'
+let cible // undefined : fiche fermée ; null : toutes les autres ; objet : une session
+const $ = (id) => document.getElementById(id)
+const autres = () => sessions.filter((s) => !s.courante)
+
+function rendre() {
+  const corps = $('corps')
+  $('btn-autres').hidden = etat !== 'normal' || autres().length === 0
+  if (etat === 'chargement') {
+    corps.innerHTML = Array.from({ length: 3 }, () => '<tr><td><span class="attend" aria-hidden="true"></span></td><td><span class="attend" aria-hidden="true"></span></td><td><span class="attend" aria-hidden="true"></span></td><td></td><td class="act"></td></tr>').join('')
+    $('compte').textContent = ''
+    return
+  }
+  if (etat === 'erreur') {
+    corps.innerHTML = '<tr><td colspan="5"><div class="etat erreur" role="alert"><strong>Les données n’ont pas pu être chargées.</strong><p>Le serveur n’a pas répondu. Vérifiez la connexion, puis réessayez.</p><span class="det">Si le problème continue, signalez-le à l’administrateur RH.</span><div class="actions"><button type="button" class="btn principal compact" id="reessayer">Réessayer</button></div></div></td></tr>'
+    $('compte').textContent = ''
+    $('reessayer').onclick = () => choisirEtat('normal')
+    return
+  }
+  const n = sessions.length
+  $('compte').textContent = `${n} session${n > 1 ? 's' : ''} ouverte${n > 1 ? 's' : ''}`
+  corps.innerHTML = sessions.map((s) => `
+    <tr class="${cible && cible.id === s.id ? 'choisi' : ''}"${cible && cible.id === s.id ? ' aria-current="true"' : ''}>
+      <th scope="row"><span class="nom-compte">${s.app}</span><span class="ip">Adresse ${s.ip}</span></th>
+      <td>${s.ouverte}</td><td>${s.activite}</td>
+      <td class="statuts">${s.courante ? '<span class="badge ok">Cette session</span>' : ''}</td>
+      <td class="act">${s.courante ? '' : `<button type="button" class="btn compact" data-id="${s.id}" aria-label="Fermer la session ${s.app}, ouverte le ${s.ouverte}">Fermer</button>`}</td>
+    </tr>`).join('')
+  corps.querySelectorAll('button[data-id]').forEach((b) => (b.onclick = () => ouvrir(sessions.find((s) => s.id === b.dataset.id))))
+}
+
+function ouvrir(c) {
+  cible = c
+  const fiche = $('fiche')
+  fiche.hidden = false
+  $('duo').classList.add('avec-fiche')
+  $('note').hidden = true
+  $('fiche-titre').textContent = c ? c.app : 'Fermer les autres sessions'
+  $('fiche-avis').textContent = c
+    ? `Session ouverte le ${c.ouverte}, adresse ${c.ip}. L’appareil sera déconnecté.`
+    : `${autres().length} appareil${autres().length > 1 ? 's' : ''} seront déconnectés. Cette session reste ouverte.`
+  $('confirmer').textContent = c ? 'Fermer la session' : 'Fermer les autres sessions'
+  effacerErreur()
+  $('mdp').value = ''
+  rendre()
+  requestAnimationFrame(() => $('mdp').focus())
+}
+
+function fermerFiche() {
+  const retour = cible ? document.querySelector(`button[data-id="${cible.id}"]`) : $('btn-autres')
+  cible = undefined
+  $('fiche').hidden = true
+  $('duo').classList.remove('avec-fiche')
+  $('note').hidden = false
+  rendre()
+  ;(retour && !retour.hidden ? retour : $('btn-compte')).focus()
+}
+
+function effacerErreur() {
+  const e = $('mdp-e'); if (e) e.remove()
+  $('mdp').removeAttribute('aria-invalid')
+  $('mdp').setAttribute('aria-describedby', 'mdp-a')
+}
+function erreur(txt) {
+  effacerErreur()
+  const s = document.createElement('span')
+  s.className = 'err-champ'; s.id = 'mdp-e'; s.setAttribute('role', 'alert'); s.textContent = txt
+  $('champ-mdp').appendChild(s)
+  $('mdp').setAttribute('aria-invalid', 'true')
+  $('mdp').setAttribute('aria-describedby', 'mdp-a mdp-e')
+  $('mdp').focus()
+}
+
+function toast(txt) {
+  const z = $('toast-zone')
+  z.innerHTML = `<div class="toast-maquette toast-admin"><span>${txt}</span></div>`
+  clearTimeout(toast.t); toast.t = setTimeout(() => (z.innerHTML = ''), 8000)
+}
+
+function confirmer() {
+  const v = $('mdp').value
+  if (!v) return erreur('Saisissez votre mot de passe pour confirmer.')
+  $('confirmer').disabled = true
+  setTimeout(() => {
+    $('confirmer').disabled = false
+    if (v !== 'secret1234') return erreur('Mot de passe actuel incorrect.')
+    const n = cible ? 1 : autres().length
+    const nom = cible ? cible.app : null
+    sessions = cible ? sessions.filter((s) => s.id !== cible.id) : sessions.filter((s) => s.courante)
+    fermerFiche()
+    toast(nom ? `Session ${nom} fermée.` : `${n} session${n > 1 ? 's' : ''} fermée${n > 1 ? 's' : ''}.`)
+  }, 400)
+}
+
+function choisirEtat(e) {
+  etat = e
+  document.querySelector(`input[name=etat][value=${e}]`).checked = true
+  sessions = e === 'seule' ? BASE.filter((s) => s.courante).map((s) => ({ ...s })) : BASE.map((s) => ({ ...s }))
+  if (cible !== undefined) fermerFiche(); else rendre()
+}
+
+$('btn-autres').onclick = () => ouvrir(null)
+$('annuler').onclick = fermerFiche
+$('confirmer').onclick = confirmer
+$('form').onsubmit = (ev) => { ev.preventDefault(); confirmer() }
+$('mdp').oninput = effacerErreur
+document.addEventListener('keydown', (ev) => {
+  if (ev.key !== 'Escape') return
+  if (!$('pop-compte').hidden) { basculerMenu(false); $('btn-compte').focus() } else if (cible !== undefined) fermerFiche()
+})
+function basculerMenu(o) { $('pop-compte').hidden = !o; $('btn-compte').setAttribute('aria-expanded', String(o)) }
+$('btn-compte').onclick = () => basculerMenu($('pop-compte').hidden)
+$('lien-sessions').onclick = (ev) => { ev.preventDefault(); basculerMenu(false) }
+document.querySelectorAll('input[name=etat]').forEach((r) => (r.onchange = () => choisirEtat(r.value)))
+rendre()
+</script>
+</body>
+</html>

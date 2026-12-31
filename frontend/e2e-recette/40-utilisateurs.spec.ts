@@ -1,12 +1,13 @@
 import { expect, type APIRequestContext, type Browser, type Page, test } from '@playwright/test'
-import { ADMIN, compte, connecter, courriel, lireJson, mdpDe, motDePasse } from './outils'
+import { ADMIN, compte, connecter, courriel, lireJson, motDePasse, ONGLETS, TOUS_SERVICES, verifierServices, carteKpi } from './outils'
 
 // Gestion des utilisateurs : pas d'écran, tout passe par l'API d'administration ; on contrôle ensuite ce que
 // voit chaque nouveau compte dans l'application.
 const MDP = motDePasse()
 const CHOISI = motDePasse()
-const BASE_ONGLETS = ['Résumé', 'Graphes', 'Annuel', 'Mensuel', 'Individuel']
-const TOUS = ['Administration', 'Commerce Pièces', 'Commerce VN', 'Pneumatique', 'SAV Engins', 'SAV PL', 'Sites Déportés']
+const MDP_ADMIN = compte('admin').mdp
+const BASE_ONGLETS = ONGLETS
+const TOUS = TOUS_SERVICES
 
 const EMAIL = {
   admin: courriel('admin.recette'),
@@ -16,7 +17,7 @@ const EMAIL = {
   perimetreNominatif: courriel('lecteur.perimetre.nominatif'),
 }
 
-type Portee = { tout?: boolean; perimetres?: number[]; services?: string[]; sites?: string[] }
+type Portee = { tout?: boolean; perimetres?: number[]; departements?: string[]; services?: string[]; sites?: string[] }
 type Droits = { fonction?: string; permissions?: string[]; portee?: Portee }
 type User = { id: number; email: string; nom: string; fonction: string; actif: boolean; doit_changer_mdp: boolean; permissions: string[]; portee: Required<Portee> }
 type Audit = { id: number; action: string; entite: string; entite_id: string; utilisateur_id: number | null; avant: any; apres: any }
@@ -24,17 +25,18 @@ type Perimetre = { id: number; code: string; libelle: string; regles: { dimensio
 
 const utilisateurs = (r: APIRequestContext) => lireJson<User[]>(r, 'users')
 const utilisateur = async (r: APIRequestContext, email: string) => (await utilisateurs(r)).find((u) => u.email === email)
+// Créer un compte ou changer des droits redemande le mot de passe de la personne connectée (l'admin par défaut).
 const creer = (r: APIRequestContext, email: string, nom: string, droits: Droits, password = MDP) =>
-  r.post('api/v1/users', { data: { email, nom, password, ...droits } })
-const TOUTES = ['comptes', 'import', 'journal', 'marge', 'nominatif', 'referentiel', 'saisie']
+  r.post('api/v1/users', { data: { email, nom, password, ...droits, mot_de_passe_actuel: MDP_ADMIN } })
+const TOUTES = ['comptes', 'consultation', 'import', 'journal', 'marge', 'nominatif', 'referentiel', 'saisie']
 const ADMIN_DROITS: Droits = { fonction: 'Administrateur RH', permissions: TOUTES, portee: { tout: true } }
 const GLOBAL: Portee = { tout: true }
-const portee = (p: Portee): Required<Portee> => ({ tout: false, perimetres: [], services: [], sites: [], ...p })
-const modifier = (r: APIRequestContext, id: number, data: object) => r.put(`api/v1/users/${id}`, { data })
+const portee = (p: Portee): Required<Portee> => ({ tout: false, perimetres: [], departements: [], services: [], sites: [], ...p })
+const modifier = (r: APIRequestContext, id: number, data: object, actuel = MDP_ADMIN) =>
+  r.put(`api/v1/users/${id}`, { data: 'permissions' in data || 'portee' in data ? { ...data, mot_de_passe_actuel: actuel } : data })
 const journal = (r: APIRequestContext, query: string) => lireJson<Audit[]>(r, `audit?${query}`)
 
 const onglets = (page: Page) => page.getByRole('navigation', { name: 'Rapports' }).getByRole('link')
-const optionsService = (page: Page) => page.getByRole('combobox', { name: 'Service' }).locator('option')
 
 /** Session d'un autre compte, indépendante de celle de l'administrateur de la recette. */
 async function session(browser: Browser, baseURL: string | undefined, email: string, mdp = MDP) {
@@ -46,15 +48,17 @@ async function session(browser: Browser, baseURL: string | undefined, email: str
 
 async function voir(page: Page, attendus: { onglets: string[]; services: string[]; marge: boolean }) {
   await expect(onglets(page)).toHaveText(attendus.onglets)
-  await expect(page.locator('.tuile .micro', { hasText: /^Marge(partiel)?$/ })).toHaveCount(attendus.marge ? 1 : 0)
-  await page.getByRole('link', { name: 'Mensuel', exact: true }).click()
-  await expect(optionsService(page)).toHaveText(['Tous', ...attendus.services])
+  await expect(carteKpi(page, 'Masse salariale')).toHaveCount(1)
+  await expect(carteKpi(page, 'Marge')).toHaveCount(attendus.marge ? 1 : 0)
+  await verifierServices(page, attendus.services)
 }
 
 let perimetrePneu: Perimetre
 let perimetreSites: Perimetre
 
 test.describe.serial('gestion des utilisateurs', () => {
+  // Plusieurs sessions par test, chacune ouvre Répartition des charges : 30 s ne suffisent pas
+  test.describe.configure({ timeout: 90_000 })
   test.beforeEach(async ({ page }) => {
     await connecter(page, ADMIN)
   })
@@ -70,7 +74,7 @@ test.describe.serial('gestion des utilisateurs', () => {
     const { context, page: p } = await session(browser, baseURL, courriel('Admin.Recette'))
     await voir(p, { onglets: [...BASE_ONGLETS, 'Administration'], services: TOUS, marge: true })
     await p.goto('admin')
-    await expect(p.getByRole('heading', { name: /ADMINISTRATION DES DONNÉES/ })).toBeVisible()
+    await expect(p.getByRole('heading', { level: 1, name: 'Administration', exact: true })).toBeVisible()
     expect((await p.request.get('api/v1/users')).status()).toBe(200)
     expect((await p.request.get('api/v1/audit')).status()).toBe(200)
     await context.close()
@@ -83,7 +87,7 @@ test.describe.serial('gestion des utilisateurs', () => {
     const nominatif = await session(browser, baseURL, EMAIL.global)
     await voir(nominatif.page, { onglets: BASE_ONGLETS, services: TOUS, marge: true })
     await nominatif.page.goto('individuel')
-    await expect(nominatif.page.getByRole('region', { name: 'Reporting individuel' })).toBeVisible()
+    await expect(nominatif.page.getByRole('heading', { level: 1, name: 'Individuel', exact: true })).toBeVisible()
     await nominatif.page.goto('admin')
     // Page non accordée : redirection vers le résumé (pas de 403 affiché)
     await expect(nominatif.page).toHaveURL(/resume$/)
@@ -92,7 +96,7 @@ test.describe.serial('gestion des utilisateurs', () => {
 
     // Toutes les données sans « Voir les noms » : pas d'individuel ; la marge reste, elle est accordée
     const anonyme = await session(browser, baseURL, EMAIL.anonyme)
-    await voir(anonyme.page, { onglets: BASE_ONGLETS.slice(0, 4), services: TOUS, marge: true })
+    await voir(anonyme.page, { onglets: BASE_ONGLETS.slice(0, 3), services: TOUS, marge: true })
     expect((await anonyme.page.request.get('api/v1/rapports/salaries?annee=2026')).status()).toBe(403)
     expect((await anonyme.page.request.get('api/v1/users')).status()).toBe(403)
     await anonyme.context.close()
@@ -114,8 +118,8 @@ test.describe.serial('gestion des utilisateurs', () => {
     expect((await rep.json()) as User).toMatchObject({ permissions: [], portee: portee({ perimetres: [perimetrePneu.id] }) })
 
     const { context, page: p } = await session(browser, baseURL, EMAIL.perimetre)
-    await voir(p, { onglets: BASE_ONGLETS.slice(0, 4), services: ['Pneumatique'], marge: false })
-    await expect(p.getByRole('heading', { name: '1. Reporting global' })).toBeVisible()
+    await voir(p, { onglets: BASE_ONGLETS.slice(0, 3), services: ['Pneumatique'], marge: false })
+    await expect(p.locator('main')).toBeVisible()
     await p.goto('individuel')
     // Page non accordée : redirection vers le résumé (pas de 403 affiché)
     await expect(p).toHaveURL(/resume$/)
@@ -153,7 +157,7 @@ test.describe.serial('gestion des utilisateurs', () => {
     const rep1 = await modifier(page.request, u.id, { portee: { perimetres: [perimetreSites.id] } })
     expect(rep1.status()).toBe(200)
     let s = await session(browser, baseURL, EMAIL.perimetre)
-    await voir(s.page, { onglets: BASE_ONGLETS.slice(0, 4), services: ['Sites Déportés'], marge: false })
+    await voir(s.page, { onglets: BASE_ONGLETS.slice(0, 3), services: ['Sites Déportés'], marge: false })
     await s.context.close()
 
     // Service accordé sans périmètre ; la fonction est un libellé, elle ne change aucun droit
@@ -161,7 +165,7 @@ test.describe.serial('gestion des utilisateurs', () => {
     expect(repS.status()).toBe(200)
     expect((await repS.json()) as User).toMatchObject({ fonction: 'Directeur commercial VN', permissions: [], portee: portee({ services: ['Commerce VN'] }) })
     s = await session(browser, baseURL, EMAIL.perimetre)
-    await voir(s.page, { onglets: BASE_ONGLETS.slice(0, 4), services: ['Commerce VN'], marge: false })
+    await voir(s.page, { onglets: BASE_ONGLETS.slice(0, 3), services: ['Commerce VN'], marge: false })
     await s.context.close()
 
     const rep2 = await modifier(page.request, u.id, { permissions: ['marge', 'nominatif'], portee: GLOBAL })
@@ -241,13 +245,13 @@ test.describe.serial('gestion des utilisateurs', () => {
   test('mot de passe : trop court refusé à la création et au changement, nouveau mot de passe pris en compte', async ({ page, browser, baseURL }) => {
     const faible = await creer(page.request, courriel('mdp.faible'), 'Mot de passe faible', { portee: GLOBAL }, 'court-7')
     expect(faible.status()).toBe(422)
-    expect(JSON.stringify(await faible.json())).toContain('8 caractères')
+    expect(JSON.stringify(await faible.json())).toContain('12 caractères')
     expect(await utilisateur(page.request, courriel('mdp.faible'))).toBeUndefined()
 
     const u = (await utilisateur(page.request, EMAIL.anonyme))!
     // Changer un mot de passe redemande celui de l'administrateur connecté.
     expect((await modifier(page.request, u.id, { password: motDePasse() })).status()).toBe(400)
-    const confirme = { mot_de_passe_actuel: mdpDe(ADMIN) }
+    const confirme = { mot_de_passe_actuel: MDP_ADMIN }
     expect((await modifier(page.request, u.id, { password: 'court', ...confirme })).status()).toBe(422)
     const s = await session(browser, baseURL, EMAIL.anonyme)
     await s.context.close()
@@ -286,8 +290,8 @@ test.describe.serial('gestion des utilisateurs', () => {
     const s = await session(browser, baseURL, EMAIL.admin)
     const soi = await modifier(s.page.request, temp.id, { actif: false })
     expect(soi.status()).toBe(409)
-    expect(await soi.json()).toMatchObject({ detail: expect.stringContaining('soi-même') })
-    expect((await modifier(s.page.request, temp.id, { permissions: ['marge'] })).status()).toBe(409)
+    expect(await soi.json()).toMatchObject({ detail: expect.stringContaining('son propre compte') })
+    expect((await modifier(s.page.request, temp.id, { permissions: ['marge'] }, MDP)).status()).toBe(409)
     await s.context.close()
     // Un autre gestionnaire peut le désactiver
     expect((await modifier(page.request, temp.id, { actif: false })).status()).toBe(200)

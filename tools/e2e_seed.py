@@ -22,6 +22,7 @@ from sqlalchemy import select  # noqa: E402
 import app.models  # noqa: E402,F401
 from app.db.session import Base, SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
+from app.models.auth import PreferenceUtilisateur, Utilisateur  # noqa: E402
 from app.models.donnees import Periode  # noqa: E402
 from app.models.pilotage import ValeurSaisie  # noqa: E402
 from app.seed import run  # noqa: E402
@@ -48,6 +49,10 @@ def main() -> None:
         assert c.post(f"{API}/imports/{lot['id']}/valider").status_code == 200
         pid = db.scalar(select(Periode.id).where(Periode.annee == 2026, Periode.mois == 1))
         db.add(ValeurSaisie(periode_id=pid, indicateur="ca", valeur=Decimal("10000")))
+        # Visite guidée déjà vue (GUIDE_V = 2 côté écran) : sa fenêtre couvrirait chaque écran.
+        for uid in db.scalars(select(Utilisateur.id)):
+            db.add(PreferenceUtilisateur(utilisateur_id=uid, cle="guide.visite",
+                                         valeur={"etat": "fait", "date": "2026-01-01", "v": 2}))
         db.commit()
     print("e2e seed ok")
 

@@ -9,36 +9,60 @@ async function connecter(page: Page, email: string) {
   await expect(page.getByRole('navigation', { name: 'Rapports' })).toBeVisible()
 }
 
-test('admin : feuille DONNEES filtrable puis réinitialisée', async ({ page }) => {
+test('admin : accueil à cartes, retour par le fil d’Ariane', async ({ page }) => {
   await connecter(page, courriel('admin'))
   await page.getByRole('link', { name: 'Administration' }).click()
   await expect(page).toHaveURL(/admin$/)
-  await expect(page.getByRole('heading', { name: /ADMINISTRATION DES DONNÉES/, level: 2 })).toBeVisible()
-  // Filtres de la feuille : aucun n'est posé à l'ouverture, Réinitialiser est donc grisé
+  await expect(page.getByRole('heading', { name: 'ADMINISTRATION', level: 1 })).toBeVisible()
+  await expect(page).toHaveTitle('Administration – Reporting RH')
+  const carte = (t: string) => page.getByRole('main').getByRole('link', { name: new RegExp(`^${t} `) })
+  for (const t of ['Renseigner des données', 'Employés', 'Utilisateurs']) await expect(carte(t)).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Structure' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: /^Données de \d{4}/, level: 2 })).toBeVisible()
+  // Page → retour à l'accueil par le fil, puis autre page
+  await carte('Utilisateurs').click()
+  await expect(page.getByRole('heading', { name: 'UTILISATEURS', level: 1 })).toBeVisible()
+  await page.getByRole('navigation', { name: 'Fil d’Ariane' }).getByRole('link', { name: 'Administration' }).click()
+  await expect(page).toHaveURL(/admin$/)
+  await carte('Employés').click()
+  await expect(page).toHaveURL(/admin\/employes$/)
+  await expect(page).toHaveTitle('Employés – Administration – Reporting RH')
+})
+
+test('admin : feuille DONNEES filtrable puis réinitialisée', async ({ page }) => {
+  await connecter(page, courriel('admin'))
+  await page.getByRole('link', { name: 'Administration' }).click()
+  await page.getByRole('link', { name: /feuille Données/ }).click()
+  await expect(page).toHaveURL(/admin\/donnees$/)
+  await expect(page.getByRole('heading', { name: 'DONNÉES', level: 1 })).toBeVisible()
+  // Filtres de la feuille : aucun n'est posé à l'ouverture (période par défaut : l'année jusqu'au dernier mois), Réinitialiser est donc grisé
   const filtres = page.getByRole('group', { name: 'Filtres' })
-  await expect(filtres).toBeVisible()
-  await expect(filtres.getByLabel('Année')).toHaveValue('')
-  await expect(filtres.getByRole('button', { name: 'Réinitialiser les filtres' })).toBeDisabled()
-  await expect(page.getByRole('columnheader')).toHaveCount(28)
+  await expect(filtres.getByRole('button', { name: 'Période : janv. 2026 → févr. 2026' })).toBeVisible()
+  await expect(filtres.getByRole('button', { name: 'Réinitialiser' })).toBeDisabled()
+  await expect(page.getByRole('columnheader')).toHaveCount(26)
   // Fin de feuille : le total des rubriques comptées, puis celui des colonnes exclues du total
-  await expect(page.getByRole('columnheader').nth(26)).toHaveText('TOTAL CHARGES (FCFA)')
+  await expect(page.getByRole('columnheader').nth(24)).toHaveText('Total charges')
   await expect(page.getByRole('columnheader').last()).toHaveText('Total des colonnes exclues')
-  const lignes = page.locator('tbody tr:not(.reste)')
-  await expect(lignes).toHaveCount(6)
-  await page.getByLabel('Mois').selectOption('Février')
-  await expect(page).toHaveURL(/mois=2/)
-  await expect(lignes).toHaveCount(3)
-  const e2 = lignes.filter({ hasText: 'E2' })
-  await expect(e2.locator('td').nth(26)).toHaveText(/^2\s?100$/)
-  await expect(e2.locator('td').nth(27)).toHaveText('999')
-  const employe = page.getByRole('combobox', { name: 'Employé' })
+  const compte = page.locator('.compte-lignes')
+  await expect(compte).toHaveText('6 lignes')
+  // Février seul : le mois s'ouvre avec ses 3 lignes
+  await filtres.getByRole('button', { name: /^Période :/ }).click()
+  // Clic sur le début d'une période de deux mois : il reste le mois de fin (février)
+  await page.getByRole('button', { name: 'janvier 2026', exact: true }).click()
+  await page.getByRole('button', { name: 'OK', exact: true }).click()
+  await expect(compte).toHaveText('3 lignes')
+  await expect(page.getByRole('button', { name: 'Février 2026 (3)' })).toHaveAttribute('aria-expanded', 'true')
+  const e2 = page.locator('tbody tr.ligne').filter({ hasText: 'E2' })
+  await expect(e2.locator('td').nth(24)).toHaveText(/^2\s?100$/)
+  await expect(e2.locator('td').nth(25)).toHaveText('999')
+  await filtres.getByRole('button', { name: /^Employé :/ }).click()
+  const employe = page.getByRole('combobox', { name: 'Rechercher un employé' })
   await employe.fill('Ann')
   await employe.press('Enter')
-  await expect(page).toHaveURL(/matricule=/)
-  await expect(lignes).toHaveCount(1)
-  await page.getByRole('button', { name: 'Réinitialiser' }).click()
-  await expect(lignes).toHaveCount(6)
-  await expect(page.getByLabel('Mois')).toHaveValue('')
+  await expect(compte).toHaveText('1 ligne')
+  await filtres.getByRole('button', { name: 'Réinitialiser' }).click()
+  await expect(compte).toHaveText('6 lignes')
+  await expect(filtres.getByRole('button', { name: 'Période : janv. 2026 → févr. 2026' })).toBeVisible()
 })
 
 test('session conservée après expiration du jeton d’accès', async ({ page }) => {
@@ -49,11 +73,11 @@ test('session conservée après expiration du jeton d’accès', async ({ page }
   await expect(page).not.toHaveURL(/login/)
 })
 
-test('anciens liens d’administration : renvoi vers la feuille DONNEES', async ({ page }) => {
+test('anciens liens d’administration : renvoi vers l’accueil de l’Administration', async ({ page }) => {
   await connecter(page, courriel('admin'))
   await page.goto('admin/cloture')
   await expect(page).toHaveURL(/admin$/)
-  await expect(page.getByRole('heading', { name: /ADMINISTRATION DES DONNÉES/ })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'ADMINISTRATION', level: 1 })).toBeVisible()
 })
 
 test('lecteur de périmètre : pas d’administration', async ({ page }) => {
@@ -67,7 +91,8 @@ test('lecteur de périmètre : pas d’administration', async ({ page }) => {
 
 // L'export xlsx des rapports a été retiré de l'écran au profit de l'export PDF : même règle vérifiée,
 // le rapport s'ouvre avec les filtres de l'écran (période choisie).
-test('export PDF des charges : le rapport s’ouvre avec les filtres de l’écran', async ({ page }) => {
+// Export PDF : écran /rapport pas encore refait (étape 10 du plan), le test reprendra avec lui.
+test.fixme('export PDF des charges : le rapport s’ouvre avec les filtres de l’écran', async ({ page }) => {
   await connecter(page, courriel('admin'))
   await page.getByRole('link', { name: 'Répartition des charges' }).click()
   await page.getByRole('button', { name: /^Période/ }).click()

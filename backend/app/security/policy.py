@@ -20,6 +20,7 @@ class Permission:
 
 # Catalogue figé (docs/etude-droits.md §5) : seule son attribution est en base.
 LECTURE = "lecture"
+SUPPORT = "support"
 CATALOGUE: tuple[Permission, ...] = (
     Permission(LECTURE, "Consulter les rapports",
                "Toujours accordée, limitée aux données visibles du compte.",
@@ -36,16 +37,24 @@ CATALOGUE: tuple[Permission, ...] = (
                frozenset({"import:read", "import:write"}), True),
     Permission("saisie", "Corriger les données, saisir budgets et CA",
                "Corrections, budgets, CA et marge, clôture des périodes.",
-               frozenset({"saisie:write", "periode:write", "report:write"}), True),
+               frozenset({"saisie:read", "saisie:write", "periode:write", "report:write"}), True),
     Permission("referentiel", "Gérer les sites, services, règles et périmètres",
                "Services, sites, rubriques, règles de calcul, périmètres.",
-               frozenset({"referentiel:write", "perimetre:write"}), True),
+               frozenset({"referentiel:read", "referentiel:write", "perimetre:write"}), True),
     Permission("comptes", "Gérer les comptes et les droits",
                "Création des comptes, données visibles et permissions.",
                frozenset({"users:read", "users:write"}), True),
     Permission("journal", "Consulter le journal",
                "Historique des connexions et des modifications.",
                frozenset({"audit:read"}), True),
+    Permission("consultation", "Tout consulter sans modifier",
+               "Pages d'administration en lecture : fichiers reçus, anomalies, données saisies, "
+               "paramétrage. Aucune modification possible.",
+               frozenset({"import:read", "saisie:read", "referentiel:read"}), True),
+    Permission(SUPPORT, "Envoyer un fichier au support",
+               "Copie anonymisée d'un fichier reçu (noms remplacés, valeurs mélangées), envoyée à "
+               "l'adresse du support pour analyser un import qui échoue.",
+               frozenset({"support:envoi"}), True),
 )
 PERMISSIONS = {p.code: p for p in CATALOGUE}
 ACCORDABLES = tuple(p.code for p in CATALOGUE if p.code != LECTURE)
@@ -55,6 +64,8 @@ GESTION_COMPTES = "comptes"
 # Modèles de départ (reprise des anciens rôles) : fonction, toutes les données, permissions.
 MODELES: dict[str, tuple[str, bool, frozenset[str]]] = {
     "admin": ("Administrateur RH", True, frozenset(ACCORDABLES)),
+    "super": ("Super administrateur", True,
+              frozenset({"consultation", "nominatif", "marge", "comptes", "journal", SUPPORT})),
     "global": ("Lecteur global", True, frozenset({"nominatif", "marge"})),
     "perimetre": ("Lecteur de périmètre", False, frozenset()),
 }
@@ -119,6 +130,19 @@ def is_allowed(principal: Principal, action: str, resource: Resource | None = No
     return False
 
 
+def actions_ouvertes(permissions: frozenset[str] | set[str], tout: bool) -> frozenset[str]:
+    """Actions qu'ouvre un jeu de permissions (sans ressource : le périmètre n'y change rien)."""
+    p = Principal(0, "", frozenset(permissions), Portee(tout=tout, perimetres=frozenset({0})))
+    return frozenset(a for a in ACTIONS if is_allowed(p, a))
+
+
+def masquer_noms(principal: Principal, lignes):
+    """Noms des salariés retirés (None) sans « Voir les noms » ; rend la même collection."""
+    if not is_allowed(principal, "nominatif:read"):
+        for x in lignes:
+            if "nom" in x:
+                x["nom"] = None
+    return lignes
 def refuser(principal: Principal, action: str) -> NoReturn:
     """403, avec une trace de qui a tenté quoi (journaux du conteneur, ASVS 16.3.2)."""
     log.warning("Accès refusé : utilisateur=%s action=%s ip=%s",

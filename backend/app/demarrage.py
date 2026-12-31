@@ -16,6 +16,7 @@ from sqlalchemy.engine import make_url
 
 from app.core.config import settings
 from app.db.session import SessionLocal, engine
+from app.imports import coffre
 from app.security import audit
 
 A_RETIRER = ("POSTGRES_USER", "POSTGRES_PASSWORD", "ADMIN_EMAIL", "ADMIN_PASSWORD")
@@ -41,6 +42,9 @@ def compte_limite(moteur: Engine) -> str:
             "GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {role}",
             # Journal d'audit : ajout et lecture seulement. Version du schéma : lecture seule.
             "REVOKE UPDATE, DELETE ON audit_event FROM {role}",
+            # Fichiers de paie reçus et journal des lots : ajout seul (la purge tourne avant, en
+            # propriétaire ; les déclencheurs refusent aussi ces ordres).
+            "REVOKE UPDATE, DELETE, TRUNCATE ON fichier_source, import_modification FROM {role}",
             "REVOKE INSERT, UPDATE, DELETE ON alembic_version FROM {role}",
         ):
             curseur.execute(sql.SQL(ordre).format(**noms))
@@ -51,8 +55,9 @@ def main(commande: list[str]) -> None:
     try:
         with SessionLocal() as db:
             audit.purger(db)
+            coffre.purger(db)
     except Exception:  # la purge ne doit jamais empêcher le démarrage
-        logging.getLogger("app.audit").exception("Purge du journal d'audit impossible")
+        logging.getLogger("app.audit").exception("Purge du journal ou des originaux impossible")
     env = {k: v for k, v in os.environ.items() if k not in A_RETIRER}
     env["DATABASE_URL"] = compte_limite(engine)
     engine.dispose()

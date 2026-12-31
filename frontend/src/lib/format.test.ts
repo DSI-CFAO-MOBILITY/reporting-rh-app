@@ -1,4 +1,4 @@
-import { budgetValide, cls, clsCharge, clsResultat, comparer, compact, decimal2, ecartAbsolu, fcfa, montantEntier, montantExact, montantSigneValide, montantValide, moyenne, pct, signe, somme, valeurBrute } from './format'
+import { budgetValide, cls, clsCharge, comparer, compact, decimal2, ecartAbsolu, fcfa, ilYa, montantEntier, montantExact, montantSigneValide, montantValide, moyenne, pct, signe, somme, valeurBrute } from './format'
 
 test('fcfa : séparateur, absent et n/a', () => {
   expect(fcfa('1234567')).toBe('1\u00a0234\u00a0567')
@@ -99,6 +99,8 @@ describe('moyenne', () => {
     expect(moyenne(['80', '90'])).toBe('85')
     expect(moyenne(['0.1', '0.2'])).toBe('0.15')
     expect(moyenne([])).toBeNull()
+    expect(moyenne(['1', '1', '2'])).toBe('1.333333333333')
+    expect(moyenne(['-2', '0', '0'])).toBe('-0.666666666667')
   })
 })
 
@@ -112,8 +114,31 @@ test('montantEntier : partie entière sans arrondi, texte du serveur découpé',
   expect(montantEntier('n/a')).toBe('—')
 })
 
+test('heures dans le fuseau du serveur, réglable par le profil', async () => {
+  const { dateHeure, recuLe, reglerFuseau } = await import('./format')
+  expect(dateHeure('2026-12-10T08:41:00+00:00')).toBe('10/12 09:41')
+  expect(recuLe('2026-12-10T23:30:00Z', true)).toBe('11/12/2026 à 00:30')
+  reglerFuseau('UTC')
+  expect(dateHeure('2026-12-10T08:41:00+00:00')).toBe('10/12 08:41')
+  reglerFuseau('Africa/Douala')
+})
+
+test('ancienneté courte des notifications', () => {
+  const t = new Date('2026-03-10T12:00:00Z')
+  const avant = (ms: number) => new Date(t.getTime() - ms).toISOString()
+  const MIN = 60000, H = 60 * MIN, J = 24 * H
+  expect(ilYa(avant(20 * 1000), t)).toBe('À l’instant')
+  expect(ilYa(avant(5 * MIN), t)).toBe('Il y a 5 min')
+  expect(ilYa(avant(2 * H), t)).toBe('Il y a 2 h')
+  expect(ilYa(avant(30 * H), t)).toBe('Hier')
+  expect(ilYa(avant(3 * J), t)).toBe('Il y a 3 j')
+  expect(ilYa(avant(8 * J), t)).toBe('Il y a 1 sem.')
+  expect(ilYa(avant(65 * J), t)).toBe('Il y a 2 mois')
+  expect(ilYa('pas une date', t)).toBe('')
+})
+
 test('montant masqué : texte du serveur affiché tel quel, sans couleur', () => {
   const s = 'secret (< 3)'
   for (const f of [fcfa, montantExact, montantEntier, decimal2, compact, pct]) expect(f(s)).toBe(s)
-  for (const c of [cls, clsCharge, clsResultat]) expect(c(s)).toBe('num')
+  for (const c of [cls, clsCharge]) expect(c(s)).toBe('num')
 })

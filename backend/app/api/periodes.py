@@ -15,7 +15,9 @@ from app.kpi.moteur import ABSENCES, COMMISSION, PRIMES
 from app.models.auth import PerimetreRegle, UtilisateurPortee
 from app.models.donnees import Periode
 from app.models.referentiel import TYPES_SITE, Activite, Departement, RefAlias, Rubrique
+from app.repos import referentiels as refs
 from app.repos import saisies
+from app.repos.scope import scope_for
 from app.security import audit
 from app.security.deps import current_principal
 from app.security.policy import Principal, authorize, is_allowed
@@ -47,13 +49,12 @@ def periode_ou_ouvrir(db: Session, p: Principal, annee: int, mois: int) -> Perio
 
 def ecrire_ca_global(db: Session, p: Principal, per: Periode, ca: Decimal | None) -> None:
     """CA global du mois (None = effacé, la marge globale avec lui), sans toucher à la marge sinon.
-    409 si le CA du mois est saisi par site ou service. Pas de commit."""
+    409 si du CA ou de la marge du mois est saisi par site ou par case. Pas de commit."""
     ctx = saisies.contexte(db, per.id)
-    niveau, defaut = saisies.niveau_groupe(ctx, "ca_marge")
-    if not defaut and niveau != "global":
+    if any(i in ("ca", "marge") and (si, se) != (None, None) for i, si, se in ctx.lignes):
         raise HTTPException(409, "Le CA de ce mois est saisi par site ou service")
     marge = ctx.lignes.get(("marge", None, None))
-    saisies.ecrire(db, p.user_id, per.id, "ca_marge", "global",
+    saisies.ecrire(db, p.user_id, per.id, "ca_marge",
                    {(None, None): {"ca": ca, "marge": marge if ca is not None else None}})
 
 
@@ -142,6 +143,42 @@ def referentiel(
     }
 
 
+@router.get("/referentiels/{dimension}/liste")
+def liste_admin(
+    dimension: str, p: Principal = Depends(current_principal), db: Session = Depends(get_db),
+):
+    """Pages Sites, Services, Postes : chaque élément avec ses employés actifs (périmètre du
+    compte), ses noms du fichier de paie, son groupe et les comptes limités à lui ;
+    avis de la page."""
+    authorize(p, "referentiel:read")
+    if dimension not in refs.DIMENSIONS:
+        raise HTTPException(404, "Dimension inconnue")
+    model = _modele(dimension)
+    dernier, actifs, sans_service = refs.effectifs(db, scope_for(db, p))
+    alias = refs.alias_par_cible(db, dimension)
+    comptes = (refs.comptes_limites(db, dimension)
+               if dimension != "poste" and is_allowed(p, "users:read") else None)
+    deps = dict(db.execute(select(Departement.id, Departement.libelle)).all())
+    acts = dict(db.execute(select(Activite.id, Activite.libelle)).all())
+    elements = []
+    for r in db.scalars(select(model).order_by(model.libelle)):
+        e = {**_valeur(dimension, r), "actifs": actifs[dimension][r.id],
+             "alias": alias.get(r.id, [])}
+        if dimension == "site":
+            e["groupe"] = r.type_site
+        elif dimension == "service":
+            e["departement"] = e["groupe"] = deps.get(r.departement_id)
+        else:
+            e["activite"] = e["groupe"] = acts.get(r.activite_id)
+        if comptes is not None:
+            e["comptes"] = comptes.get(r.libelle, [])
+        elements.append(e)
+    avis = ({"etablissements": refs.etablissements_sans_site(db)} if dimension == "site"
+            else {"sans_service": sans_service} if dimension == "service"
+            else {"a_classer": sum(1 for e in elements if e["actif"] and e["groupe"] is None)})
+    return {"dernier": dernier, "elements": elements, "avis": avis}
+
+
 class RefIn(BaseModel):
     libelle: str
     type_site: str | None = None
@@ -203,11 +240,21 @@ def ajouter_alias(
     dimension: str, body: AliasIn, p: Principal = Depends(current_principal),
     db: Session = Depends(get_db),
 ):
-    authorize(p, "import:write")
+    # depuis l'import (import:write) ou la fiche d'un site, service, poste (referentiel:write)
+    if not is_allowed(p, "referentiel:write"):
+        authorize(p, "import:write")
     model = _modele(dimension)
     if db.get(model, body.cible_id) is None:
         raise HTTPException(404, "Cible introuvable")
-    a = RefAlias(dimension=dimension, alias_norm=norm(body.alias), cible_id=body.cible_id)
+    cle = norm(body.alias)
+    if not cle:
+        raise HTTPException(422, "Nom vide")
+    autre = next((r for r in db.scalars(select(model)) if norm(r.libelle) == cle), None)
+    if autre is not None:
+        if autre.id == body.cible_id:
+            raise HTTPException(409, "C'est déjà le nom de cette valeur")
+        raise HTTPException(409, f"Nom déjà porté par « {autre.libelle} »")
+    a = RefAlias(dimension=dimension, alias_norm=cle, cible_id=body.cible_id)
     db.add(a)
     try:
         db.flush()
@@ -217,7 +264,25 @@ def ajouter_alias(
     audit.record(db, p.user_id, "create", "ref_alias", a.id, None,
                  {"dimension": dimension, "alias": a.alias_norm, "cible_id": a.cible_id})
     db.commit()
-    return {"alias": a.alias_norm, "cible_id": a.cible_id}
+    return {"id": a.id, "alias": a.alias_norm, "cible_id": a.cible_id}
+
+
+@router.delete("/referentiels/{dimension}/alias/{aid}", status_code=204)
+def retirer_alias(
+    dimension: str, aid: int, p: Principal = Depends(current_principal),
+    db: Session = Depends(get_db),
+):
+    """Retire un nom du fichier de paie rattaché à une valeur : à l'import suivant, ce nom ne sera
+    plus reconnu (signalé comme inconnu). Les mois déjà intégrés ne bougent pas."""
+    authorize(p, "referentiel:write")
+    _modele(dimension)
+    a = db.get(RefAlias, aid)
+    if a is None or a.dimension != dimension:
+        raise HTTPException(404, "Nom introuvable")
+    avant = {"dimension": a.dimension, "alias": a.alias_norm, "cible_id": a.cible_id}
+    db.delete(a)
+    audit.record(db, p.user_id, "delete", "ref_alias", aid, avant, None)
+    db.commit()
 
 
 class RefPatch(BaseModel):

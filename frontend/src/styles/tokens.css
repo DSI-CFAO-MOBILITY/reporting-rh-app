@@ -33,6 +33,15 @@
   --data-4: #7048e8;
   --data-5: #2f9e44;
   --data-6: #6b7280;
+  /* Graphes : teintes du banc validé (banc/cartesBanc.tsx) */
+  --data-1-clair: #dbe4ff;
+  --data-gris: #adb5bd;
+  --data-gris-2: #ced4da;
+  --data-gris-3: #dee2e6;
+  --data-gris-4: #e9ecef;
+  --data-gris-5: #f1f3f5;
+  --data-grille: #eef0f4;
+  --data-pile-5: #c2255c;
 
   /* Surfaces utilitaires */
   --surface: var(--paper);

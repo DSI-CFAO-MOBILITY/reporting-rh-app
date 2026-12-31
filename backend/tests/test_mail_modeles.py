@@ -46,3 +46,60 @@ def test_alerte_mise_en_forme_et_echappee():
     c = mail_modeles.alerte("Droits <b>", "Le compte a@b.c a été créé.", "https://x/admin/utilisateurs")
     assert c.texte.startswith("Le compte a@b.c") and "https://x/admin/utilisateurs" in c.texte
     assert "<table" in c.html and "Ouvrir les utilisateurs" in c.html and "Droits &lt;b&gt;" in c.html
+
+
+def test_apercu_echappe():
+    c = mail_modeles.depots([{"nom": "paie.csv", "etat": "<script>x</script> & co", "refuse": True}],
+                            "https://x/saisie", None, None)
+    assert "<script>" not in c.html and "&lt;script&gt;x&lt;/script&gt; &amp; co" in c.html
+
+
+def _lu(**k):
+    return {"nom": "PAIE.xlsx", "etat": "", "refuse": False, "periode": "avril 2026",
+            "nb_lignes": 1248, "nb_bloquants": 0, "nb_avert": 0, "groupes": [],
+            "lien": "https://x/admin/saisie/paie?annee=2026&mois=4", **k}
+
+
+def test_depot_pret_propose_publier_apres_explication():
+    c = mail_modeles.depots([_lu(nb_avert=1)], "https://x/admin/saisie", None, None)
+    assert c.sujet.endswith("paie d'avril 2026 prête à publier")
+    assert "Un point est à vérifier" in c.texte and "connectez-vous" in c.texte
+    assert 'href="https://x/admin/saisie/paie?annee=2026&amp;mois=4"' in c.html
+    assert ">Accéder et publier</a>" in c.html
+    # Les explications précèdent le bouton
+    assert c.html.index("après la publication") < c.html.index(">Accéder et publier</a>")
+
+
+def test_depot_a_corriger_donne_le_bilan_par_groupe():
+    groupes = [(f"Colonne {i} : valeur manquante", 10 - i) for i in range(7)]
+    c = mail_modeles.depots([_lu(nb_bloquants=1, groupes=groupes)], "https://x/s", None, None)
+    assert "à corriger" in c.sujet and "1 problème empêche la publication" in c.texte
+    assert "Colonne 0 : valeur manquante" in c.html and "Colonne 5" not in c.html
+    assert "Et 2 autres types de problème" in c.html
+    assert ">Accéder et corriger</a>" in c.html
+
+
+def test_support_copies_sans_bouton_et_echappe():
+    # Ni nom de fichier reçu ni motif : le nom d'un fichier peut citer un salarié (audit 58).
+    f = {"copie": "copie_1.csv", "etat": "<Rejeté>",
+         "changements": "3 cellules remplacées, 9 cellules mélangées.\nEn-tête ligne 1 ; colonnes remplacées : Nom."}
+    c = mail_modeles.support_copies([f], "Awa <Diallo>", "awa@exemple.invalid", "Ligne 1\nLigne 2")
+    assert c.sujet == f"{settings.APP_NAME} : copie anonymisée à analyser"
+    assert "&lt;Rejeté&gt;" in c.html and "<Rejeté>" not in c.html and "Awa &lt;Diallo&gt;" in c.html
+    assert "Ligne 1<br>Ligne 2" in c.html and "En-tête ligne 1" in c.html and "copie_1.csv" in c.html
+    assert "Copiez ce lien" not in c.html and "ne pas y répondre" not in c.html  # ni bouton ni « no reply »
+    assert "{" not in c.html.split("<body", 1)[1]
+    assert "copie_1.csv : <Rejeté>" in c.texte
+    deux = mail_modeles.support_copies([f, f], "Awa", "", "")
+    assert deux.sujet.endswith("2 copies anonymisées à analyser") and "Son message" not in deux.texte
+    assert "par Awa." in deux.texte
+
+
+def test_autres_messages_gardent_bouton_et_pied():
+    c = mail_modeles.reinitialisation("https://x/r", 30)
+    assert "Copiez ce lien" in c.html and "merci de ne pas y répondre" in c.html
+
+
+def test_reponse_dirigee_vers_l_expediteur():
+    assert mail._message("a@b.c", "s", "t", None, repondre_a="moi@b.c")["Reply-To"] == "moi@b.c"
+    assert mail._message("a@b.c", "s", "t", None)["Reply-To"] is None

@@ -1,0 +1,39 @@
+/* Visite guidée (maquette refonte-interface l.1107-1143). Seul écart : le calque couvre la fenêtre (position fixe),
+   la maquette le pose dans son cadre d'écran. */
+.guide { position: fixed; inset: 0; z-index: 70; overflow: hidden; }
+.guide[hidden] { display: none; }
+/* Changement de page pendant la visite : voile, trou et bulle restent en place au-dessus du fondu de la page */
+html.vt-onglet .guide:not([hidden]) { view-transition-name: guide; }
+html.vt-onglet::view-transition-group(guide) { z-index: 4; animation: none; }
+html.vt-onglet::view-transition-old(guide) { display: none; }
+html.vt-onglet::view-transition-new(guide) { animation: none; }
+.guide-voile { position: absolute; inset: 0; background: var(--voile); opacity: 0; transition: opacity var(--duree-courte) var(--courbe-entree); }
+.guide.vu .guide-voile { opacity: 1; }
+.guide.vu.cible .guide-voile { opacity: 0; }
+.guide-trou { position: absolute; top: 0; left: 0; width: 0; height: 0; opacity: 0; pointer-events: none; box-shadow: 0 0 0 2px var(--paper), 0 0 0 4000px var(--voile);
+  transition: top var(--duree-moyenne) var(--courbe-standard), left var(--duree-moyenne) var(--courbe-standard), width var(--duree-moyenne) var(--courbe-standard), height var(--duree-moyenne) var(--courbe-standard), opacity var(--duree-courte) var(--courbe-entree); }
+.guide.vu.cible .guide-trou { opacity: 1; }
+.guide-bulle { position: absolute; top: 0; left: 0; width: 360px; max-width: calc(100% - 16px); background: var(--paper); border: 1px solid var(--rule-strong); box-shadow: var(--ombre-menu); opacity: 0;
+  transition: top var(--duree-moyenne) var(--courbe-standard), left var(--duree-moyenne) var(--courbe-standard), opacity var(--duree-courte) var(--courbe-entree); }
+.guide.vu .guide-bulle { opacity: 1; }
+.guide:not(.vu) .guide-voile, .guide:not(.vu) .guide-trou, .guide:not(.vu) .guide-bulle { transition-timing-function: var(--courbe-sortie); } /* fermeture */
+.gb-corps { padding-bottom: var(--sp-4); animation: gb-entree var(--duree-courte) var(--courbe-entree); }
+@keyframes gb-entree { from { opacity: 0; } }
+.gb-tete { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); min-height: 40px; padding: var(--sp-1) var(--sp-2) var(--sp-1) var(--sp-4); color: var(--muted); font-size: var(--fs-sm); }
+.gb-lib { display: inline-flex; align-items: center; gap: var(--sp-3); }
+.gb-points { display: inline-flex; gap: var(--sp-1); } .gb-points i { width: 6px; height: 6px; background: transparent; box-shadow: inset 0 0 0 1px var(--muted); transition: background-color var(--duree-courte) var(--courbe-standard); } .gb-points i.on { background: var(--navy); box-shadow: none; }
+.gb-puces { margin: var(--sp-2) var(--sp-4) 0; padding: 0; list-style: none; } .gb-puces li { position: relative; padding-left: var(--sp-4); line-height: 1.5; } .gb-puces li::before { content: ''; position: absolute; left: 0; top: .6em; width: 6px; height: 6px; background: var(--navy); }
+.guide-bulle b { color: var(--navy); font-weight: 600; }
+.gb-scenario { margin: var(--sp-3) var(--sp-4) 0; padding: var(--sp-2) var(--sp-3); border-left: 3px solid var(--navy); background: var(--paper-2); color: var(--muted); font-size: var(--fs-sm); }
+.guide-bulle h2 { margin: var(--sp-3) var(--sp-4) var(--sp-2); color: var(--navy); font-size: var(--fs-lg); line-height: 1.3; }
+.guide-bulle h2:focus { outline: none; } /* titre focalisé par programme pour la lecture d'écran, pas une commande : pas de contour */
+.guide-bulle p { margin: 0 var(--sp-4); color: var(--ink); line-height: 1.5; }
+.guide-bulle p + p { margin-top: var(--sp-2); }
+.guide-bulle .gb-note { color: var(--muted); font-size: var(--fs-sm); }
+.gb-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--sp-2); margin: var(--sp-4) var(--sp-4) 0; }
+.guide :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* « Limitez à un site ou un service » sur une barre repliée : le panneau des filtres est montré le temps de l'étape */
+.fz.replie.apercu .fz-panneau { grid-template-rows: 1fr; }
+.fz.replie.apercu .fz-panneau .fz-grille { opacity: 1; transform: none; }
+.fz.replie.apercu .fz-panneau > div { visibility: visible; transition: none; }
+@media (prefers-reduced-motion: reduce) { .guide-voile, .guide-trou, .guide-bulle, .gb-points i { transition: none; } .gb-corps { animation: none; } }

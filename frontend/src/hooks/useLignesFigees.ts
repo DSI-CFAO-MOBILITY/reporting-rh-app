@@ -28,12 +28,15 @@ function figer(racine: HTMLElement | null) {
   const choisies = lignes.filter((r) => r.classList.contains('ouverte')).slice(0, 3)
   lignes.filter((r) => !choisies.includes(r)).forEach(nettoyer)
   const dpr = window.devicePixelRatio || 1
-  let top = t.tHead.getBoundingClientRect().height
+  // sous l'en-tête du tableau, lui-même collé sous la barre et le bandeau de contexte (--ctx-vu, 40 px quand il est affiché)
+  const app = t.closest<HTMLElement>('.app')
+  const ctx = app ? parseFloat(getComputedStyle(app).getPropertyValue('--ctx-vu')) || 0 : 0
+  let top = (parseFloat(getComputedStyle(t.tHead.rows[0].cells[0]).top) || 0) + t.tHead.getBoundingClientRect().height
   choisies.forEach((r) => {
     r.classList.add('fige')
     CELLULES(r).forEach((c) => {
       c.style.position = 'sticky'
-      c.style.top = Math.floor(top * dpr) / dpr + 'px'
+      c.style.top = `calc(var(--ctx-vu, 0px) + ${Math.floor((top - ctx) * dpr) / dpr}px)`
       c.style.zIndex = '3'
     })
     r.dataset.top = String(top)

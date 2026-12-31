@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'reac
 import { useSearchParams } from 'react-router-dom'
 import { queryRetry } from '../api/client'
 import { usePeut } from '../auth/AuthContext'
-import { type FiltresPage, getFiltres, getPeriodes } from '../api/rapports'
+import { DIMS_COMPAREES, type FiltresPage, getFiltres, getPeriodes } from '../api/rapports'
 import type { Periode } from '../api/types'
 import { ecrireCache, lireCache } from '../lib/cacheSession'
 import { type Calendrier, DEBUT_FISCAL, exerciceDe } from '../lib/exercice'
@@ -37,7 +37,7 @@ export function avecCascade(patch: Patch, actuel: Partage): Patch {
  * Filtres partagés entre toutes les pages (lib/filtresPartages), recopiés dans l'URL de la page
  * courante. Un lien qui porte des filtres (?annee=…) les impose à l'ouverture.
  */
-export function usePartage() {
+function usePartage() {
   const stocke = useSyncExternalStore(abonnerPartage, lirePartage)
   const [sp, setSp] = useSearchParams()
   // Filtres portés par l'URL à l'ouverture : appliqués dès le premier rendu (pas de requête sur
@@ -131,11 +131,16 @@ interface Options {
   comparaison?: 'annee' | 'periode'
   /** La page suit le choix « année civile / fiscale » (pages annuelles) ; sinon toujours civile. */
   avecCalendrier?: boolean
+  /** R9 : la page sait comparer deux valeurs d'un filtre (mode « Comparer » des listes). */
+  selections?: boolean
+  /** La page affiche le filtre « Employé » ; sinon l'employé partagé est ignoré (gardé pour les pages qui l'ont). */
+  avecEmploye?: boolean
 }
 
 /** Filtres des pages de reporting. Défaut : dernière période disponible dans le périmètre de l'utilisateur. */
-export function useFiltres({ avecMois = true, comparaison, avecCalendrier = false }: Options = {}) {
-  const { partage: p, set } = usePartage()
+export function useFiltres({ avecMois = true, comparaison, avecCalendrier = false, selections = false, avecEmploye = false }: Options = {}) {
+  const { partage, set } = usePartage()
+  const p: Partage = avecEmploye ? partage : { ...partage, matricule: undefined }
   const nominatif = usePeut('nominatif:read')
   const periodes = useQuery({
     queryKey: ['periodes'],
@@ -154,10 +159,16 @@ export function useFiltres({ avecMois = true, comparaison, avecCalendrier = fals
   const premierMois = periodes.data?.[0]
   const min = premierMois && indice(premierMois.annee, premierMois.mois)
   const max = derniere && indice(derniere.annee, derniere.mois)
+  // Période de l'adresse écartée si elle commence après le dernier mois publié : un mois pas encore publié
+  // (lien gardé, adresse saisie) ramène au dernier mois disponible au lieu d'un écran en erreur.
+  const lire = (t: string | undefined) => {
+    const s = lireTexte(t, max)
+    return s && max !== undefined && s.d <= max ? s : null
+  }
   const periode: PeriodeChoisie | null = (() => {
     if (comparaison !== 'annee' || !derniere || min === undefined || max === undefined) return null
-    const sel = lireTexte(p.periode, max) ?? migrer(p, derniere, max) ?? moisSel(max)
-    const cmp = lireTexte(p.comparee, max) ?? (lireTexte(p.periode, max) ? null : migrerComparaison(p, sel))
+    const sel = lire(p.periode) ?? migrer(p, derniere, max) ?? moisSel(max)
+    const cmp = lire(p.comparee) ?? (lire(p.periode) ? null : migrerComparaison(p, sel))
     return { sel, cmp: cmp && longueur(cmp) === longueur(sel) ? cmp : defautCmp(sel), min, max }
   })()
   const calendrier: Calendrier = periode
@@ -186,9 +197,9 @@ export function useFiltres({ avecMois = true, comparaison, avecCalendrier = fals
   const anciennes = ['vue', 'debut', 'fin', 'cmp', 'cmp_annee', 'cmp_periode'] as const
   const aMigrer = !!periode && anciennes.some((k) => p[k])
   const texteSel = periode && versTexte(periode.sel)
-  const periodeLue = max !== undefined && !!lireTexte(p.periode, max)
+  const periodeLue = !!lire(p.periode)
   const texteCmp = periode && versTexte(periode.cmp)
-  const cmpMigree = !!p.cmp_periode && !lireTexte(p.comparee, max)
+  const cmpMigree = !!p.cmp_periode && !lire(p.comparee)
   useEffect(() => {
     if (!aMigrer || !texteSel) return
     set({
@@ -218,6 +229,13 @@ export function useFiltres({ avecMois = true, comparaison, avecCalendrier = fals
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cleEcartes])
 
+  // R9 : une liste en mode « Comparer » (pages annuelles). Avec deux valeurs cochées, la 1re est A
+  // (filtre appliqué), la 2e est B (sélection comparée, même période) ; sinon la comparaison de période reste.
+  const cmpDim = selections && periode ? DIMS_COMPAREES.find((d) => d === p.cmp_dim) ?? null : null
+  // Les filtres de profil (sexe, âge, ancienneté) ne sont pas liés aux combinaisons : lus tels quels.
+  const ab = cmpDim ? valeurs(cmpDim === 'sexe' || cmpDim === 'age' || cmpDim === 'anciennete' ? p[cmpDim] : choix[cmpDim]) : []
+  const selection = cmpDim && ab.length === 2 ? { dim: cmpDim, a: ab[0], b: ab[1] } : null
+
   const filtres: FiltresPage | null = annee === undefined ? null : {
     annee,
     mois: periode ? moisDe(periode.sel.f) : mois,
@@ -234,8 +252,12 @@ export function useFiltres({ avecMois = true, comparaison, avecCalendrier = fals
     poste: choix.poste,
     activite: choix.activite,
     type_contrat: choix.type_contrat,
+    sexe: p.sexe,
+    age: p.age,
+    anciennete: p.anciennete,
     // Un matricule partagé (lien, autre page) n'est transmis qu'avec le droit nominatif : sinon 403.
     matricule: nominatif ? choix.matricule : undefined,
+    ...(selection && { [selection.dim]: selection.a, cmp_dim: selection.dim, cmp_val: selection.b }),
     ...ref,
     ...(fiscal && { calendrier: fiscal }),
   }
@@ -257,6 +279,9 @@ export function useFiltres({ avecMois = true, comparaison, avecCalendrier = fals
     calendrier,
     /** Pages annuelles : période, comparaison et mois disponibles (bornes du calendrier). */
     periode,
+    /** R9 : filtre en mode « Comparer » (null : aucun ; undefined : page sans ce mode), et les deux valeurs une fois cochées. */
+    cmpDim: selections ? cmpDim : undefined,
+    selection,
     annees: [...new Set(periodes.data?.map((x) => exerciceDe(x.annee, x.mois, calendrier)))],
     // Filtre « Département » proposé seulement quand le périmètre en couvre plusieurs.
     departements: (options.data?.departements?.length ?? 0) > 1
@@ -272,6 +297,8 @@ export function useFiltres({ avecMois = true, comparaison, avecCalendrier = fals
     garderSalaries: <T extends { matricule: string }>(l: T[] | undefined) =>
       l && f && combis?.[0]?.length === DIMS.length ? l.filter((s) => f.matricule.includes(s.matricule)) : l,
     pret: !periodes.isLoading,
+    /** Listes des filtres reçues : la barre s'affiche alors d'un coup, sans passer d'un nombre de filtres à l'autre. */
+    listesPretes: !options.isLoading,
     // Une panne n'est pas une absence de période : sans liste connue, la page affiche l'erreur.
     vide: periodes.isSuccess && !derniere,
     erreur: derniere ? null : periodes.error,

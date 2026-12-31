@@ -8,19 +8,22 @@ from decimal import Decimal, InvalidOperation
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.montants import somme
 from app.db.session import get_db
 from app.imports.lecture import norm
 from app.kpi.chargement import rubriques_exclues
 from app.kpi.moteur import ABSENCES, CA_INDIVIDUEL, COMMISSION, MARGE_INDIVIDUELLE, PRIMES
+from app.models.donnees import Montant, Periode, SituationMensuelle
+from app.models.imports import LotImport
 from app.models.pilotage import Parametre
-from app.models.referentiel import CorrespondancePaie, Rubrique, RubriqueRegle
+from app.models.referentiel import CorrespondancePaie, Rubrique, RubriqueRegle, Service, Site
 from app.referentiels_init import DEBUT
-from app.repos.remplissage import annees_remplies, remplissage
-from app.repos.scope import scope_for
+from app.repos.remplissage import annees_remplies
+from app.repos.scope import apply_scope, scope_for
 from app.security import audit
 from app.security.deps import current_principal
 from app.security.policy import Principal, authorize, is_allowed
@@ -98,30 +101,6 @@ def creer_rubrique(
     audit.record(db, p.user_id, "create", "rubrique", r.id, None, _rubrique(r))
     db.commit()
     return _rubrique(r)
-
-
-@router.get("/parametrage/colonnes/remplissage")
-def lire_remplissage(
-    annee: int | None = None,
-    p: Principal = Depends(current_principal),
-    db: Session = Depends(get_db),
-):
-    """Colonnes et leur remplissage sur l'année, dans le périmètre du compte."""
-    authorize(p, "referentiel:write")
-    scope = scope_for(db, p)
-    annees = annees_remplies(db, scope)
-    if annee is None:
-        annee = annees[0] if annees else date.today().year
-    rempli = remplissage(db, scope, annee)
-    marge = is_allowed(p, "marge:read")
-    rubriques = [r for r in db.scalars(select(Rubrique).order_by(Rubrique.nature, Rubrique.ordre))
-                 if marge or r.libelle not in (CA_INDIVIDUEL, MARGE_INDIVIDUELLE)]
-    return {
-        "annee": annee,
-        "annees": annees,
-        "colonnes": [{**_rubrique(r), "valeurs": rempli.get(r.id, (0, None))[0],
-                      "dernier_mois": rempli.get(r.id, (0, None))[1]} for r in rubriques],
-    }
 
 
 class RubriquePatch(BaseModel):
@@ -300,38 +279,47 @@ def creer_parametre(
 
 
 # ---- export de paie : colonne de paie -> rubrique (colonnes d'une rubrique additionnées) ----
-def _corresp(c: CorrespondancePaie, libelle: str) -> dict:
-    return {"id": c.id, "colonne": c.colonne, "rubrique_id": c.rubrique_id, "rubrique": libelle}
+def _corresp(c: CorrespondancePaie, libelle: str | None) -> dict:
+    return {"id": c.id, "colonne": c.colonne, "rubrique_id": c.rubrique_id, "rubrique": libelle,
+            "ignoree": c.rubrique_id is None}
+
+
+def _libelle(db: Session, rid: int | None) -> str | None:
+    return db.get(Rubrique, rid).libelle if rid is not None else None
 
 
 class CorrespondanceIn(BaseModel):
+    """Additionner la colonne dans une rubrique (`rubrique_id`) ou l'ignorer (`ignoree`)."""
     colonne: str
-    rubrique_id: int
+    rubrique_id: int | None = None
+    ignoree: bool = False
 
 
 def _verifier_correspondance(
     db: Session, body: CorrespondanceIn, courant: int | None
-) -> tuple[str, str]:
+) -> tuple[str, str | None]:
     colonne = " ".join(body.colonne.split())
     if not colonne or len(colonne) > 200:
         raise HTTPException(422, "Colonne de paie attendue (200 caractères au plus)")
-    rub = db.get(Rubrique, body.rubrique_id)
-    if rub is None or rub.nature != "paie":
+    if body.ignoree == (body.rubrique_id is not None):
+        raise HTTPException(422, "Choisissez une rubrique, ou ignorez la colonne")
+    rub = None if body.ignoree else db.get(Rubrique, body.rubrique_id)
+    if not body.ignoree and (rub is None or rub.nature != "paie"):
         raise HTTPException(422, "Rubrique de paie inconnue")
     autre = db.scalar(select(CorrespondancePaie.id).where(
         CorrespondancePaie.colonne_norm == norm(colonne), CorrespondancePaie.id != (courant or 0)))
     if autre is not None:
         raise HTTPException(409, "Cette colonne de paie est déjà associée à une rubrique")
-    return colonne, rub.libelle
+    return colonne, rub.libelle if rub else None
 
 
 @router.get("/parametrage/correspondance-paie")
 def lire_correspondance(p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
-    authorize(p, "referentiel:write")
+    authorize(p, "referentiel:read")
     return [_corresp(c, lib) for c, lib in db.execute(
         select(CorrespondancePaie, Rubrique.libelle)
-        .join(Rubrique, Rubrique.id == CorrespondancePaie.rubrique_id)
-        .order_by(Rubrique.ordre, CorrespondancePaie.id))]
+        .outerjoin(Rubrique, Rubrique.id == CorrespondancePaie.rubrique_id)
+        .order_by(Rubrique.ordre.is_(None), Rubrique.ordre, CorrespondancePaie.id))]
 
 
 @router.post("/parametrage/correspondance-paie", status_code=201)
@@ -362,7 +350,7 @@ def modifier_correspondance(
     c = db.get(CorrespondancePaie, cid)
     if c is None:
         raise HTTPException(404, "Correspondance introuvable")
-    avant = _corresp(c, db.get(Rubrique, c.rubrique_id).libelle)
+    avant = _corresp(c, _libelle(db, c.rubrique_id))
     colonne, lib = _verifier_correspondance(db, body, cid)
     c.colonne, c.colonne_norm, c.rubrique_id = colonne, norm(colonne), body.rubrique_id
     db.flush()
@@ -380,6 +368,136 @@ def supprimer_correspondance(
     if c is None:
         raise HTTPException(404, "Correspondance introuvable")
     audit.record(db, p.user_id, "delete", "correspondance_paie", cid,
-                 _corresp(c, db.get(Rubrique, c.rubrique_id).libelle), None)
+                 _corresp(c, _libelle(db, c.rubrique_id)), None)
     db.delete(c)
     db.commit()
+
+
+# ---- pages Correspondance de la paie et Rubriques (vue du fichier, vue des rubriques) ----
+ETATS = ("a_traiter", "additionnee", "ignoree")
+GROUPES_RUBRIQUES = ("Paie", "Résultat financier", "Résultat d’activité")
+
+
+def _dernier_fichier(db: Session) -> tuple[dict | None, bool]:
+    """`colonnes_paie` du lot de paie du mois le plus récent (fichier en attente compris, annulé
+    exclu ; à mois égal, le dernier reçu), et s'il est encore en attente d'intégration.
+    (None, False) tant qu'aucun export de paie n'a été lu ainsi. Seul `colonnes_paie` est lu."""
+    meilleur = None
+    for lot_id, statut, cols in db.execute(
+            select(LotImport.id, LotImport.statut, LotImport.feuille["colonnes_paie"])
+            .where(LotImport.statut != "annule", LotImport.feuille.is_not(None))):
+        if not isinstance(cols, dict) or "annee" not in cols:
+            continue
+        cle = (cols["annee"], cols["mois"], lot_id)
+        if meilleur is None or cle > meilleur[0]:
+            meilleur = (cle, cols, statut in ("pret", "rejete"))
+    return (meilleur[1], meilleur[2]) if meilleur else (None, False)
+
+
+def _somme(textes) -> str | None:
+    """Somme exacte des totaux connus ; None si aucun (colonnes absentes ou d'unité autre)."""
+    connus = [Decimal(t) for t in textes if t is not None]
+    return format(somme(connus), "f") if connus else None
+
+
+def colonnes_du_fichier(db: Session) -> dict:
+    """Chaque colonne de paie connue (correspondance) ou lue dans le dernier fichier, avec son état
+    et son total du mois de ce fichier (texte exact ; None si la colonne n'y figure pas)."""
+    fichier, en_attente = _dernier_fichier(db)
+    fichier = fichier or {}
+    totaux = {norm(col): (col, t) for col, t in fichier.get("colonnes", [])}
+    lignes = []
+    for c, rub in db.execute(select(CorrespondancePaie, Rubrique).outerjoin(
+            Rubrique, Rubrique.id == CorrespondancePaie.rubrique_id)):
+        # Rubrique désactivée : l'import ne la lit plus, la colonne n'est comptée nulle part.
+        inactive = rub is not None and not rub.actif
+        etat = "ignoree" if rub is None else "a_traiter" if inactive else "additionnee"
+        lignes.append({**_corresp(c, rub.libelle if rub else None), "etat": etat,
+                       "rubrique_inactive": inactive, "unite": rub.unite if rub else None,
+                       "total": totaux.pop(c.colonne_norm, (None, None))[1]})
+    for col, total in totaux.values():  # vues dans le fichier, ni additionnées ni ignorées
+        lignes.append({"id": None, "colonne": col, "rubrique_id": None, "rubrique": None,
+                       "ignoree": False, "etat": "a_traiter", "rubrique_inactive": False,
+                       "unite": None, "total": total})
+    lignes.sort(key=lambda x: (ETATS.index(x["etat"]), norm(x["colonne"])))
+    groupes = {e: [x for x in lignes if x["etat"] == e] for e in ETATS}
+    return {
+        "annee": fichier.get("annee"),
+        "mois": fichier.get("mois"),
+        "en_attente": en_attente,
+        "colonnes": lignes,
+        # Total d'un groupe : colonnes en FCFA seulement (les jours ou les colonnes d'unité
+        # inconnue ne s'additionnent pas à des francs).
+        "groupes": [{"etat": e, "nombre": len(ls),
+                     "total": _somme(x["total"] for x in ls if x["unite"] == "FCFA")}
+                    for e, ls in groupes.items()],
+        "a_traiter": [x["colonne"] for x in groupes["a_traiter"]],
+    }
+
+
+@router.get("/parametrage/correspondance-paie/colonnes")
+def lire_colonnes_paie(p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    """Page Correspondance de la paie : À traiter / Additionnées / Ignorées, totaux du mois."""
+    authorize(p, "referentiel:read")
+    return colonnes_du_fichier(db)
+
+
+@router.get("/parametrage/correspondance-paie/a-traiter")
+def lire_a_traiter(p: Principal = Depends(current_principal), db: Session = Depends(get_db)):
+    """Avis « N colonnes du fichier de paie ne vont dans aucune rubrique »."""
+    authorize(p, "referentiel:read")
+    d = colonnes_du_fichier(db)
+    return {"annee": d["annee"], "mois": d["mois"], "nombre": len(d["a_traiter"]),
+            "colonnes": d["a_traiter"]}
+
+
+def _groupe(r: Rubrique) -> str:
+    if r.nature == "paie":
+        return "Paie"
+    return "Résultat financier" if r.unite == "FCFA" else "Résultat d’activité"
+
+
+@router.get("/parametrage/rubriques/liste")
+def lire_rubriques(
+    annee: int | None = None,
+    p: Principal = Depends(current_principal),
+    db: Session = Depends(get_db),
+):
+    """Page Rubriques : groupes par nature, mois remplis sur l'année (périmètre du compte),
+    colonnes de paie additionnées, « jamais remplie » (aucune valeur visible, toutes années)."""
+    authorize(p, "referentiel:read")
+    scope = scope_for(db, p)
+    annees = annees_remplies(db, scope)
+    if annee is None:
+        annee = annees[0] if annees else date.today().year
+
+    def visibles(*cols):
+        return apply_scope(
+            select(*cols).select_from(Montant)
+            .join(SituationMensuelle, SituationMensuelle.id == Montant.situation_id)
+            .join(Periode, Periode.id == SituationMensuelle.periode_id)
+            .join(Service, Service.id == SituationMensuelle.service_id)
+            .join(Site, Site.id == SituationMensuelle.site_id),
+            scope, service=Service.libelle, site=Site.libelle)
+
+    nb_mois = func.count(Periode.mois.distinct())
+    mois = dict(db.execute(visibles(Montant.rubrique_id, nb_mois)
+                           .where(Periode.annee == annee).group_by(Montant.rubrique_id)).all())
+    mois_annee = db.scalar(visibles(nb_mois).where(Periode.annee == annee)) or 0
+    remplies = set(db.scalars(visibles(Montant.rubrique_id).distinct()))
+    colonnes: dict[int, list[str]] = {}
+    for c in db.scalars(select(CorrespondancePaie).order_by(CorrespondancePaie.colonne)):
+        if c.rubrique_id is not None:
+            colonnes.setdefault(c.rubrique_id, []).append(c.colonne)
+    marge = is_allowed(p, "marge:read")
+    lignes = [{**_rubrique(r), "groupe": _groupe(r), "mois_remplis": mois.get(r.id, 0),
+               "colonnes_paie": colonnes.get(r.id, []) if r.nature == "paie" else None,
+               "jamais_remplie": r.id not in remplies}
+              for r in db.scalars(select(Rubrique).order_by(Rubrique.libelle))
+              if marge or r.libelle not in (CA_INDIVIDUEL, MARGE_INDIVIDUELLE)]
+    par_groupe = {g: [x for x in lignes if x["groupe"] == g] for g in GROUPES_RUBRIQUES}
+    groupes = [{"groupe": g, "nombre": len(ls),
+                "jamais_remplies": sum(x["jamais_remplie"] for x in ls)}
+               for g, ls in par_groupe.items()]
+    return {"annee": annee, "annees": annees, "mois_annee": mois_annee, "rubriques": lignes,
+            "groupes": groupes}

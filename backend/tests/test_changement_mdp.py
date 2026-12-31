@@ -122,7 +122,8 @@ def test_toute_route_passe_par_la_porte_sauf_les_routes_prevues():
         if current_principal in deps:
             continue
         (ouvertes if session_principal in deps else publiques).add(chemin)
-    assert ouvertes == {"/api/v1/auth/me", CHANGER}
+    # contact-aide : un compte au mot de passe provisoire doit pouvoir demander de l'aide (40-et).
+    assert ouvertes == {"/api/v1/auth/me", "/api/v1/auth/contact-aide", CHANGER}
     assert publiques == {"/health", "/health/ready"} | {f"/api/v1/auth/{x}" for x in (
         "login", "lien", "refresh", "mot-de-passe-oublie", "reinitialiser", "logout")} | {
         "/api/v1/notifications/desabonner"}
@@ -172,7 +173,7 @@ def test_changement_sans_session(make_client):
 
 def test_admin_pose_un_mot_de_passe_provisoire_mais_pas_sur_son_compte(db, make_client):
     c = make_client(ADMIN)
-    cree = c.post("/api/v1/users", json={"email": courriel("n"), "nom": "N", "password": PW, **LECTEUR})
+    cree = c.post("/api/v1/users", json={"mot_de_passe_actuel": PW, "email": courriel("n"), "nom": "N", "password": PW, **LECTEUR})
     assert cree.status_code == 201, cree.text
     u = db.get(Utilisateur, cree.json()["id"])
     assert u.doit_changer_mdp is True

@@ -1,3 +1,5 @@
+from decimal import Decimal as D
+
 from sqlalchemy import select
 
 from app.models.auth import AuditEvent
@@ -103,6 +105,17 @@ def test_colonnes_ordre_partage_et_audit(charge, db):
     assert db.scalars(select(AuditEvent).where(AuditEvent.entite == "colonnes")).one()
 
 
+def test_individuel_groupe_hors_total(charge):
+    """Brut réel sorti du total : il passe dans le groupe « Hors total » (montant et personnes)."""
+    assert _colonnes(charge, ("Brut Réel", True)).status_code == 200
+    ind = charge.get(f"{API}/rapports/individuel/tous", params={"annee": 2026}).json()
+    jan = ind["mois"][0]
+    assert "Brut réel" in ind["exclues"] and D(jan["hors"]) == D(jan["montants"]["Brut réel"]) != 0
+    assert jan["staff_hors"] == jan["staff"]["Brut réel"] > 0
+    assert D(ind["synthese"]["hors_cell"]["montant"]["m"]) == sum(
+        (D(m["hors"]) for m in ind["mois"] if m["present"]), D(0))
+
+
 def test_colonne_sortie_de_la_zone_hachuree_recalcule_tout(charge):
     # février : E2 a 999 de primes sur ventes, exclues du total
     assert _colonnes(charge, (PV, False)).json()["colonnes"]
@@ -119,41 +132,12 @@ def test_colonne_sortie_de_la_zone_hachuree_recalcule_tout(charge):
     assert ms["synthese"]["ms"]["m"] in ("3700", "3700.000")
 
 
-# ---- remplissage des colonnes (Sites, services et colonnes) ----
-def _col(d, libelle):
-    return next(x for x in d["colonnes"] if x["libelle"] == libelle)
-
-
-def test_remplissage_compte_et_dernier_mois(charge, make_client):
-    r = charge.get(f"{P}/colonnes/remplissage", params={"annee": 2026})
-    assert r.status_code == 200
-    d = r.json()
-    assert d["annee"] == 2026 and d["annees"] == [2026]
-    assert (_col(d, "Brut Réel")["valeurs"], _col(d, "Brut Réel")["dernier_mois"]) == (6, 2)
-    assert (_col(d, PV)["valeurs"], _col(d, PV)["dernier_mois"]) == (1, 2)
-    assert _col(d, "Absences (nb)")["moteur"] is True
-    # année sans données : tout est vide ; sans année, la plus récente remplie
-    vide = charge.get(f"{P}/colonnes/remplissage", params={"annee": 2025}).json()
-    assert all(x["valeurs"] == 0 and x["dernier_mois"] is None for x in vide["colonnes"])
-    assert charge.get(f"{P}/colonnes/remplissage").json()["annee"] == 2026
-    assert make_client(DRH).get(f"{P}/colonnes/remplissage").status_code == 403
-
-
-def test_remplissage_perimetre(charge, db):
-    from app.repos.remplissage import remplissage
-    from app.repos.scope import Scope
-    brut = _rub(charge, "Brut Réel")
-    vn = remplissage(db, Scope(False, {"service": frozenset({"Commerce VN"})}), 2026)
-    assert vn[brut] == (2, 2)
-    assert remplissage(db, Scope(False, {"service": frozenset()}), 2026) == {}
-
-
-def test_remplissage_masque_ca_marge_sans_droit(charge, monkeypatch):
+def test_rubriques_masque_ca_marge_sans_droit(charge, monkeypatch):
     from app.api import parametrage
     assert {"CA individuel", "Marge individuelle"} <= {
-        x["libelle"] for x in charge.get(f"{P}/colonnes/remplissage").json()["colonnes"]}
+        x["libelle"] for x in charge.get(f"{P}/rubriques/liste").json()["rubriques"]}
     monkeypatch.setattr(parametrage, "is_allowed", lambda p, perm: perm != "marge:read")
-    libelles = {x["libelle"] for x in charge.get(f"{P}/colonnes/remplissage").json()["colonnes"]}
+    libelles = {x["libelle"] for x in charge.get(f"{P}/rubriques/liste").json()["rubriques"]}
     assert not {"CA individuel", "Marge individuelle"} & libelles
 
 

@@ -194,10 +194,11 @@ def test_csv_mois_absent_du_nom(make_client, db):
     assert envoyer(c, [employe()], nom="paie2.csv", annee=2026, mois=13).status_code == 422
 
 
-def test_csv_illisible_422(make_client):
+def test_csv_illisible_409_avec_la_carte_du_fichier(make_client):
     c = make_client(ADMIN)
     r = c.post(f"{API}/imports", files={"fichier": ("BrutFinal1026.csv", b"a;b\r\n1;2\r\n", "text/csv")})
-    assert r.status_code == 422 and "export de paie" in r.json()["detail"]
+    pb = r.json()["detail"]["fichier"]
+    assert r.status_code == 409 and pb["code"] == "FICHIER_ILLISIBLE" and "export de paie" in pb["phrase"]
 
 
 def test_csv_reserve_aux_administrateurs(make_client):

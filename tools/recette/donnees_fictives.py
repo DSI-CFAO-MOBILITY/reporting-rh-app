@@ -70,6 +70,8 @@ SITES = {
     "Winpart": AGENCES,
     "Motul": ["Douala", "Yaoundé"],
     "Autofast": ["Douala", "Yaoundé", "Garoua"],
+    "Logistique": ["Douala", "Yaoundé", "Garoua"],
+    "Approvisionnement": ["Douala", "Yaoundé"],
 }
 POSTES = {  # service -> (postes front office, postes back office) ; postes déjà connus seulement
     "Commerce VN": (["Commercial", "Chargé de clientèle"], ["Agent logistique"]),
@@ -83,6 +85,12 @@ POSTES = {  # service -> (postes front office, postes back office) ; postes déj
     "Winpart": (["Vendeur pièces"], ["Magasinier"]),
     "Motul": (["Vendeur pièces"], ["Magasinier"]),
     "Autofast": (["Vendeur pièces"], ["Magasinier", "Mécanicien"]),
+}
+# Département Supply Chain : services tirés à part (graine décalée) pour laisser
+# inchangées les données des autres services.
+SUPPLY_CHAIN = {
+    "Logistique": (["Agent logistique"], ["Magasinier", "Chauffeur"]),
+    "Approvisionnement": (["Agent logistique"], ["Magasinier", "Comptable"]),
 }
 SALAIRE = {  # salaire brut garanti de base (2024), FCFA
     "Commercial": 520000,
@@ -189,6 +197,25 @@ def _employes(rng: random.Random) -> list[dict]:
                 "changements": {},
             }
         )
+    return emps
+
+
+def _supply_chain(rng: random.Random, pris: set[str]) -> list[dict]:
+    """Supply Chain : 12 salariés par service, présents depuis janvier 2024 (EMP600...)."""
+    noms = [f"{n} {p}" for n in NOMS for p in PRENOMS if f"{n} {p}" not in pris]
+    rng.shuffle(noms)
+    emps = []
+    for i, service in enumerate(s for s in SUPPLY_CHAIN for _ in range(12)):
+        front = rng.random() < 0.35
+        contrat = rng.choices(["CDI", "CDD", "MAD"], [70, 15, 15])[0]
+        emps.append({
+            "matricule": f"EMP{600 + i}", "nom": noms[i],
+            "poste": rng.choice(SUPPLY_CHAIN[service][0 if front else 1]),
+            "contrat": contrat, "activite": FRONT if front else BACK,
+            "service": service, "site": rng.choice(SITES[service]),
+            "coef": round(rng.uniform(0.9, 1.12), 3), "entree": DEBUT, "sortie": None,
+            "pauses": [], "changements": {}, "sc": True,
+        })
     return emps
 
 
@@ -321,6 +348,12 @@ def generer(
         "Salaire brut garanti +3 % chaque janvier",
     ]
 
+    rng_sc = random.Random(graine + 1)
+    sc = _supply_chain(rng_sc, {e["nom"] for e in emps})
+    emps += sc
+    notes.append(f"{sc[0]['matricule']}..{sc[-1]['matricule']} : département Supply Chain "
+                 "(Logistique, Approvisionnement), 12 salariés chacun")
+
     lignes = []
     for a, m in mois_entre(DEBUT, fin):
         k = cle(a, m)
@@ -333,7 +366,7 @@ def generer(
             for quand in sorted(e["changements"]):
                 if quand <= k:
                     etat.update(e["changements"][quand])
-            lignes.append(_ligne(rng, etat, a, m, negatif, absent))
+            lignes.append(_ligne(rng_sc if e.get("sc") else rng, etat, a, m, negatif, absent))
     return list(ENTETES), lignes, notes
 
 

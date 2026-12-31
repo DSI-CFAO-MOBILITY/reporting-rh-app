@@ -70,16 +70,26 @@ def ecrire_preferences(body: PreferencesIn, p: Principal = Depends(current_princ
 @router.post("/desabonner")
 def desabonner(body: DesabonnerIn, db: Session = Depends(get_db)) -> dict:
     """Sans session : le jeton signé du lien de l'e-mail suffit (envoyé sur clic)."""
-    uid = notifications.lire_jeton(body.jeton)
-    user = db.get(Utilisateur, uid) if uid else None
+    lu = notifications.lire_jeton_canal(body.jeton)
+    user = db.get(Utilisateur, lu[0]) if lu else None
     if user is None:
         raise HTTPException(400, "Lien invalide")
-    if user.notif_mail:
+    canal = lu[1]
+    if canal == "depot":
+        if not notifications.depot_coupable_par_soi(user):
+            raise HTTPException(403, "Ces mails se coupent depuis la fiche de votre compte, "
+                                     "par une personne qui gère les comptes")
+        if user.notif_depot:
+            user.notif_depot = False
+            audit.record(db, user.id, "notif_depot_desabonnement", "utilisateur", user.id,
+                         {"notif_depot": True}, {"notif_depot": False})
+            db.commit()
+    elif user.notif_mail:
         notifications.regler_mail(user, False)
         audit.record(db, user.id, "notif_mail_desabonnement", "utilisateur", user.id,
                      {"notif_mail": True}, {"notif_mail": False})
         db.commit()
-    return {"status": "ok"}
+    return {"status": "ok", "canal": canal}
 
 
 @router.post("/{notif_id}/lue")

@@ -31,10 +31,12 @@ type Props = {
   libelleMasque?: boolean
   /** Nouveau mot de passe : indique en direct les caractères manquants. */
   min?: number
+  /** Message d'erreur affiché sous le champ. */
+  erreur?: string | null
 }
 
 /** Champ mot de passe avec bouton œil (afficher / masquer). */
-export default function ChampMotDePasse({ id, libelle, valeur, onChange, autoComplete, desactive, placeholder, libelleMasque, min }: Props) {
+export default function ChampMotDePasse({ id, libelle, valeur, onChange, autoComplete, desactive, placeholder, libelleMasque, min, erreur }: Props) {
   const [visible, setVisible] = useState(false)
   return (
     <div className="field">
@@ -50,7 +52,8 @@ export default function ChampMotDePasse({ id, libelle, valeur, onChange, autoCom
           value={valeur}
           onChange={(e) => onChange(e.target.value)}
           disabled={desactive}
-          aria-describedby={min ? `${id}-aide` : undefined}
+          aria-describedby={[erreur ? `${id}-erreur` : '', min ? `${id}-aide` : ''].filter(Boolean).join(' ') || undefined}
+          aria-invalid={erreur ? true : undefined}
         />
         <button
           type="button"
@@ -63,6 +66,11 @@ export default function ChampMotDePasse({ id, libelle, valeur, onChange, autoCom
           <Oeil ouvert={visible} />
         </button>
       </div>
+      {erreur ? (
+        <p id={`${id}-erreur`} className="field-erreur">
+          {erreur}
+        </p>
+      ) : null}
       {min ? (
         <p id={`${id}-aide`} className="field-aide" aria-live="polite">
           {valeur.length < min

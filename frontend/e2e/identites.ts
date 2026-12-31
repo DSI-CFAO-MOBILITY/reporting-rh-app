@@ -1,5 +1,5 @@
 // Identités fictives des tests de bout en bout : aucune adresse ni aucun mot de passe écrits ailleurs.
-export const DOMAINE = 'exemple.invalid' // domaine réservé (RFC 2606) : aucune boîte ne peut exister
+const DOMAINE = 'exemple.invalid' // domaine réservé (RFC 2606) : aucune boîte ne peut exister
 
 export const courriel = (nom: string) => `${nom}@${DOMAINE}`
 

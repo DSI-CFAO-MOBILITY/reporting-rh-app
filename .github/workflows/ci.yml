@@ -127,10 +127,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       # Migrations exclues : SQL constant à paramètres liés, signalé à tort par avoid-sqlalchemy-text.
+      # Maquettes exclues : pages de conception jamais servies par l'application.
       - run: >-
           semgrep scan --error --metrics=off
           --config p/python --config p/typescript --config p/react --config p/github-actions
-          --exclude backend/alembic/versions
+          --exclude backend/alembic/versions --exclude docs/maquettes
 
   # Détection de secrets sur tout l'historique.
   secrets:

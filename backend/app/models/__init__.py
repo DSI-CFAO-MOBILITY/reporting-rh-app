@@ -1,3 +1,4 @@
+import app.db.version  # noqa: F401  (écoute des écritures : version des données)
 from app.models.auth import (  # noqa: F401
     AuditEvent,
     LienConnexion,
@@ -9,8 +10,15 @@ from app.models.auth import (  # noqa: F401
     UtilisateurPermission,
     UtilisateurPortee,
 )
-from app.models.donnees import Montant, Periode, Salarie, SituationMensuelle  # noqa: F401
+from app.models.donnees import (  # noqa: F401
+    Montant,
+    Periode,
+    Salarie,
+    SituationMensuelle,
+    VersionDonnees,
+)
 from app.models.imports import (  # noqa: F401
+    FichierSource,
     ImportAnomalie,
     LotImport,
     LotImportPrecedent,

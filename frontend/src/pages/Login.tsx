@@ -6,8 +6,10 @@ import { useAuth } from '../auth/AuthContext'
 import ChampMotDePasse from '../components/ChampMotDePasse'
 import PageConnexion from '../components/PageConnexion'
 import { cibleSure, messagePanne } from '../lib/connexion'
+import { useTitreOnglet } from '../lib/titreOnglet'
 
 export default function Login() {
+  useTitreOnglet('Connexion')
   const { login } = useAuth()
   const navigate = useNavigate()
   const [sp] = useSearchParams()
@@ -16,6 +18,8 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [remember, setRemember] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [erreurEmail, setErreurEmail] = useState<string | null>(null)
+  const [erreurMdp, setErreurMdp] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [emailOubli, setEmailOubli] = useState('')
   const [errorOubli, setErrorOubli] = useState<string | null>(null)
@@ -37,8 +41,12 @@ export default function Login() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     setError(null)
-    if (!email || !password) {
-      setError('Renseignez votre adresse e-mail et votre mot de passe.')
+    const sansEmail = email.trim() ? null : 'Entrez votre adresse e-mail.'
+    const sansMdp = password ? null : 'Entrez votre mot de passe.'
+    setErreurEmail(sansEmail)
+    setErreurMdp(sansMdp)
+    if (sansEmail || sansMdp) {
+      ;(sansEmail ? champConnexion.current : document.getElementById('password'))?.focus()
       return
     }
     setBusy(true)
@@ -48,12 +56,12 @@ export default function Login() {
     } catch (err) {
       setError(
         err instanceof ApiError && err.status === 401
-          ? 'Identifiants invalides.'
+          ? 'L’adresse e-mail ou le mot de passe est incorrect. Vérifiez-les, puis réessayez.'
           : err instanceof ApiError && err.status === 429
             ? err.info?.code === 'trop_de_tentatives'
-              ? `${err.message} En cas d’oubli, utilisez « Mot de passe oublié ».`
-              : 'Trop de tentatives. Réessayez dans une minute.'
-            : messagePanne(err, 'Connexion impossible pour le moment. Réessayez.'),
+              ? `${err.message} Si vous avez oublié votre mot de passe, cliquez sur « Mot de passe oublié ? ».`
+              : 'Trop de tentatives d’affilée. Attendez une minute, puis réessayez.'
+            : messagePanne(err, 'La connexion n’a pas abouti. Réessayez dans un instant.'),
       )
     } finally {
       setBusy(false)
@@ -64,7 +72,7 @@ export default function Login() {
     e.preventDefault()
     setErrorOubli(null)
     if (!emailOubli.trim()) {
-      setErrorOubli('Renseignez votre adresse e-mail.')
+      setErrorOubli('Entrez votre adresse e-mail.')
       return
     }
     setBusy(true)
@@ -72,7 +80,7 @@ export default function Login() {
       await motDePasseOublie(emailOubli.trim())
       setEnvoye(true)
     } catch (err) {
-      setErrorOubli(messagePanne(err, 'Envoi impossible pour le moment. Réessayez.'))
+      setErrorOubli(messagePanne(err, 'L’e-mail n’a pas pu partir. Réessayez dans un instant.'))
     } finally {
       setBusy(false)
     }
@@ -81,6 +89,8 @@ export default function Login() {
   function basculer(vers: boolean) {
     setOubli(vers)
     setError(null)
+    setErreurEmail(null)
+    setErreurMdp(null)
     setErrorOubli(null)
     setEnvoye(false)
   }
@@ -91,7 +101,7 @@ export default function Login() {
         <div className={`login-form-track${oubli ? ' is-oubli' : ''}`}>
           <div className="login-form-panel" role="group" aria-label="Connexion" inert={oubli} aria-hidden={oubli}>
             <h1 className="login-form-title">Connexion</h1>
-            <p className="login-form-sub">Avec votre adresse e-mail CFAO et votre mot de passe.</p>
+            <p className="login-form-sub">Entrez votre adresse e-mail CFAO et votre mot de passe.</p>
             {error && (
               <div role="alert" className="alert">
                 {error}
@@ -110,38 +120,44 @@ export default function Login() {
                   placeholder="prénom.nom@cfao.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
+                  aria-invalid={erreurEmail ? true : undefined}
+                  aria-describedby={erreurEmail ? 'email-erreur' : undefined}
                 />
+                {erreurEmail && (
+                  <p id="email-erreur" className="field-erreur">
+                    {erreurEmail}
+                  </p>
+                )}
               </div>
               <ChampMotDePasse
                 id="password"
                 libelle="Mot de passe"
-               
-                placeholder="Votre mot de passe"
                 valeur={password}
+                erreur={erreurMdp}
                 onChange={setPassword}
                 autoComplete="current-password"
               />
               <div className="login-options">
                 <label className="login-remember">
                   <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-                  <span>Se souvenir de moi</span>
+                  <span>Rester connecté 7 jours</span>
                 </label>
                 <button type="button" className="login-forgot" onClick={() => basculer(true)}>
                   Mot de passe oublié ?
                 </button>
               </div>
-              <button className="btn login-submit" type="submit" disabled={busy}>
-                Se connecter
+              <button className="btn login-submit" type="submit" disabled={busy} aria-busy={busy}>
+                {busy ? 'Connexion en cours…' : 'Se connecter'}
               </button>
             </form>
-            <p className="login-contact-note">Pas de compte ou un problème d'accès ? Contactez l'administrateur RH.</p>
+            <p className="login-contact-note">Vous n’avez pas de compte ou votre accès est bloqué ? Demandez à l’administrateur RH.</p>
           </div>
 
           <div className="login-form-panel" role="group" aria-label="Mot de passe oublié" inert={!oubli} aria-hidden={!oubli}>
             <p className="login-form-eyebrow">Mot de passe oublié</p>
-            <h2 className="login-form-title">Réinitialiser</h2>
+            <h2 className="login-form-title">Recevoir un lien</h2>
             <p className="login-form-sub">
-              Saisissez l'adresse e-mail de votre compte. Nous vous enverrons un lien pour choisir un nouveau mot de passe.
+              Entrez l’adresse e-mail de votre compte. Vous recevrez un lien pour choisir un nouveau mot de passe.
             </p>
             {errorOubli && (
               <div role="alert" className="alert">
@@ -150,7 +166,7 @@ export default function Login() {
             )}
             {envoye && (
               <div role="status" className="login-succes">
-                Si un compte existe pour cette adresse, un lien de réinitialisation vient d'être envoyé.
+                Si un compte existe pour cette adresse, un e-mail avec le lien vient de partir. Pensez à regarder dans les courriers indésirables.
               </div>
             )}
             <form onSubmit={onSubmitOubli} noValidate>
@@ -161,14 +177,14 @@ export default function Login() {
                   ref={champOubli}
                   type="email"
                   autoComplete="email"
-                  placeholder="prénom.nom@…"
+                  placeholder="prénom.nom@cfao.com"
                   value={emailOubli}
                   onChange={(e) => setEmailOubli(e.target.value)}
                   disabled={envoye}
                 />
               </div>
-              <button className="btn login-submit" type="submit" disabled={busy || envoye}>
-                Envoyer le lien <span aria-hidden="true">→</span>
+              <button className="btn login-submit" type="submit" disabled={busy || envoye} aria-busy={busy}>
+                {busy ? 'Envoi en cours…' : <>Envoyer le lien <span aria-hidden="true">→</span></>}
               </button>
             </form>
             <p className="login-retour">

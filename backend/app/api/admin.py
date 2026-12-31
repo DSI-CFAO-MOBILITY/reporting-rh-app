@@ -1,12 +1,15 @@
 import re
+import secrets
+from datetime import UTC, datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, field_validator
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app import notifications
 from app.api.pilotage import GROUPES_MARGE
 from app.db.session import get_db
 from app.models.auth import (
@@ -24,8 +27,10 @@ from app.security.passwords import check_password, hash_password
 from app.security.policy import (
     ACCORDABLES,
     PERMISSIONS,
+    SUPPORT,
     Principal,
     Resource,
+    actions_ouvertes,
     authorize,
     is_allowed,
 )
@@ -55,10 +60,14 @@ def _email_valide(v: str | None) -> str | None:
 class UserIn(BaseModel):
     email: str
     nom: str
-    password: str
+    # Sans mot de passe, l'invitation par e-mail est obligatoire (la personne choisit le sien).
+    password: str | None = None
+    inviter: bool = False
     fonction: str = ""
     permissions: list[Code] = []
     portee: PorteeIn = PorteeIn()
+    # Celui de la personne connectée : un compte et ses droits ne se créent qu'après confirmation.
+    mot_de_passe_actuel: str | None = None
 
     _email = field_validator("email")(_email_valide)
 
@@ -69,9 +78,11 @@ class UserPatch(BaseModel):
     actif: bool | None = None
     password: str | None = None
     fonction: str | None = None
+    notif_mail: bool | None = None
+    notif_depot: bool | None = None
     permissions: list[Code] | None = None
     portee: PorteeIn | None = None
-    # Celui de la personne connectée, exigé pour changer une adresse ou un mot de passe.
+    # Celui de la personne connectée, exigé pour changer une adresse, un mot de passe ou des droits.
     mot_de_passe_actuel: str | None = None
 
     _email = field_validator("email")(_email_valide)
@@ -146,6 +157,8 @@ def _user_dict(u: Utilisateur) -> dict:
         "fonction": u.fonction,
         "actif": u.actif,
         "doit_changer_mdp": u.doit_changer_mdp,
+        "notif_mail": u.notif_mail,
+        "notif_depot": u.notif_depot,
         "permissions": sorted(x.permission for x in u.permissions),
         "portee": {
             "tout": portee.tout,
@@ -166,16 +179,74 @@ def _perimetre_dict(p: Perimetre) -> dict:
     }
 
 
+def _actions(u: Utilisateur) -> frozenset[str]:
+    q = to_principal(u)
+    return actions_ouvertes(q.permissions, q.portee.tout)
+
+
+# « Tous les droits » : ceux de l'administrateur RH, envoi au support mis à part (un compte RH
+# créé avant la révision 0039 compte toujours, avec ou sans ce droit).
+TOUTES_ACTIONS = actions_ouvertes(frozenset(ACCORDABLES) - {SUPPORT}, True)
+
+
 def _est_admin_actif(u: Utilisateur) -> bool:
-    """Compte actif qui gère les comptes (la permission exige « toutes les données »)."""
-    return u.actif and is_allowed(to_principal(u), "users:write")
+    """Compte actif qui a tous les droits : lui seul peut tout accorder à nouveau."""
+    return u.actif and _actions(u) >= TOUTES_ACTIONS
+
+
+CLE_COMPTES = 727_062  # verrou PostgreSQL des changements de comptes (≠ CLE_VERROU du dossier)
+
+
+def _verrou_comptes(db: Session) -> None:
+    """Sérialise les changements de comptes jusqu'à la fin de la transaction : sans lui, deux
+    administrateurs qui se désactivent l'un l'autre en même temps voient chacun « l'autre »
+    encore actif, et il ne reste plus aucun compte qui a tous les droits."""
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": CLE_COMPTES})
+    db.expire_all()  # relire les comptes tels que validés avant le verrou
+
+
+def _principal_a_jour(db: Session, p: Principal) -> Principal:
+    """Après le verrou : droits relus. Une requête d'un compte désactivé ou restreint entre-temps
+    ne passe plus sur des droits périmés."""
+    moi = db.get(Utilisateur, p.user_id)
+    if moi is None or not moi.actif:
+        raise HTTPException(403, "Compte désactivé")
+    q = to_principal(moi)
+    authorize(q, "users:write")
+    return q
 
 
 def _exiger_autre_admin(db: Session, u: Utilisateur) -> None:
-    """Garde : au moins un compte actif doit encore gérer les comptes après l'opération."""
+    """Garde : au moins un compte actif doit encore avoir tous les droits après l'opération."""
     autres = db.scalars(select(Utilisateur).where(Utilisateur.id != u.id)).all()
     if not any(_est_admin_actif(x) for x in autres):
-        raise HTTPException(409, "Il doit rester au moins un compte qui gère les comptes")
+        raise HTTPException(409, "Il doit rester au moins un compte actif qui a tous les droits")
+
+
+# L'envoi au support copie des fichiers de paie : il exige aussi l'accès à ces fichiers avec les
+# noms, vérifié à chaque appel (api/support.py). L'administrateur RH garde la main sur un compte
+# qui a ce droit (le modifier, le désactiver, le lui retirer), sans pouvoir le donner.
+ACTIONS_SUPPORT = PERMISSIONS[SUPPORT].actions
+
+
+def _borner_droits(p: Principal, permissions: list[str], tout: bool,
+                   u: Utilisateur | None = None) -> None:
+    """On n'accorde que ce qu'on a : sinon un compte qui gère les comptes contournerait
+    ses propres limites en créant ou modifiant un second compte. Seule exception : le droit
+    d'envoi au support qu'a déjà le compte modifié peut lui être laissé."""
+    permis = actions_ouvertes(p.permissions, p.portee.tout)
+    if u is not None:
+        permis |= _actions(u) & ACTIONS_SUPPORT
+    if not actions_ouvertes(frozenset(permissions), tout) <= permis:
+        raise HTTPException(403, "Vous ne pouvez accorder que des droits que vous avez")
+
+
+def _exiger_droits_inclus(p: Principal, u: Utilisateur) -> None:
+    """Un compte qui a des droits que l'on n'a pas ne se modifie ni ne se supprime
+    (l'envoi au support mis à part)."""
+    if not _actions(u) - ACTIONS_SUPPORT <= actions_ouvertes(p.permissions, p.portee.tout):
+        raise HTTPException(403, "Ce compte a des droits que vous n'avez pas")
 
 
 def _flush(db: Session) -> None:
@@ -207,13 +278,22 @@ def create_user(
 ):
     authorize(p, "users:write")
     _check_droits(db, body.permissions, body.portee)
-    check_password(body.password, body.email, body.nom)
+    _borner_droits(p, body.permissions, body.portee.tout)
+    if body.password is None and not body.inviter:
+        raise HTTPException(422, "Donnez un mot de passe provisoire ou envoyez l'invitation")
+    if body.password is not None:
+        check_password(body.password, body.email, body.nom)
+    tentatives.confirmer_mot_de_passe(
+        db, p.user_id, body.mot_de_passe_actuel, "creation_compte_echec")
     u = Utilisateur(
         email=body.email.strip().lower(),
         nom=body.nom,
         fonction=body.fonction.strip(),
-        password_hash=hash_password(body.password),
+        # Invitation sans mot de passe : un mot de passe aléatoire que personne ne connaît.
+        password_hash=hash_password(body.password or secrets.token_urlsafe(32)),
         doit_changer_mdp=True,  # provisoire : seule la personne doit connaître son mot de passe
+        notif_mail=True,
+        notif_mail_depuis=datetime.now(UTC),
     )
     _poser_droits(u, body.permissions, body.portee)
     db.add(u)
@@ -221,7 +301,28 @@ def create_user(
     audit.record(db, p.user_id, "create", "utilisateur", u.id, None, _user_dict(u))
     alertes.droits_sensibles(db, None, _user_dict(u))
     _commit(db)
-    return _user_dict(u)
+    if not body.inviter:
+        return _user_dict(u)
+    envoyee = notifications.inviter(db, u, p.user_id)
+    return {**_user_dict(u), "invitation": "envoyee" if envoyee else "non_envoyee"}
+
+
+@router.post("/users/{user_id}/invitation")
+def renvoyer_invitation(
+    user_id: int, p: Principal = Depends(current_principal), db: Session = Depends(get_db)
+) -> dict:
+    """Nouveau lien de connexion pour un compte qui n'a pas encore choisi son mot de passe."""
+    authorize(p, "users:write")
+    u = db.get(Utilisateur, user_id)
+    if u is None:
+        raise HTTPException(404, "Utilisateur introuvable")
+    _exiger_droits_inclus(p, u)
+    if not u.actif:
+        raise HTTPException(409, "Ce compte est désactivé")
+    if not u.doit_changer_mdp:
+        raise HTTPException(409, "Cette personne a déjà choisi son mot de passe")
+    envoyee = notifications.inviter(db, u, p.user_id)
+    return {"invitation": "envoyee" if envoyee else "non_envoyee"}
 
 
 @router.put("/users/{user_id}")
@@ -232,23 +333,34 @@ def update_user(
     db: Session = Depends(get_db),
 ):
     authorize(p, "users:write")
+    _verrou_comptes(db)
+    p = _principal_a_jour(db, p)
     u = db.get(Utilisateur, user_id)
     if u is None:
         raise HTTPException(404, "Utilisateur introuvable")
     if body.password is not None and u.id == p.user_id:
         raise HTTPException(422, "Pour votre propre compte, utilisez le changement de mot de passe")
+    if body.actif is False and u.id == p.user_id:
+        # Quel que soit le rang du compte : on ne s'enferme pas dehors soi-même.
+        raise HTTPException(409, "Impossible de désactiver son propre compte")
+    _exiger_droits_inclus(p, u)
     email = body.email.strip().lower() if body.email is not None else u.email
-    if email != u.email or body.password is not None:
+    droits = body.permissions is not None or body.portee is not None
+    if email != u.email or body.password is not None or droits:
         tentatives.confirmer_mot_de_passe(
             db, p.user_id, body.mot_de_passe_actuel, "modification_compte_echec")
     avant = _user_dict(u)
     if body.permissions is not None or body.portee is not None:
-        _check_droits(
-            db,
-            body.permissions if body.permissions is not None else avant["permissions"],
-            body.portee or PorteeIn(**avant["portee"]),
-        )
+        perms = body.permissions if body.permissions is not None else avant["permissions"]
+        portee = body.portee or PorteeIn(**avant["portee"])
+        _check_droits(db, perms, portee)
+        _borner_droits(p, perms, portee.tout, u)
+    if (body.notif_depot is False and u.id == p.user_id
+            and not notifications.depot_coupable_par_soi(u)):
+        raise HTTPException(409, "Les mails de dépôt se coupent depuis un autre compte qui gère "
+                                 "les comptes")
     etait_admin = _est_admin_actif(u)
+    ancienne_adresse = u.email
     # La session porte l'id du compte : changer l'adresse ne déconnecte personne.
     u.email = email
     if body.nom is not None:
@@ -261,10 +373,18 @@ def update_user(
         check_password(body.password, u.email, u.nom)
         u.password_hash = hash_password(body.password)
         u.doit_changer_mdp = True
+    if body.notif_mail is not None:
+        notifications.regler_mail(u, body.notif_mail)
+    if body.notif_depot is not None:
+        u.notif_depot = body.notif_depot
     _poser_droits(u, body.permissions, body.portee)
+    if u.id == p.user_id:
+        # Sans ce garde, un compte qui gère les comptes s'accorderait ce qu'on lui a refusé.
+        apres = _user_dict(u)
+        if (apres["permissions"], apres["portee"]) != (avant["permissions"], avant["portee"]):
+            raise HTTPException(
+                409, "Vos propres droits se modifient depuis un autre compte qui gère les comptes")
     if etait_admin and not _est_admin_actif(u):
-        if u.id == p.user_id:
-            raise HTTPException(409, "Impossible de se retirer à soi-même la gestion des comptes")
         _exiger_autre_admin(db, u)
     if body.actif is False or body.password is not None:
         sessions.revoquer_toutes(db, u.id)
@@ -274,6 +394,10 @@ def update_user(
     audit.record(db, p.user_id, "update", "utilisateur", u.id, avant, _user_dict(u))
     alertes.droits_sensibles(db, avant, _user_dict(u))
     _commit(db)
+    if body.password is not None:
+        notifications.compte_modifie(u.email, u.nom, "mot_de_passe")
+    if u.email != ancienne_adresse:
+        notifications.compte_modifie(ancienne_adresse, u.nom, "adresse", u.email)
     return _user_dict(u)
 
 
@@ -283,8 +407,10 @@ def fermer_sessions(
 ) -> dict:
     """Déconnecte le compte partout (appareil perdu, départ)."""
     authorize(p, "users:write")
-    if db.get(Utilisateur, user_id) is None:
+    u = db.get(Utilisateur, user_id)
+    if u is None:
         raise HTTPException(404, "Utilisateur introuvable")
+    _exiger_droits_inclus(p, u)
     if user_id == p.user_id:  # le mot de passe y est redemandé
         raise HTTPException(422, "Pour votre propre compte, utilisez « Mes sessions »")
     n = sessions.revoquer_toutes(db, user_id)
@@ -302,6 +428,7 @@ def debloquer(
     u = db.get(Utilisateur, user_id)
     if u is None:
         raise HTTPException(404, "Utilisateur introuvable")
+    _exiger_droits_inclus(p, u)
     debloque = tentatives.effacer(db, u.email) > 0
     audit.record(db, p.user_id, "deblocage", "utilisateur", user_id, apres={"debloque": debloque})
     _commit(db)
@@ -315,9 +442,12 @@ def delete_user(
     authorize(p, "users:write")
     if user_id == p.user_id:
         raise HTTPException(409, "Auto-suppression interdite")
+    _verrou_comptes(db)
+    p = _principal_a_jour(db, p)
     u = db.get(Utilisateur, user_id)
     if u is None:
         raise HTTPException(404, "Utilisateur introuvable")
+    _exiger_droits_inclus(p, u)
     if _est_admin_actif(u):
         _exiger_autre_admin(db, u)
     audit.record(db, p.user_id, "delete", "utilisateur", u.id, _user_dict(u), None)

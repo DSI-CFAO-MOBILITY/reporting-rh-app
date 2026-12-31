@@ -5,8 +5,8 @@ import { BrowserRouter } from 'react-router-dom'
 import { queryRetry } from './api/client'
 import App from './App'
 import { AuthProvider } from './auth/AuthContext'
+import { purgerBrouillons } from './lib/brouillon'
 import { connexionPerdue } from './lib/etatConnexion'
-import { purgerBrouillons } from './pages/admin/saisie/brouillon'
 import '@fontsource/dm-sans/latin-300.css'
 import '@fontsource/dm-sans/latin-400.css'
 import '@fontsource/dm-sans/latin-500.css'
@@ -14,9 +14,8 @@ import '@fontsource/dm-sans/latin-600.css'
 import '@fontsource/dm-sans/latin-700.css'
 import '@fontsource/dm-sans/latin-800.css'
 import '@fontsource/jetbrains-mono/latin-500.css'
-import './styles/base.css'
-import './styles/mouvement.css'
-import './styles/interactions.css'
+import './styles/tokens.css'
+import './v2/socle.css'
 
 
 const queryClient = new QueryClient({
@@ -41,7 +40,8 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <BrowserRouter>
+        {/* sans startTransition : la navigation se rend dans flushSync, saisie par les transitions de page (lib/doux.ts) */}
+        <BrowserRouter useTransitions={false}>
           <App />
         </BrowserRouter>
       </AuthProvider>

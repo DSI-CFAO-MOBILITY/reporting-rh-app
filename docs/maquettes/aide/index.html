@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guide utilisateur (maquette)</title>
+<link rel="stylesheet" href="app.css">
+<style>
+/* Panneau d'états : hors appli. */
+.maq-etats{position:fixed;left:12px;bottom:12px;z-index:80;background:#fff;border:1px solid var(--rule-strong);padding:8px 10px;font-size:12px;box-shadow:0 4px 12px #0e112626}
+.maq-etats b{display:block;margin-bottom:4px;color:var(--muted)}
+.maq-etats label{display:block;cursor:pointer}
+
+/* Page Aide : seuls ajouts (futur ecrans/aide/aide.css) ; le reste vient des composants validés
+   (cartes KPI de l'accueil Administration, titre à fil d'Ariane, h2.section, table.dense). */
+.t-guide{table-layout:auto}
+.t-guide th:first-child,.t-guide td:first-child{width:24%}
+.t-guide td{white-space:normal;vertical-align:top}
+.guide-texte{margin:0 0 12px;color:var(--ink);line-height:1.55}
+.guide-etapes{margin:0 0 12px;padding-left:20px;line-height:1.6}
+.guide-note{margin:8px 0 16px;color:var(--muted);font-size:var(--fs-sm)}
+.guide-chapitres{position:sticky;top:var(--barre-h,56px);z-index:20;margin:0 0 8px}
+.guide-chapitres .liens-structure{grid-template-columns:repeat(var(--n),minmax(0,1fr))}
+.guide-chap{margin-top:32px;padding-top:20px;border-top:2px solid var(--navy);scroll-margin-top:72px}
+.guide-chap-tete{display:flex;align-items:baseline;gap:12px;margin-bottom:4px}
+.guide-chap-tete .num{display:grid;place-items:center;flex:none;width:28px;height:28px;background:var(--navy);color:#fff;font-weight:600;font-size:var(--fs-sm)}
+.guide-chap-tete h2{margin:0;font-size:var(--fs-lg);font-weight:600;color:var(--navy)}
+.guide-chap > .sous-titre{margin:0 0 4px 40px}
+.guide-rub{margin:24px 0 8px;font-size:var(--fs-md);font-weight:600;color:var(--navy-2)}
+.guide-haut{display:inline-block;margin-top:4px;font-size:var(--fs-xs);color:var(--muted)}
+.impression{display:none}
+@media print{
+  .barre,.entete,.maq-etats,.ecran-guide,.guide-chapitres,.guide-haut{display:none!important}
+  .page{padding:0}
+  .impression{display:block}
+  .couverture{display:flex;flex-direction:column;justify-content:center;min-height:90vh;break-after:page}
+  .couverture img{width:160px;margin-bottom:40px}
+  .couverture h1{margin:0;font-size:32px;color:var(--navy)}
+  .couverture p{margin:6px 0 0;color:var(--muted)}
+  .impression .chapitre{break-before:page}
+  .impression .chapitre h1{font-size:var(--fs-xl);color:var(--navy);margin:0 0 8px}
+  .t-guide,.guide-note{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<div id="root"><div class="app">
+<header class="barre"><div class="barre-in">
+  <a class="marque" aria-label="Reporting RH, accueil" href="#"><img alt="CFAO Mobility" src="images/cfao_logo.png"><span class="marque-nom">Reporting RH</span></a>
+  <nav class="nav" aria-label="Rapports" id="nav"></nav>
+  <div class="compte">
+    <div class="ancre">
+      <button type="button" class="icone ga-bouton" aria-label="Aide" title="Aide" aria-expanded="false" aria-controls="pop-aide" id="btn-aide">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .8-1 1.4v.6"/><path d="M12 16.8h.01"/></svg>
+      </button>
+      <div class="deroulant notifs ga" id="pop-aide" role="region" aria-label="Aide" hidden>
+        <div class="dt"><b>Aide</b><small id="aide-nom">Awa Diallo</small></div>
+        <h3 class="ga-sec">Sur cet écran</h3>
+        <p class="ga-phrase">Le guide complet, limité à ce que votre compte peut voir et faire. Imprimable ou à enregistrer en PDF.</p>
+        <h3 class="ga-sec">Visite guidée</h3>
+        <ul>
+          <li><a href="#" onclick="return false">
+            <span class="ga-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></svg></span>
+            <b>Guide complet</b><small>5 pages · 18 étapes · fait le 14/12/2026</small></a></li>
+        </ul>
+        <h3 class="ga-sec">Guide écrit</h3>
+        <ul>
+          <li><a href="#" id="lien-guide" aria-current="page">
+            <span class="ga-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5Z"/><path d="M4 19a2 2 0 0 0 2 2h13"/><path d="M8 7h7M8 11h5"/></svg></span>
+            <b>Guide utilisateur</b><small id="aide-resume">à lire ou à imprimer</small></a></li>
+        </ul>
+        <h3 class="ga-sec">Besoin d’aide</h3>
+        <div class="pied"><a href="#" onclick="return false"><span class="ga-ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14"/><path d="m3 7 9 6 9-6"/></svg></span><span id="aide-ecrire">Écrire au support</span></a></div>
+      </div>
+    </div>
+    <span class="sep-v" aria-hidden="true"></span>
+    <div class="ancre">
+      <button type="button" class="compte-btn" aria-haspopup="menu" aria-expanded="false">
+        <span class="avatar" aria-hidden="true">AD</span><span class="nom-compte">Awa Diallo</span>
+        <svg class="chevron" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6"></path></svg>
+        <span class="sr-only">Mon compte</span>
+      </button>
+    </div>
+  </div>
+</div></header>
+
+
+<div id="entete"></div>
+<main class="page">
+  <div class="ecran-guide" id="ecran"></div>
+  <div class="impression" id="impression"></div>
+</main>
+</div></div>
+
+<div class="maq-etats" role="group" aria-label="Profil (maquette)">
+  <b>Profil (maquette)</b>
+  <label><input type="radio" name="profil" value="admin" checked> Administrateur RH</label>
+  <label><input type="radio" name="profil" value="global"> Lecteur global</label>
+  <label><input type="radio" name="profil" value="perimetre"> Lecteur de périmètre</label>
+</div>
+
+<script>
+/* Contenu : tous les chapitres sur une seule page, séparés par un filet ; une rubrique = un titre suivi d'un tableau,
+   d'étapes ou d'un paragraphe. `droit` : chapitre réservé (comme les onglets). */
+const tab = (cols, lignes) => ({ cols, lignes })
+const CHAPITRES = [
+  { id: 'prise-en-main', nom: 'Prise en main', droit: 'tous', intro: 'Se connecter, se repérer dans l’application, gérer son compte.',
+    rubriques: [
+      { t: 'Se connecter', tab: tab(['Élément', 'Rôle'], [
+        ['Adresse e-mail et mot de passe', 'Vos identifiants. L’œil à droite affiche le mot de passe saisi.'],
+        ['Se souvenir de moi', 'Garde la session ouverte sur cet ordinateur. À éviter sur un poste partagé.'],
+        ['Mot de passe oublié ?', 'Envoie un lien pour choisir un nouveau mot de passe.'],
+        ['Lien reçu par e-mail', 'Invitation de l’administrateur RH : un seul usage, valable 14 jours.']]),
+        note: 'Après plusieurs essais manqués, attendez une minute. Si le compte reste bloqué, l’administrateur RH peut le débloquer.' },
+      { t: 'Mot de passe provisoire', p: 'À la première connexion, ou après une réinitialisation par l’administrateur RH, l’application demande de remplacer le mot de passe provisoire avant tout le reste.' },
+      { t: 'Se repérer', tab: tab(['Zone', 'Contenu'], [
+        ['Onglets', 'Budget réalisé, Graphes, Répartition des charges, puis selon vos droits Individuel et Administration.'],
+        ['Aide (?)', 'Une phrase sur l’écran ouvert, la visite guidée, ce guide et l’adresse à qui écrire.'],
+        ['Cloche', 'Les notifications, par exemple quand les données d’un mois sont disponibles.'],
+        ['Mon compte', 'Changer le mot de passe, Mes sessions, Se déconnecter.']]) },
+      { t: 'Visite guidée', p: 'Menu Aide, « Guide de cette page » ou « Guide complet » : des bulles montrent, sur vos propres chiffres, comment lire chaque page. « Plus tard » la reporte ; un point rouge sur Aide la rappelle.' },
+      { t: 'Mes sessions', p: 'Mon compte, puis « Mes sessions » : les appareils connectés avec votre compte. Si vous n’en reconnaissez pas un, fermez sa session (votre mot de passe est demandé), puis changez de mot de passe.' },
+      { t: 'Se déconnecter', p: 'Mon compte, puis « Se déconnecter ». Si une saisie n’est pas enregistrée, l’application propose de l’enregistrer, de l’abandonner ou d’annuler.' },
+    ] },
+  { id: 'rapports', nom: 'Lire les rapports', droit: 'tous', intro: 'Les filtres communs, puis Budget réalisé, Graphes et Répartition des charges.',
+    rubriques: [
+      { t: 'Filtres', tab: tab(['Élément', 'Rôle'], [
+        ['Période et Comparer à', 'Le mois ou la plage étudiée, et la période de référence des évolutions.'],
+        ['Afficher les filtres', 'Site, service, catégorie de personnel… Chaque choix s’applique à toute la page et aux autres rapports.'],
+        ['Périmètre', 'La ligne qui résume ce qui est filtré. « Réinitialiser les filtres » revient aux valeurs de départ.']]),
+        note: 'Les montants sont limités aux données que votre compte peut voir : deux personnes peuvent obtenir des totaux différents.' },
+      { t: 'Budget réalisé', tab: tab(['Élément', 'Rôle'], [
+        ['Cartes', 'Le chiffre de la période et son évolution. Cliquez une carte pour son détail.'],
+        ['Suivi mensuel', 'Chaque indicateur mois par mois, avec le total et l’évolution en bas.']]) },
+      { t: 'Graphes', tab: tab(['Élément', 'Rôle'], [
+        ['Groupes', 'L’année mois par mois, comparée à l’année précédente, rangée par thème.'],
+        ['Personnaliser…', 'Compose vos propres groupes.'],
+        ['Exporter', 'Des graphiques Excel, modifiables même collés dans PowerPoint.']]) },
+      { t: 'Répartition des charges', tab: tab(['Élément', 'Rôle'], [
+        ['Cartes', 'Par type de charge, par site, par service… avec les plus gros montants et la plus forte variation.'],
+        ['Détail', 'Cliquez une carte pour la liste complète ; le fil d’Ariane ramène aux cartes.'],
+        ['Exporter en PDF', 'Le rapport imprimable avec les filtres en cours.']]) },
+    ] },
+  { id: 'individuel', nom: 'Individuel', droit: 'nominatif', intro: 'Suivre un salarié, ou le groupe filtré, mois par mois.',
+    rubriques: [
+      { t: 'Lire une fiche', tab: tab(['Élément', 'Rôle'], [
+        ['Employé', 'Le filtre en plus : tapez un nom ou un matricule. Sans nom, le groupe filtré.'],
+        ['Fiche', 'Matricule, poste, site, contrat et ancienneté : vérifiez que c’est la bonne personne.'],
+        ['Tableau', 'Une ligne par rubrique. « Brut réel » s’ouvre sur ses composantes ; le groupe hachuré ne compte pas.']]),
+        note: 'Chaque consultation d’un salarié est enregistrée au nom du compte qui la consulte.' },
+    ] },
+  { id: 'donnees', nom: 'Renseigner les données', droit: 'saisie', intro: 'Importer la paie, saisir à l’écran, tenir la liste des employés.',
+    rubriques: [
+      { t: 'Renseigner un mois', etapes: ['Administration, cliquez un mois ou la carte « Renseigner des données ».', 'Suivez la frise : la prochaine action est en rouge.', 'Importez le fichier de paie ou saisissez à l’écran, puis les résultats, objectifs et budgets.'] },
+      { t: 'Fichier de paie refusé', tab: tab(['Message', 'Que faire'], [
+        ['Colonne manquante ou en double', 'Repartez du modèle : les en-têtes attendus, une seule fois.'],
+        ['Valeur non numérique', 'Un nombre sans texte ni symbole.'],
+        ['Site, service ou poste inconnu', 'Vérifiez l’orthographe, ou ajoutez la valeur dans la structure.'],
+        ['Doublon', 'Un même salarié apparaît deux fois pour le mois : gardez une ligne.']]),
+        note: 'Un fichier refusé n’enregistre rien : corrigez, puis importez de nouveau.' },
+      { t: 'Saisir à l’écran', etapes: ['Choisissez les employés.', 'Remplissez la grille.', 'Enregistrez après vérification.'], note: 'Une saisie commencée est gardée 7 jours dans ce navigateur, illisible sans votre session.' },
+      { t: 'Employés', p: 'Recherche par nom ou matricule, création, modification. Un employé désactivé reste dans l’historique mais n’est plus proposé à la saisie.' },
+    ] },
+  { id: 'structure', nom: 'Tenir la structure à jour', droit: 'referentiel', intro: 'Sites, services, postes, rubriques et correspondance de la paie.',
+    rubriques: [
+      { t: 'Pages de la structure', tab: tab(['Page', 'Contenu'], [
+        ['Sites, Services, Postes', 'Ajouter, renommer, désactiver. Désactiver retire des choix sans effacer l’historique.'],
+        ['Rubriques', 'Les rubriques de paie et la charge à laquelle chacune se rattache.'],
+        ['Correspondance de la paie', 'Dans quelle rubrique chaque colonne du fichier de paie est additionnée.']]),
+        note: 'Ce qui attend une action est signalé à côté du nombre, par exemple « 1 à classer ».' },
+    ] },
+  { id: 'comptes', nom: 'Gérer les comptes', droit: 'users', intro: 'Créer les comptes, choisir ce que chacun voit et peut faire.',
+    rubriques: [
+      { t: 'Modèles de compte', tab: tab(['Modèle', 'Voit', 'Peut'], [
+        ['Lecteur de périmètre', 'Ses services', 'Consulter les rapports'],
+        ['Lecteur global', 'Tout, avec les noms', 'Consulter, voir les fiches individuelles'],
+        ['Administrateur RH', 'Tout', 'Tout, y compris importer, paramétrer et gérer les comptes']]),
+        note: 'Gardez au moins deux comptes Administrateur RH actifs.' },
+      { t: 'Fiche d’un compte', tab: tab(['Élément', 'Rôle'], [
+        ['Adresse, mot de passe', 'Pour les changer, votre propre mot de passe est demandé.'],
+        ['Débloquer la connexion', 'En pied de fiche : rouvre un compte bloqué après trop d’essais.'],
+        ['Montants des petits groupes', 'Effectif sous lequel les montants sont masqués aux comptes sans données nominatives (0 : aucun).']]) },
+    ] },
+  { id: 'questions', nom: 'Questions fréquentes', droit: 'tous', intro: 'Les situations les plus courantes et quoi faire.',
+    rubriques: [
+      { t: 'Questions', tab: tab(['Situation', 'Que faire'], [
+        ['Un mois n’apparaît pas', 'Ses données ne sont pas encore disponibles : la cloche vous préviendra.'],
+        ['Un indicateur affiche « — »', 'La donnée manque pour la période ou les filtres : élargissez-les.'],
+        ['« Sélection trop petite »', 'Le groupe compte trop peu de salariés pour afficher ses montants : élargissez les filtres.'],
+        ['Un onglet ou un service manque', 'Votre compte n’y a pas accès : demandez à l’administrateur RH.'],
+        ['Mon lien a expiré', '« Mot de passe oublié ? » sur l’écran de connexion, ou une nouvelle invitation.']]) },
+    ] },
+]
+const PROFILS = {
+  admin: { nom: 'Administrateur RH', droits: ['tous', 'nominatif', 'saisie', 'referentiel', 'users'], onglets: ['Budget réalisé', 'Graphes', 'Répartition des charges', 'Individuel', 'Administration'], ecrire: 'Écrire au support' },
+  global: { nom: 'Lecteur global', droits: ['tous', 'nominatif'], onglets: ['Budget réalisé', 'Graphes', 'Répartition des charges', 'Individuel'], ecrire: 'Écrire à un administrateur RH' },
+  perimetre: { nom: 'Lecteur de périmètre', droits: ['tous'], onglets: ['Budget réalisé', 'Graphes', 'Répartition des charges'], ecrire: 'Écrire à un administrateur RH' },
+}
+const POUR = { tous: 'Tous les comptes', nominatif: 'Données nominatives', saisie: 'Saisie des données', referentiel: 'Structure', users: 'Comptes' }
+const $ = (id) => document.getElementById(id)
+let profil = 'admin', page = null
+const visibles = () => CHAPITRES.filter((c) => PROFILS[profil].droits.includes(c.droit))
+
+const CHEV = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+const entete = ({ titreHtml, actions = '', sous = '' }) => `<div class="entete"><div class="entete-in entete-bas">
+  <div class="titre-ligne"><div>${titreHtml}</div>${actions ? `<div class="actions">${actions}</div>` : ''}</div>
+  ${sous ? `<p class="sous-titre">${sous}</p>` : ''}</div></div>`
+const imprimer = '<button type="button" class="btn compact" data-imprimer>Imprimer ou enregistrer en PDF</button>'
+
+const rubrique = (r) => `<h3 class="guide-rub">${r.t}</h3>
+  ${r.tab ? `<div class="defile"><table class="dense t-admin t-guide"><thead><tr>${r.tab.cols.map((c) => `<th scope="col">${c}</th>`).join('')}</tr></thead>
+    <tbody>${r.tab.lignes.map((l) => `<tr>${l.map((x, i) => (i ? `<td>${x}</td>` : `<th scope="row">${x}</th>`)).join('')}</tr>`).join('')}</tbody></table></div>` : ''}
+  ${r.etapes ? `<ol class="guide-etapes">${r.etapes.map((e) => `<li>${e}</li>`).join('')}</ol>` : ''}
+  ${r.p ? `<p class="guide-texte">${r.p}</p>` : ''}
+  ${r.note ? `<p class="guide-note">${r.note}</p>` : ''}`
+
+const chapitre = (c, i) => `<section class="guide-chap" id="${c.id}" aria-labelledby="t-${c.id}">
+  <div class="guide-chap-tete"><span class="num" aria-hidden="true">${i + 1}</span><h2 id="t-${c.id}">${c.nom}</h2></div>
+  <p class="sous-titre">${c.intro}</p>${c.rubriques.map(rubrique).join('')}
+  <a href="#haut" class="guide-haut" data-haut>↑ Chapitres</a></section>`
+
+function rendre() {
+  const P = PROFILS[profil], vis = visibles()
+  $('nav').innerHTML = P.onglets.map((o) => `<a href="#">${o}</a>`).join('')
+  $('aide-resume').textContent = `${vis.length} chapitres · à lire ou à imprimer`
+  $('aide-ecrire').textContent = P.ecrire
+  $('entete').innerHTML = entete({ titreHtml: '<h1>Guide utilisateur</h1>', actions: imprimer, sous: `Édition ${P.nom} : seuls les chapitres utiles à votre compte apparaissent.` })
+  $('ecran').innerHTML = `<nav class="bande-structure guide-chapitres" id="haut" aria-label="Chapitres" style="--n:${vis.length}"><span class="lib">Chapitres</span>
+    <ul class="liens-structure">${vis.map((c) => `<li><a href="#${c.id}" data-aller="${c.id}"><b>${c.nom}</b><span class="n">${c.rubriques.length} rubrique${c.rubriques.length > 1 ? 's' : ''}</span><span class="chev" aria-hidden="true">›</span></a></li>`).join('')}</ul></nav>`
+    + vis.map(chapitre).join('')
+  $('impression').innerHTML = `<div class="couverture"><img src="images/cfao_logo.png" alt="CFAO Mobility"><h1>Reporting RH : guide utilisateur</h1>
+    <p>Édition ${P.nom}</p><p>Imprimé le ${new Date().toLocaleDateString('fr-FR')}</p></div>`
+    + vis.map((x) => `<section class="chapitre"><h1>${x.nom}</h1><p class="sous-titre">${x.intro}</p>${x.rubriques.map(rubrique).join('')}</section>`).join('')
+}
+
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-aller]')
+  if (a) { e.preventDefault(); document.getElementById(a.dataset.aller).scrollIntoView({ behavior: 'smooth' }); return }
+  if (e.target.closest('[data-haut]')) { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); return }
+  if (e.target.closest('[data-imprimer]')) window.print()
+})
+document.querySelectorAll('input[name=profil]').forEach((r) => (r.onchange = () => { profil = r.value; rendre() }))
+
+const pop = $('pop-aide'), btn = $('btn-aide')
+const basculer = (o) => { pop.hidden = !o; btn.setAttribute('aria-expanded', String(o)) }
+btn.onclick = (e) => { e.stopPropagation(); basculer(pop.hidden) }
+document.addEventListener('click', (e) => { if (!pop.hidden && !pop.contains(e.target) && e.target !== btn) basculer(false) })
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pop.hidden) { basculer(false); btn.focus() } })
+$('lien-guide').onclick = (e) => { e.preventDefault(); basculer(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+
+rendre()
+</script>
+</body>
+</html>

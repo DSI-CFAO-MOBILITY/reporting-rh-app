@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fonds de page : propositions</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root {
+  --red: #e3001b; --red-deep: #b40015; --navy: #1a1f3c; --navy-2: #2a3157; --navy-3: #3d4470; --ink: #0e1126;
+  --paper: #fff; --paper-2: #fafafa; --paper-3: #f5f5f5; --rule: #e7e7ea; --rule-strong: #cfd0d8;
+  --muted: #6b6f82; --success: #14663a; --success-soft: #e8f5ec; --warning: #8a5a00; --warning-soft: #fff4d6;
+  --data-1: #3b5bdb; --data-1-clair: #dbe4ff;
+  --fs-xs: 12px; --fs-sm: 13px; --fs-md: 14px;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper-2); color: var(--ink); font: 400 var(--fs-md)/1.45 'DM Sans', system-ui, sans-serif; }
+main { max-width: 1400px; margin: 0 auto; padding: 20px 16px 80px; }
+h1.page { margin: 0 0 4px; font-size: 26px; font-weight: 800; color: var(--navy); }
+.consigne { color: var(--muted); margin: 0 0 16px; max-width: 100ch; }
+.consigne b { color: var(--navy); }
+
+/* Commandes */
+.commandes { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 10px 12px; background: var(--paper); border: 1px solid var(--rule); margin-bottom: 16px; position: sticky; top: 0; z-index: 5; }
+.groupe { display: flex; align-items: center; gap: 8px; }
+.groupe > span { font-size: var(--fs-xs); font-weight: 700; color: var(--navy-3); text-transform: uppercase; letter-spacing: .04em; }
+.bascule { display: inline-flex; border: 1px solid var(--rule-strong); border-radius: 8px; overflow: hidden; }
+.bascule button { font: inherit; font-weight: 600; border: 0; background: var(--paper); color: var(--navy); padding: 6px 14px; cursor: pointer; }
+.bascule button + button { border-left: 1px solid var(--rule-strong); }
+.bascule button[aria-pressed=true] { background: var(--navy); color: #fff; }
+.btn { font: inherit; font-weight: 600; border: 1px solid var(--rule-strong); background: var(--paper); color: var(--navy); border-radius: 8px; padding: 6px 14px; cursor: pointer; }
+.btn:hover { background: var(--paper-3); }
+.btn:disabled { opacity: .45; cursor: default; }
+label.case { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+
+/* Comparateur */
+.comparer { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.comparer.tout { grid-template-columns: repeat(3, 1fr); }
+.colonne { min-width: 0; }
+.tete { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; min-height: 34px; }
+.tete select { font: inherit; font-weight: 700; color: var(--navy); border: 1px solid var(--rule-strong); background: var(--paper); padding: 5px 8px; min-width: 0; flex: 1; }
+.tete h2 { flex: 1; margin: 0; font-size: 15px; color: var(--navy); }
+.cadre { position: relative; overflow: hidden; border: 1px solid var(--rule-strong); background: #ddd; }
+.cadre > .app-m { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.fiche { margin-top: 8px; font-size: var(--fs-sm); color: var(--ink); }
+.fiche p { margin: 0 0 6px; }
+.badges { display: flex; flex-wrap: wrap; gap: 6px; }
+.badge { display: inline-flex; gap: 4px; align-items: center; padding: 2px 8px; font-size: var(--fs-xs); font-weight: 600; background: var(--paper-3); color: var(--navy-3); }
+.badge.ok { background: var(--success-soft); color: var(--success); }
+.badge.ko { background: var(--warning-soft); color: var(--warning); }
+.tout .fiche p { display: none; }
+.reco { display: inline-block; padding: 1px 8px; font-size: var(--fs-xs); font-weight: 700; background: var(--red); color: #fff; }
+
+/* Plein écran */
+.plein { position: fixed; inset: 0; z-index: 50; display: none; background: #000; }
+.plein.ouvert { display: block; }
+.plein > .app-m { width: 100%; height: 100%; }
+.plein .fermer { position: absolute; right: 16px; bottom: 16px; z-index: 3; background: var(--navy); color: #fff; border-color: var(--navy); box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+.plein .fermer:hover { background: var(--navy-2); }
+
+/* ============ Application simulée ============ */
+.app-m { --base: var(--paper-3); position: relative; width: 1280px; height: 760px; overflow: hidden; background: var(--base); font-size: var(--fs-md); }
+.app-m .fond { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.app-m .fond::before, .app-m .fond::after { content: ''; position: absolute; }
+.app-m .defile { position: absolute; inset: 0; overflow: auto; }
+.app-m .contenu { position: relative; min-height: 100%; padding-bottom: 40px; }
+.barre { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 22px; height: 56px; padding: 0 24px; background: var(--paper); border-bottom: 1px solid var(--rule); }
+.barre .marque { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--navy); white-space: nowrap; }
+.barre .logo { width: 28px; height: 28px; background: linear-gradient(135deg, var(--navy) 0 55%, var(--red) 55%); }
+.barre nav { display: flex; height: 100%; }
+.barre nav a { position: relative; display: flex; align-items: center; padding: 0 12px; color: var(--navy); font-weight: 500; text-decoration: none; white-space: nowrap; }
+.barre nav a.actif { font-weight: 600; }
+.barre nav a.actif::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 0; height: 3px; background: var(--red); }
+.barre .avatar { margin-left: auto; display: grid; place-items: center; width: 32px; height: 32px; background: var(--navy); color: #fff; font-size: var(--fs-xs); font-weight: 600; }
+.entete { position: relative; z-index: 1; background: var(--paper); border-bottom: 1px solid var(--rule); }
+.entete .in, .corps { max-width: 1120px; margin: 0 auto; padding-left: 24px; padding-right: 24px; }
+.entete .in { padding-top: 18px; padding-bottom: 16px; }
+.entete h1 { margin: 0; font-size: 26px; font-weight: 700; color: var(--navy); }
+.entete p { margin: 2px 0 0; color: var(--muted); }
+.corps { position: relative; z-index: 1; padding-top: 16px; }
+.filtres { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--paper); border: 1px solid var(--rule); margin-bottom: 12px; }
+.filtres .champ { display: inline-flex; gap: 6px; align-items: center; height: 34px; padding: 0 12px; border: 1px solid var(--rule-strong); border-radius: 8px; background: var(--paper); font-size: var(--fs-sm); }
+.filtres .champ i { font-style: normal; color: var(--muted); }
+.filtres .champ b { color: var(--navy); }
+.filtres .btn { margin-left: auto; font-size: var(--fs-sm); }
+.panneau { background: var(--paper); border: 1px solid var(--rule); }
+table.dense { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+table.dense th { height: 35px; padding: 0 12px; text-align: left; font-size: 13px; font-weight: 600; background: var(--navy); color: #fff; white-space: nowrap; }
+table.dense td { height: 35px; padding: 0 12px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+table.dense .n { text-align: right; }
+table.dense tbody tr:nth-child(even) td { background: var(--paper-2); }
+table.dense tr.total td { font-weight: 700; background: #e6eefc !important; }
+.ecart-p { color: var(--success); font-weight: 600; }
+.ecart-n { color: var(--red-deep); font-weight: 600; }
+.note { position: relative; margin: 8px 0 20px; font-size: var(--fs-sm); color: var(--note, var(--muted)); }
+.duo { display: grid; grid-template-columns: 3fr 2fr; gap: 12px; align-items: start; }
+.panneau h2 { margin: 0; padding: 10px 14px; font-size: var(--fs-md); color: var(--navy); border-bottom: 1px solid var(--rule); }
+.histo { display: flex; align-items: flex-end; gap: 14px; height: 150px; padding: 14px 18px 8px; }
+.histo div { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; height: 100%; font-size: var(--fs-xs); color: var(--muted); }
+.histo span { width: 100%; background: var(--data-1); }
+.histo div:last-child span { background: var(--red); }
+
+/* ---------- Propositions (version sobre = état final) ---------- */
+
+/* 1. Bandeau marine : continuité avec la vitrine de connexion */
+.p-bandeau .contenu::before { content: ''; position: absolute; left: 0; right: 0; top: 56px; height: 230px; background: radial-gradient(ellipse 60% 120% at 30% 0%, var(--navy-2) 0%, var(--navy) 75%); }
+.p-bandeau .contenu::after { content: ''; position: absolute; left: 0; right: 0; top: 283px; height: 3px; background: var(--red); transform-origin: 0 50%; }
+.p-bandeau .entete { background: transparent; border-bottom-color: transparent; }
+.p-bandeau .entete h1 { color: #fff; }
+.p-bandeau .entete p { color: #c9cce0; }
+.p-bandeau .fond::before { display: none; }
+
+/* 2. Grille de rapport : papier millimétré, même trame que le plateau de la connexion */
+.p-grille .fond::before { inset: 0; background:
+    repeating-linear-gradient(90deg, transparent 0 55px, rgba(26,31,60,.05) 55px 56px),
+    repeating-linear-gradient(0deg, transparent 0 55px, rgba(26,31,60,.05) 55px 56px);
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 45%, rgba(0,0,0,.35) 100%); mask-image: linear-gradient(180deg, #000 0%, #000 45%, rgba(0,0,0,.35) 100%); }
+.p-grille .fond::after { top: 0; bottom: 0; left: -50%; width: 50%; background: linear-gradient(100deg, transparent, rgba(255,255,255,.85) 50%, transparent); opacity: 0; }
+.p-grille { --note: var(--navy-3); }
+
+/* 3. Halos de marque : deux lueurs très diffuses, marine en haut, rouge en bas */
+.p-halo .fond::before { width: 1100px; height: 900px; left: -300px; top: -380px; background: radial-gradient(closest-side, rgba(42,49,87,.10), rgba(42,49,87,0)); }
+.p-halo .fond::after { width: 1000px; height: 800px; right: -320px; bottom: -420px; background: radial-gradient(closest-side, rgba(227,0,27,.07), rgba(227,0,27,0)); }
+.p-halo { --note: var(--navy-3); }
+
+/* 4. Courbes de tendance : lignes de graphique en filigrane, en bas de page */
+.p-courbes { --base: var(--paper-2); --note: var(--navy-3); }
+.p-courbes .fond svg { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 55%; }
+.p-courbes .fond path.l { fill: none; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.p-courbes .fond path.a { fill: rgba(26,31,60,.03); }
+
+/* 5. Trame de points : fine, s'efface vers le bas à gauche */
+.p-points { --base: var(--paper-2); --note: var(--navy-3); }
+.p-points .fond::before { inset: 0; background: radial-gradient(rgba(26,31,60,.16) 1px, transparent 1.4px) 0 0 / 18px 18px;
+  -webkit-mask-image: radial-gradient(ellipse 85% 75% at 100% 0%, #000 20%, transparent 80%); mask-image: radial-gradient(ellipse 85% 75% at 100% 0%, #000 20%, transparent 80%); }
+.p-points .fond::after { inset: -10%; background: var(--base); opacity: 0; }
+
+/* ---------- Version animée : une seule fois à l'ouverture, tout immobile avant 5 s (WCAG 2.2.2) ---------- */
+.v-anime .p-bandeau .contenu::before { animation: bandeau-lueur 3.2s var(--ease) both; background-size: 160% 100%; }
+.v-anime .p-bandeau .contenu::after { animation: filet .9s .5s var(--ease) both; }
+@keyframes bandeau-lueur { from { background-position: 100% 0; opacity: .6; } to { background-position: 0 0; opacity: 1; } }
+@keyframes filet { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+.v-anime .p-grille .fond::before { animation: apparait 1.6s var(--ease) both; }
+.v-anime .p-grille .fond::after { animation: reflet 2.2s .5s ease-in-out both; }
+@keyframes apparait { from { opacity: 0; transform: scale(1.03); } to { opacity: 1; transform: none; } }
+@keyframes reflet { 0% { opacity: 0; transform: translateX(0); } 15% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; transform: translateX(400%); } }
+
+.v-anime .p-halo .fond::before { animation: halo-a 4.5s var(--ease) both; }
+.v-anime .p-halo .fond::after { animation: halo-b 4.5s var(--ease) both; }
+@keyframes halo-a { from { opacity: 0; transform: translate(-120px, -80px) scale(.85); } to { opacity: 1; transform: none; } }
+@keyframes halo-b { from { opacity: 0; transform: translate(120px, 90px) scale(.85); } to { opacity: 1; transform: none; } }
+
+.v-anime .p-courbes .fond path.l { stroke-dasharray: 1; animation: trace 2.4s var(--ease) both; }
+.v-anime .p-courbes .fond path.l:nth-of-type(2) { animation-delay: .25s; }
+.v-anime .p-courbes .fond path.l:nth-of-type(3) { animation-delay: .5s; }
+.v-anime .p-courbes .fond path.a { animation: apparait 1.2s 1.6s ease both; }
+@keyframes trace { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+
+.v-anime .p-points .fond::before { animation: apparait 1.2s ease both; }
+.v-anime .p-points .fond::after { animation: devoile 2s .2s var(--ease) both; background: linear-gradient(225deg, transparent 0%, var(--base) 25%); }
+@keyframes devoile { from { opacity: 1; transform: translate(0, 0); } to { opacity: 1; transform: translate(-100%, 100%); } }
+
+/* Réduction des animations : état final direct (système ou simulation) */
+.rm .fond::before, .rm .fond::after, .rm .fond path, .rm .contenu::before, .rm .contenu::after { animation: none !important; }
+.rm .p-points .fond::after { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .fond::before, .fond::after, .fond path, .contenu::before, .contenu::after { animation: none !important; }
+  .p-points .fond::after { opacity: 0; }
+}
+
+/* Étude */
+.etude { margin-top: 36px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px 28px; }
+.etude section { background: var(--paper); border: 1px solid var(--rule); padding: 16px 20px; }
+.etude section.large { grid-column: 1 / -1; }
+.etude h2 { margin: 0 0 10px; font-size: 17px; color: var(--navy); }
+.etude ul { margin: 0; padding-left: 18px; }
+.etude li { margin-bottom: 6px; }
+.etude table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.etude th { text-align: left; background: var(--navy); color: #fff; padding: 8px 10px; font-weight: 600; }
+.etude td { padding: 8px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+.etude tr.choisi td { background: #e6eefc; }
+</style>
+</head>
+<body>
+<main>
+  <h1 class="page">Fonds de page des écrans connectés</h1>
+  <p class="consigne">Cinq propositions à comparer avec le fond actuel, sur une vraie page de reporting. <b>Sobre</b> : le fond immobile. <b>Animée</b> : le fond s'installe une seule fois à l'ouverture de la session, puis ne bouge plus. Les tableaux restent toujours sur fond blanc. Cliquez sur <b>Plein écran</b> pour juger à taille réelle, et faites défiler la page dans chaque cadre.</p>
+
+  <div class="commandes" role="group" aria-label="Réglages de la comparaison">
+    <div class="groupe"><span>Version</span>
+      <div class="bascule" id="version"><button type="button" data-v="sobre" aria-pressed="true">Sobre</button><button type="button" data-v="anime" aria-pressed="false">Animée</button></div>
+    </div>
+    <div class="groupe"><span>Affichage</span>
+      <div class="bascule" id="affichage"><button type="button" data-a="duo" aria-pressed="true">Côte à côte</button><button type="button" data-a="tout" aria-pressed="false">Tout voir</button></div>
+    </div>
+    <button type="button" class="btn" id="rejouer" disabled>Rejouer l'animation</button>
+    <label class="case"><input type="checkbox" id="rm"> Simuler « réduire les animations »</label>
+  </div>
+
+  <div class="comparer" id="comparer"></div>
+
+  <div class="etude">
+    <section>
+      <h2>Ce que disent les normes</h2>
+      <ul>
+        <li><b>Contraste (WCAG 2.2, critère 1.4.3).</b> Tout texte doit atteindre 4,5:1 sur ce qu'il y a derrière lui. Le gris actuel laisse au texte gris secondaire 4,56:1 : aucune marge. Dès qu'un motif assombrit le fond, même un peu, le texte posé dessus doit passer en marine.</li>
+        <li><b>Mouvement (critère 2.2.2).</b> Une animation qui démarre seule doit s'arrêter avant 5 secondes, sinon il faut un bouton pour la mettre en pause. Chaque version animée joue une seule fois, en 4,5 secondes au plus, puis le fond reste fixe.</li>
+        <li><b>Réduction des animations (critère 2.3.3, réglage du système).</b> Si l'utilisateur a demandé moins d'animations sur son poste, le fond s'affiche directement dans son état final. La case en haut de page le simule.</li>
+        <li><b>Décor muet.</b> Le fond est purement décoratif : il n'est pas lu par les lecteurs d'écran et ne porte aucune information.</li>
+      </ul>
+    </section>
+    <section>
+      <h2>Lisibilité et performance</h2>
+      <ul>
+        <li><b>Les chiffres restent sur du blanc.</b> Un motif derrière un tableau gêne la lecture des lignes. Le décor n'apparaît que dans les marges, sous les tableaux courts et sur les pages vides.</li>
+        <li><b>Pratique des grands systèmes.</b> IBM Carbon, Microsoft Fluent et Material 3 posent leurs tableaux de bord sur un gris neutre et uni. L'identité vient d'un détail : un bandeau, un filet, un motif très léger, rarement d'une photo.</li>
+        <li><b>Rien à télécharger.</b> Toutes les propositions sont en CSS, ou en SVG de moins de 1 Ko. Pas de photo ni de vidéo.</li>
+        <li><b>Défilement fluide.</b> Le fond est un calque fixe placé derrière la page. Il n'est pas redessiné à chaque défilement, contrairement à une image en <code>background-attachment: fixed</code>. Les animations ne déplacent ou n'estompent que ce calque.</li>
+      </ul>
+    </section>
+    <section class="large">
+      <h2>Comparaison et recommandation</h2>
+      <table>
+        <thead><tr><th>Proposition</th><th>Identité</th><th>Calme autour des tableaux</th><th>Lien avec la connexion</th><th>Remarque</th></tr></thead>
+        <tbody id="tableau-etude"></tbody>
+      </table>
+      <p style="margin:12px 0 0"><b>Ma recommandation : la grille de rapport.</b> En version sobre par défaut, et en version animée si vous voulez un peu de vie : la grille apparaît une fois à la connexion et ne rejoue pas à chaque changement d'onglet, puisque le fond reste en place sous le fondu des pages. Elle reprend la trame du plateau de la page de connexion, rappelle le papier millimétré et les feuilles de calcul, et reste invisible derrière les tableaux. Deuxième choix : les halos de marque, encore plus discrets.</p>
+    </section>
+  </div>
+</main>
+
+<div class="plein" id="plein" role="dialog" aria-modal="true" aria-label="Aperçu en plein écran">
+  <button type="button" class="btn fermer" id="fermer">Fermer le plein écran (Échap)</button>
+</div>
+
+<template id="modele-app">
+  <div class="app-m">
+    <div class="fond" aria-hidden="true"></div>
+    <div class="defile">
+      <div class="contenu">
+        <header class="barre">
+          <span class="marque"><span class="logo"></span>Reporting RH</span>
+          <nav><a href="#">Accueil</a><a href="#" class="actif">Budget réalisé</a><a href="#">Contrôle de la paie</a><a href="#">Effectifs</a><a href="#">Graphes</a><a href="#">Administration</a></nav>
+          <span class="avatar">RH</span>
+        </header>
+        <section class="entete"><div class="in">
+          <h1>Budget réalisé</h1>
+          <p>Écarts entre le budget et la paie réelle, poste par poste.</p>
+        </div></section>
+        <div class="corps">
+          <div class="filtres">
+            <span class="champ"><i>Année</i><b>2026</b></span>
+            <span class="champ"><i>Mois</i><b>Novembre</b></span>
+            <span class="champ"><i>Entité</i><b>Toutes</b></span>
+            <button type="button" class="btn">Exporter</button>
+          </div>
+          <div class="panneau">
+            <table class="dense">
+              <thead><tr><th>Poste</th><th class="n">Budget</th><th class="n">Réalisé</th><th class="n">Écart</th><th class="n">Écart %</th><th class="n">Cumul annuel</th></tr></thead>
+              <tbody>
+                <tr><td>Salaires de base</td><td class="n">412 500 000</td><td class="n">405 180 000</td><td class="n ecart-p">−7 320 000</td><td class="n">−1,8 %</td><td class="n">4 470 200 000</td></tr>
+                <tr><td>Primes et gratifications</td><td class="n">58 000 000</td><td class="n">63 450 000</td><td class="n ecart-n">+5 450 000</td><td class="n">+9,4 %</td><td class="n">642 900 000</td></tr>
+                <tr><td>Heures supplémentaires</td><td class="n">12 400 000</td><td class="n">14 980 000</td><td class="n ecart-n">+2 580 000</td><td class="n">+20,8 %</td><td class="n">151 300 000</td></tr>
+                <tr><td>Avantages en nature</td><td class="n">21 000 000</td><td class="n">20 640 000</td><td class="n ecart-p">−360 000</td><td class="n">−1,7 %</td><td class="n">228 700 000</td></tr>
+                <tr><td>Charges sociales patronales</td><td class="n">96 800 000</td><td class="n">95 210 000</td><td class="n ecart-p">−1 590 000</td><td class="n">−1,6 %</td><td class="n">1 049 600 000</td></tr>
+                <tr><td>Indemnités de fin de contrat</td><td class="n">8 000 000</td><td class="n">3 200 000</td><td class="n ecart-p">−4 800 000</td><td class="n">−60,0 %</td><td class="n">71 400 000</td></tr>
+                <tr class="total"><td>Total masse salariale</td><td class="n">608 700 000</td><td class="n">602 660 000</td><td class="n">−6 040 000</td><td class="n">−1,0 %</td><td class="n">6 614 100 000</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="note">Paie de novembre 2026, importée le 3 décembre. Montants en francs CFA.</p>
+          <div class="duo">
+            <div class="panneau"><h2>Masse salariale des six derniers mois</h2>
+              <div class="histo">
+                <div><span style="height:62%"></span>Juin</div><div><span style="height:66%"></span>Juil.</div><div><span style="height:64%"></span>Août</div>
+                <div><span style="height:70%"></span>Sept.</div><div><span style="height:73%"></span>Oct.</div><div><span style="height:78%"></span>Nov.</div>
+              </div>
+            </div>
+            <div class="panneau"><h2>Effectifs par entité</h2>
+              <table class="dense"><tbody>
+                <tr><td>Siège</td><td class="n">184</td></tr><tr><td>Atelier Nord</td><td class="n">96</td></tr>
+                <tr><td>Agences</td><td class="n">143</td></tr><tr><td>Logistique</td><td class="n">71</td></tr>
+              </tbody></table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script>
+const COURBES = `<svg viewBox="0 0 1000 300" preserveAspectRatio="none">
+  <path class="a" d="M0 300 L0 210 C120 190 200 230 320 180 S520 120 640 140 S860 70 1000 60 L1000 300 Z"/>
+  <path class="l" pathLength="1" stroke="rgba(26,31,60,.12)" d="M0 210 C120 190 200 230 320 180 S520 120 640 140 S860 70 1000 60"/>
+  <path class="l" pathLength="1" stroke="rgba(26,31,60,.07)" d="M0 250 C140 240 240 260 360 225 S560 190 700 200 S880 150 1000 140"/>
+  <path class="l" pathLength="1" stroke="rgba(227,0,27,.10)" d="M0 270 C160 262 260 270 400 250 S600 235 720 238 S900 205 1000 200"/>
+</svg>`;
+
+/* fondSombre : pixel le plus foncé du fond sous un texte posé dessus ; note : couleur du texte posé sur le fond */
+const PROPS = [
+  { id: 'actuel', nom: 'Actuel : gris uni', fondSombre: '#f5f5f5', note: '#6b6f82', poids: 'CSS, 0 Ko', anime: false,
+    texte: 'Le fond d’aujourd’hui (#f5f5f5). Neutre et calme, mais sans aucune identité.',
+    etude: ['Aucune', 'Excellent', 'Aucun', 'Point de départ. Le texte gris posé dessus est juste à la limite (4,56:1).'] },
+  { id: 'bandeau', nom: 'Bandeau marine', fondSombre: '#f5f5f5', note: '#6b6f82', poids: 'CSS, 0 Ko', anime: true,
+    texte: 'Un bandeau marine derrière le titre, comme le panneau de droite de la connexion. Le contenu le chevauche.',
+    etude: ['Forte', 'Bon', 'Fort (même dégradé)', 'Change l’en-tête commun des pages, décidé le 14/12 (fond blanc et filet). À écarter sauf si vous voulez rouvrir ce choix.'] },
+  { id: 'grille', nom: 'Grille de rapport', fondSombre: '#eaeaec', note: '#3d4470', poids: 'CSS, 0 Ko', anime: true, reco: true,
+    texte: 'Une trame de 56 px très claire, la même que le plateau de la connexion. Elle s’estompe vers le bas.',
+    etude: ['Moyenne, liée au métier', 'Très bon', 'Fort (même trame)', 'Évoque le papier millimétré et la feuille de calcul. Texte posé dessus en marine.'] },
+  { id: 'halo', nom: 'Halos de marque', fondSombre: '#e8e8ea', note: '#3d4470', poids: 'CSS, 0 Ko', anime: true,
+    texte: 'Deux lueurs très diffuses : marine en haut à gauche, rouge en bas à droite. Moderne et très discret.',
+    etude: ['Moyenne', 'Excellent', 'Moyen (couleurs)', 'Le plus discret après le gris uni. Presque invisible sur un écran mal réglé.'] },
+  { id: 'courbes', nom: 'Courbes de tendance', fondSombre: '#e4e4e6', note: '#3d4470', poids: 'SVG, < 1 Ko', anime: true,
+    texte: 'Des courbes de graphique en filigrane, en bas de page. Elles parlent de reporting sans un mot.',
+    etude: ['Forte, liée au métier', 'Bon', 'Moyen', 'Plus illustratif. Les courbes passent sous les panneaux du bas, ce qui peut sembler chargé sur les pages longues.'] },
+  { id: 'points', nom: 'Trame de points', fondSombre: '#dbdbdf', note: '#3d4470', poids: 'CSS, 0 Ko', anime: true,
+    texte: 'Une trame de points fins dans le coin haut droit. Style des outils logiciels récents.',
+    etude: ['Moyenne', 'Bon', 'Faible', 'À la mode dans les logiciels récents, mais sans lien avec les RH ni avec la connexion.'] },
+];
+
+/* Contraste WCAG */
+const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16) / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + .05) / (y + .05); };
+const fmt = r => r.toFixed(2).replace('.', ',') + ':1';
+
+const etat = { version: 'sobre', affichage: 'duo', gauche: 'actuel', droite: 'grille' };
+const modele = document.getElementById('modele-app');
+const comparer = document.getElementById('comparer');
+
+function creerApp(p) {
+  const app = modele.content.firstElementChild.cloneNode(true);
+  app.classList.add('p-' + p.id);
+  if (p.id === 'courbes') app.querySelector('.fond').innerHTML = COURBES;
+  return app;
+}
+
+function fiche(p) {
+  const rNote = ratio(p.note, p.fondSombre), rGris = ratio('#6b6f82', p.fondSombre);
+  const noteGris = p.note === '#6b6f82';
+  return `<div class="fiche"><p>${p.texte}</p><div class="badges">
+    <span class="badge ${rNote >= 4.5 ? 'ok' : 'ko'}">Texte posé sur le fond : ${fmt(rNote)} ${rNote >= 4.5 ? '✓' : '✗'} (min. 4,5:1)</span>
+    ${noteGris ? '' : `<span class="badge ${rGris >= 4.5 ? 'ok' : 'ko'}" title="Pourquoi le texte passe en marine">en gris : ${fmt(rGris)}</span>`}
+    <span class="badge">${p.poids}</span>
+    <span class="badge">${p.anime ? 'Animation unique, < 5 s' : 'Pas de version animée'}</span>
+  </div></div>`;
+}
+
+function colonne(p, cote) {
+  const col = document.createElement('div');
+  col.className = 'colonne';
+  const titre = cote
+    ? `<select aria-label="Proposition ${cote === 'gauche' ? 'de gauche' : 'de droite'}">${PROPS.map(q => `<option value="${q.id}" ${q.id === p.id ? 'selected' : ''}>${q.nom}</option>`).join('')}</select>`
+    : `<h2>${p.nom}</h2>`;
+  col.innerHTML = `<div class="tete">${titre}${p.reco ? '<span class="reco">Recommandé</span>' : ''}<button type="button" class="btn plein-btn">Plein écran</button></div><div class="cadre"></div>${fiche(p)}`;
+  col.querySelector('.cadre').appendChild(creerApp(p));
+  col.querySelector('.plein-btn').onclick = () => ouvrirPlein(p);
+  if (cote) col.querySelector('select').onchange = e => { etat[cote] = e.target.value; rendre(); };
+  return col;
+}
+
+const ro = new ResizeObserver(entrees => entrees.forEach(({ target }) => {
+  const k = target.clientWidth / 1280;
+  target.style.height = 760 * k + 'px';
+  target.firstElementChild.style.transform = `scale(${k})`;
+}));
+
+function rendre() {
+  ro.disconnect();
+  comparer.innerHTML = '';
+  comparer.classList.toggle('tout', etat.affichage === 'tout');
+  const liste = etat.affichage === 'tout'
+    ? PROPS.map(p => colonne(p))
+    : [colonne(PROPS.find(p => p.id === etat.gauche), 'gauche'), colonne(PROPS.find(p => p.id === etat.droite), 'droite')];
+  liste.forEach(c => { comparer.appendChild(c); ro.observe(c.querySelector('.cadre')); });
+}
+
+function rejouer() {
+  document.body.classList.remove('v-anime');
+  void document.body.offsetWidth;
+  if (etat.version === 'anime') document.body.classList.add('v-anime');
+}
+
+function bascule(id, attr, cle, apres) {
+  const g = document.getElementById(id);
+  g.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    g.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
+    etat[cle] = b.dataset[attr];
+    apres();
+  });
+}
+bascule('version', 'v', 'version', () => { document.getElementById('rejouer').disabled = etat.version !== 'anime'; rejouer(); });
+bascule('affichage', 'a', 'affichage', () => { rendre(); rejouer(); });
+document.getElementById('rejouer').onclick = rejouer;
+document.getElementById('rm').onchange = e => document.body.classList.toggle('rm', e.target.checked);
+
+/* Plein écran */
+const plein = document.getElementById('plein');
+let retour = null;
+function ouvrirPlein(p) {
+  retour = document.activeElement;
+  plein.querySelector('.app-m')?.remove();
+  plein.prepend(creerApp(p));
+  plein.classList.add('ouvert');
+  document.getElementById('fermer').focus();
+}
+function fermerPlein() { plein.classList.remove('ouvert'); plein.querySelector('.app-m')?.remove(); retour?.focus(); }
+document.getElementById('fermer').onclick = fermerPlein;
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && plein.classList.contains('ouvert')) fermerPlein(); });
+
+document.getElementById('tableau-etude').innerHTML = PROPS.map(p =>
+  `<tr class="${p.reco ? 'choisi' : ''}"><td><b>${p.nom}</b></td>${p.etude.map(c => `<td>${c}</td>`).join('')}</tr>`).join('');
+
+rendre();
+</script>
+</body>
+</html>

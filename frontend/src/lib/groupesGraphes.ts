@@ -1,6 +1,6 @@
 /** Graphiques de la page Graphes, présentés par groupes de 4 au plus. Logique pure (pas d'affichage). */
 
-export interface InfoGraphe {
+interface InfoGraphe {
   id: string
   titre: string
   /** Nom court, pour la description d'un groupe en une ligne. */

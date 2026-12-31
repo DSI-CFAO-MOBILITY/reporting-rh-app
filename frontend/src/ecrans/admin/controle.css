@@ -1,0 +1,83 @@
+/* « Contrôler la paie » : repris tel quel de la maquette refonte-interface (CSS l.818-889), plus les points en attente. */
+.bande-ctrl a { cursor: pointer; }
+.bande-ctrl a[aria-current] { box-shadow: inset 0 -3px 0 var(--navy); }
+.bande.bande-ctrl .b-val { font-size: var(--fs-sm); }
+/* Six cartes sans barre de défilement : colonnes à la largeur de leur nom tant qu'il y a la place ;
+   sinon les plus longues passent leur nom sur deux lignes (choix utilisateur du 20/12). */
+.bande.bande-ctrl { grid-template-columns: repeat(var(--nb, 6), auto); }
+.bande.bande-ctrl .b-nom { white-space: normal; }
+.bande.bande-ctrl a { justify-content: space-between; } /* état de chaque groupe sur la même ligne */
+.ctrl-aide { margin: -4px 0 12px; color: var(--muted); }
+.ctrl-liste { list-style: none; margin: 0; padding: 0; border: 1px solid var(--rule); background: var(--paper); }
+.ctrl-pt + .ctrl-pt { border-top: 1px solid var(--rule); }
+.ctrl-ligne { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 8px 14px; border: 0; background: none; color: var(--navy); font: inherit; text-align: left; cursor: pointer; }
+.ctrl-ligne:hover { background: var(--surface-hover); }
+.ctrl-ligne:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
+.ctrl-ligne .pastille { position: static; flex: none; min-width: 0; width: 8px; height: 8px; padding: 0; box-shadow: none; } /* maquette : pastille dans la ligne (la règle socle la sortait du flux) */
+.pastille.err { background: var(--error); }
+.pastille.att { background: var(--warning); }
+.ctrl-phrase { flex: 1; min-width: 0; }
+.ctrl-lignes { flex: none; color: var(--muted); font-size: var(--fs-sm); }
+.ctrl-ligne .chev { flex: none; color: var(--muted); transition: transform var(--dur-fast) var(--ease); }
+.ctrl-ligne[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.ctrl-pt.ouvert .ctrl-ligne { font-weight: 600; }
+.ctrl-detail { padding: 4px 14px 14px 34px; }
+.ctrl-detail > .btn.lien { margin: 4px 0 0; }
+.t-extrait td.cause { outline: 2px solid var(--error); outline-offset: -2px; }
+.t-extrait td.cause.vide { outline-style: dashed; }
+.ctrl-hors { margin: 0 0 8px; }
+.ctrl-detail .pied-actions { margin-top: 8px; }
+.ctrl-pt.fait { background: var(--success-soft); }
+.ctrl-fait { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 14px; color: var(--success); }
+.ctrl-fait > span:nth-child(2) { flex: 1; }
+.ctrl-coche { flex: none; width: 8px; font-weight: 600; }
+.ctrl-vide { margin: 0; padding: 12px 14px; border: 1px solid var(--rule); background: var(--paper); }
+.ctrl-suite { margin-top: 12px; }
+/* Proposition du 18/12 : réponses en cartes de choix égales, champ dans la carte, portée en pied ; aperçu du résultat + Appliquer
+   sur une même ligne ; fin de groupe en carte « Groupe suivant » (langage de la carte KPI : filet marine, ombre, chevron). */
+.ctrl-choix { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 12px; margin: 14px 0 0; padding: 0; border: 0; min-width: 0; }
+.ctrl-choix legend { grid-column: 1 / -1; margin-bottom: 8px; padding: 0; color: var(--navy-2); font-size: var(--fs-sm); font-weight: 600; }
+.choix { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 12px 14px; border: 1px solid var(--rule-strong); background: var(--paper); color: var(--navy); cursor: pointer; transition: border-color var(--duree-courte) var(--courbe-standard), box-shadow var(--duree-courte) var(--courbe-standard), background-color var(--duree-courte) var(--courbe-standard); }
+.choix:hover { border-color: var(--navy-3); }
+.choix.coche { border-color: var(--navy); background: var(--paper-2); box-shadow: inset 3px 0 0 var(--navy); }
+.choix:has(input[type="radio"]:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ch-tete { display: flex; align-items: flex-start; gap: 10px; font-weight: 600; line-height: 1.35; }
+.ch-tete input { flex: none; width: 16px; height: 16px; margin: 1px 0 0; accent-color: var(--navy); }
+.choix { gap: 6px; padding: 10px 14px; }
+.choix > .ch-portee { margin-left: 26px; }
+.ch-champ { box-sizing: border-box; flex: 0 0 280px; width: 280px; min-height: 36px; padding: 0 10px; border: 1px solid var(--rule-strong); border-radius: 0; background-color: var(--paper); font: inherit; color: var(--navy); }
+select.ch-champ { appearance: none; padding-right: 32px; cursor: pointer; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23131736' stroke-width='1.5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; }
+.ch-champ:hover { border-color: var(--navy-3); }
+.ch-champ:focus-visible { outline: 2px solid var(--focus); outline-offset: -1px; }
+.ch-champ::placeholder { color: var(--muted); }
+.ch-portee { display: flex; align-items: center; gap: 8px; margin-top: auto; color: var(--muted); font-size: var(--fs-sm); }
+.ch-portee::before { content: ''; flex: none; width: 6px; height: 6px; background: var(--rule-strong); }
+.ch-portee.retenu::before { background: var(--navy); }
+.ctrl-pied { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--rule); }
+.ctrl-apercu { flex: 1 1 320px; margin: 0; color: var(--muted); }
+.ctrl-apercu.pret { color: var(--navy); }
+.ctrl-suivant { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin-top: 16px; border: 1px solid var(--rule); background: var(--paper); }
+.cs-fait { display: flex; align-items: center; gap: 12px; padding: 14px 16px; background: var(--success-soft); color: var(--success); }
+.cs-coche { display: grid; place-items: center; flex: none; width: 28px; height: 28px; background: var(--success); color: #fff; font-weight: 600; }
+.cs-fait b, .cs-aller .cs-nom { display: block; color: var(--navy); font-weight: 600; }
+.cs-fait small, .cs-sur { display: block; color: var(--muted); font-size: var(--fs-sm); }
+.cs-aller { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; padding: 12px 16px; border: 0; border-left: 1px solid var(--rule); background: var(--paper); color: var(--navy); font: inherit; text-align: left; cursor: pointer; transition: box-shadow var(--duree-courte) var(--courbe-standard), background-color var(--duree-courte) var(--courbe-standard); }
+.cs-aller > :not(.cs-btn) { grid-column: 1; }
+.cs-aller > .cs-btn { grid-column: 2; grid-row: 1 / span 3; display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px; border: 1px solid var(--navy); border-radius: 8px; font-weight: 600; }
+.cs-aller .chevron { font-size: 18px; line-height: 1; transition: transform var(--duree-courte) var(--courbe-sortie); }
+.cs-aller .cs-val { font-size: var(--fs-sm); }
+.cs-aller:hover, .cs-aller:focus-visible { background: var(--surface-hover); box-shadow: inset 3px 0 0 var(--navy), 0 4px 12px rgba(19, 23, 54, .08); }
+.cs-aller:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.cs-aller:hover .chevron, .cs-aller:focus-visible .chevron { transform: translateX(4px); transition: transform var(--duree-moyenne) var(--courbe-ressort); }
+.cs-aller.fin { background: var(--red); color: #fff; }
+.cs-aller.fin :is(.cs-nom, .cs-sur, .chevron) { color: #fff; }
+.cs-aller.fin > .cs-btn { border-color: #fff; }
+.cs-aller.fin:hover, .cs-aller.fin:focus-visible { background: var(--red-deep); }
+@media (max-width: 760px) { .ctrl-choix, .ctrl-suivant { grid-template-columns: 1fr; } .cs-aller { border-left: 0; border-top: 1px solid var(--rule); } }
+@media (prefers-reduced-motion: reduce) { .choix, .cs-aller, .cs-aller .chevron { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .ctrl-ligne .chev { transition: none; } }
+/* Point en attente d'un point en amont (étude anomalies-paie §5) : grisé, sans réponse possible. */
+.pastille.gris { background: var(--rule-strong); }
+.ctrl-pt.attente .ctrl-phrase { color: var(--muted); }
+.ctrl-attente { margin: 8px 0 0; color: var(--muted); }
+.ctrl-plus { margin: 4px 0 0; }

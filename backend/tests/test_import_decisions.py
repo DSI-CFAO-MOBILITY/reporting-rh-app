@@ -96,16 +96,24 @@ def test_mutation_propose_la_valeur_enregistree_puis_acceptee(make_client):
     lot = up(c, [ligne(MOIS="Février", Service="Pneumatique")]).json()
     mut = [a for a in c.get(f"{API}/imports/{lot['id']}/anomalies").json() if a["code"] == "MUTATION"]
     assert [(a["ligne"], a["colonne"]) for a in mut] == [(2, "Service")]
-    assert mut[0]["proposition"] == {"valeur": "SAV PL", "periode": "janvier 2026"}
+    assert mut[0]["proposition"] == {"valeur": "SAV PL", "periode": "janvier 2026", "mois": "février 2026"}
     sim = c.post(f"{API}/imports/{lot['id']}/decisions", json={"ignores": ["2|Service"], "simuler": True})
     assert not any(a["code"] == "MUTATION" for a in sim.json()["anomalies"])
+    # Autre valeur choisie dans la liste, point accepté dans le même envoi : on croit l'utilisateur, pas de
+    # nouvelle mutation (SAV PL → valeur choisie) sur la cellule.
+    sim = c.post(f"{API}/imports/{lot['id']}/decisions",
+                 json={"lignes": {"2": {"Service": "Commerce Pièces"}}, "ignores": ["2|Service"], "simuler": True})
+    assert not any(a["code"] == "MUTATION" for a in sim.json()["anomalies"])
+    sim = c.post(f"{API}/imports/{lot['id']}/decisions",
+                 json={"lignes": {"2": {"Service": "Commerce Pièces"}}, "simuler": True})
+    assert any(a["code"] == "MUTATION" for a in sim.json()["anomalies"])
 
 
 def test_mutation_dans_le_fichier_propose_le_mois_precedent_du_fichier(make_client):
     c = make_client(ADMIN)
     lot = up(c, [ligne(), ligne(MOIS="Février", Service="Pneumatique")]).json()
     mut = [a for a in c.get(f"{API}/imports/{lot['id']}/anomalies").json() if a["code"] == "MUTATION"]
-    assert [(a["ligne"], a["proposition"]) for a in mut] == [(3, {"valeur": "SAV PL", "periode": "janvier 2026"})]
+    assert [(a["ligne"], a["proposition"]) for a in mut] == [(3, {"valeur": "SAV PL", "periode": "janvier 2026", "mois": "février 2026"})]
 
 
 def test_valeur_manquante_sans_historique_pas_de_proposition(make_client):
@@ -299,6 +307,17 @@ def test_composante_corrigee_le_brut_reel_suit(make_client):
     assert c.get(f"{API}/imports/{lot['id']}/lignes/2").json()["brut"]["Brut Réel"] == "1200"
 
 
+def test_brut_reel_qui_suit_garde_son_point_ignore(make_client, db):
+    from app.models.imports import LotImport
+    c = make_client(ADMIN)
+    lot = up(c, [ligne(**{"Salaire brut garantie": 1000, "Bonus": 2000, "Brut Réel": 3000})]).json()
+    u = f"{API}/imports/{lot['id']}/decisions"
+    c.post(u, json={"ignores": ["2|Brut Réel"]})
+    assert c.post(u, json={"lignes": {"2": {"Bonus": "200"}}}).status_code == 200
+    db.expire_all()
+    assert "2|Brut Réel" in db.get(LotImport, lot["id"]).feuille["ignores"]
+
+
 def test_brut_reel_deja_faux_n_est_pas_recalcule(make_client):
     c = make_client(ADMIN)
     lot = up(c, [ligne(**{"Salaire brut garantie": 1000, "Bonus": 200, "Brut Réel": 5000})]).json()
@@ -346,3 +365,31 @@ def test_rattacher_une_valeur_inconnue_a_une_valeur_connue(make_client, db):
     site = db.scalar(select(Site).where(Site.libelle == "Douala"))
     assert db.scalar(select(RefAlias.cible_id).where(RefAlias.alias_norm == "dla")) == site.id
     assert up(c, [ligne(Site="Dla", MATRICULE="E9")]).json()["statut"] == "pret"
+
+
+def test_decisions_renvoient_leurs_ordres_et_annuler_ne_defait_que_ceux_la(make_client):
+    c = make_client(ADMIN)
+    lot = up(c, [ligne(Site="Kribi"), ligne(MATRICULE="E2", Poste=None)]).json()
+    u, j = f"{API}/imports/{lot['id']}/decisions", f"{API}/imports/{lot['id']}/modifications"
+    a = c.post(u, json={"ajouts": [{"dimension": "site", "valeur": "Kribi", "type_site": "agence"}]})
+    assert a.status_code == 200, a.text
+    # réponse d'un autre point (ou d'un autre administrateur) enregistrée entre-temps
+    b = c.post(u, json={"ignores": ["3|Poste"], "lignes": {"2": {"Poste": "Chef"}}})
+    oa, ob = a.json()["ordres"], b.json()["ordres"]
+    types = {m["ordre"]: m["type"] for m in c.get(j).json()}
+    assert [types[o] for o in oa] == ["ajout"] and sorted(types[o] for o in ob) == ["correction", "ignore"]
+    assert not set(oa) & set(ob)
+    for o in sorted(oa, reverse=True):
+        assert c.post(f"{API}/imports/{lot['id']}/modifications/{o}/annuler").status_code == 200
+    actives = {m["ordre"] for m in c.get(j).json() if m["active"]}
+    assert set(ob) <= actives and not set(oa) & actives
+
+
+def test_rattachement_hors_des_ordres_annulables(make_client):
+    c = make_client(ADMIN)
+    lot = up(c, [ligne(Site="Kribi")]).json()
+    r = c.post(f"{API}/imports/{lot['id']}/decisions",
+               json={"alias": [{"dimension": "site", "valeur": "Kribi", "cible": "Douala"}], "lignes": {"2": {"Site": "Douala"}}})
+    assert r.status_code == 200, r.text
+    types = {m["ordre"]: m["type"] for m in c.get(f"{API}/imports/{lot['id']}/modifications").json()}
+    assert [types[o] for o in r.json()["ordres"]] == ["correction"] and "rattachement" in types.values()

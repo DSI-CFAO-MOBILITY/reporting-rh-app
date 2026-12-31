@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     # Journal d'audit (30-g) : durée de conservation en jours (D-S5). 0 : tout est gardé ;
     # en PostgreSQL, un déclencheur refuse toute modification et toute suppression plus récente.
     AUDIT_CONSERVATION_JOURS: int = 0
+    # Originaux des fichiers de paie et journal des lots terminés (I4) : durée de conservation en
+    # jours. 0 : tout est gardé ; plancher 365 jours ; la base refuse toute suppression plus
+    # récente.
+    ORIGINAUX_CONSERVATION_JOURS: int = 0
     ALERTE_ECHECS_CONNEXION: int = 20  # alerte aux administrateurs à partir de ce nombre d'échecs
     # Longueur minimale des nouveaux mots de passe (30-e, D-S2), plancher 8 ; les comptes existants
     # ne sont pas forcés, la règle s'applique au prochain changement.
@@ -60,19 +64,36 @@ class Settings(BaseSettings):
     SMTP_PASSWORD: str = ""
     SMTP_FROM: str = ""
     SMTP_TLS: bool = True
+    # Recette : seules adresses (virgules) autorisées à recevoir un e-mail. Vide : aucune limite.
+    MAIL_DESTINATAIRES_AUTORISES: str = ""
+    # Adresse(s) du support applicatif (virgules) : menu Aide et copies anonymisées. Vide : aucune.
+    SUPPORT_EMAIL: str = ""
+    # Boîte commune RH proposée aux autres utilisateurs dans le menu Aide. Vide : les adresses
+    # des administrateurs RH actifs (ceux qui importent la paie) sont données à la place.
+    AIDE_RH_EMAIL: str = ""
 
-    # Dossier où la paie dépose BrutFinalMMAA.csv ; importés rangés dans importes/. Vide : coupé.
+    # Dossier où la paie dépose BrutFinalMMAA.csv (chaque fichier reçu est rangé en base puis
+    # retiré). Vide : surveillance coupée.
     IMPORT_DIR: str = ""
     IMPORT_SCAN_MINUTES: int = 30  # passage de secours si un avis du dossier est manqué
     IMPORT_SCRUTATION_SECONDES: int = 0  # 0 = avis du système ; > 0 = relecture (partage réseau)
     # Dépôt manuel d'un fichier (depot) ou dossier surveillé (dossier : dépôt manuel masqué du menu)
     IMPORT_MODE: Literal["depot", "dossier"] = "depot"
+    # Fuseau des heures affichées (écran, rapports, messages) ; la base garde l'UTC.
+    FUSEAU: str = "Africa/Douala"
     # Plafonds d'un xlsx importé (bombe de décompression) : taille décompressée, ratio d'un
     # élément, nombre d'éléments. Au moins 10 fois les vrais fichiers ; à relever si un vrai
     # fichier est refusé.
     IMPORT_ZIP_MAX_MO: int = 500
     IMPORT_ZIP_MAX_RATIO: int = 200
     IMPORT_ZIP_MAX_ENTREES: int = 1000
+    # Mémoire par processus des mois de paie retenus entre requêtes (rapports). 0 : coupé.
+    RAPPORTS_CACHE_MO: int = 100
+    # Préchauffage de cette mémoire : toutes les N secondes, mois changés relus pour les mêmes
+    # périmètres ; au démarrage, derniers mois sans restriction. 0 : coupé.
+    RAPPORTS_PRECHAUFFAGE_S: int = 30
+    # Mois lus au plus par tour de préchauffage (et au démarrage). 0 : coupé.
+    RAPPORTS_PRECHAUFFAGE_MOIS: int = 24
 
     @computed_field  # type: ignore[prop-decorator]
     @property
