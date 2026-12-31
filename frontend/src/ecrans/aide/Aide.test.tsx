@@ -23,7 +23,7 @@ test('administrateur : tous les chapitres, rubriques et tableaux du guide', asyn
   monter(<Aide />, ADMIN, () => ({}), '/aide')
   await screen.findByRole('heading', { level: 2, name: 'Gérer les comptes' })
   expect(chapitres()).toHaveLength(7)
-  expect(bande().getByRole('link', { name: /Renseigner les données/ })).toHaveTextContent('4 rubriques')
+  expect(bande().getByRole('link', { name: /Renseigner les données/ })).toHaveTextContent('5 rubriques')
   const chap = screen.getByRole('region', { name: 'Renseigner les données' })
   expect(within(chap).getByRole('heading', { level: 3, name: 'Fichier de paie refusé' })).toHaveClass('guide-rub')
   expect(within(chap).getByRole('rowheader', { name: 'Doublon' })).toBeInTheDocument()

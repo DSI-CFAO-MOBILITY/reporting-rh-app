@@ -76,8 +76,8 @@ test('directeur commercial VN : seul son service', async ({ page }) => {
 test('filtres partagés entre pages', async ({ page }) => {
   await connecter(page, courriel('admin'))
   await page.getByRole('link', { name: 'Répartition des charges' }).click()
-  const periode = page.getByRole('button', { name: /^Période/ })
-  await periode.click()
+  const boutonPeriode = page.getByRole('button', { name: /^Période/ })
+  await boutonPeriode.click()
   // Le clic sur un mois forme une plage avec le mois déjà choisi (dernier mois saisi) : janvier en est le début.
   await page.getByRole('button', { name: 'janvier 2026' }).click()
   await page.getByRole('button', { name: 'OK' }).click()
